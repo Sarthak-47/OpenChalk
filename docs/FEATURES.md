@@ -1,0 +1,137 @@
+# OpenChalk — Feature Spec
+
+Everything Studley AI offers, plus what our research found students need. Free forever: runs on local models (Ollama) or the user's own API key. No accounts, ads, limits or payments.
+
+Legend: **[S]** = Studley has it · **[+]** = OpenChalk addition · Phase = build order (see bottom).
+
+---
+
+## 1. Study sets and inputs
+
+| Feature | Notes | Phase |
+|---|---|---|
+| Study set: one workspace per subject/topic **[S]** | Up to many files per set (no 10-file cap) | 1 |
+| PDF (text + scanned via OCR / vision model) **[S]** | Chunked processing with progress for 100+ page files **[+]** | 1 |
+| Slides (PPTX), Word (DOCX), pasted text **[S]** | Keep speaker notes **[+]** | 1 |
+| Images and photos of handwritten notes **[S]** | Vision model | 1 |
+| Web pages **[S]** | Readability extraction | 3 |
+| YouTube links **[S]** | Captions first, transcription fallback | 3 |
+| Audio and video files (MP4, MOV, WebM…) **[S]** | Local faster-whisper, speaker labels **[+]** | 3 |
+| Record a lecture in the app **[S]** | Saved locally first, chunked, resumes after crash — never loses audio **[+]** | 3 |
+| Import from Anki (.apkg), Quizlet, CSV **[+]** | | 3 |
+| Multiple languages in one study set **[+]** | | 5 |
+
+## 2. Notes and summaries
+
+| Feature | Notes | Phase |
+|---|---|---|
+| Structured AI notes in a rich-text editor **[S]** | Editable, exportable (Markdown, PDF) | 1 |
+| Every claim cites page / slide / timestamp **[+]** | Quote is verified to exist before shown; weak support flagged | 1 |
+| Explain at several levels: "I missed class" → exam depth **[+]** | | 2 |
+| LaTeX math and diagrams render properly **[+]** | KaTeX | 1 |
+| Mind map of the study set **[+]** | | 4 |
+
+## 3. Practice
+
+| Feature | Notes | Phase |
+|---|---|---|
+| Flashcards with mastery levels (unfamiliar → mastered) **[S]** | | 1 |
+| **FSRS spaced repetition** on all cards and missed questions **[+]** | Target 90% recall, adjustable | 1 |
+| Small, prioritised card sets you accept or reject (no card dumps) **[+]** | Tagged by topic and yield | 1 |
+| Image-occlusion cards for diagrams **[+]** | | 4 |
+| Multiple-choice quizzes with explanations for wrong answers **[S]** | | 1 |
+| Fill-in-the-blank **[S]** | | 1 |
+| Written tests with AI grading and feedback (e.g. 8/10, what was missing) **[S]** | Grades meaning, accepts paraphrases, appeal button **[+]** | 2 |
+| Confidence rating before answers + calibration chart **[+]** | | 2 |
+| Interleaved review of confusable topics **[+]** | | 4 |
+| Error log: "why I got it wrong" **[+]** | | 4 |
+| Export to Anki (.apkg), CSV, JSON **[+]** | | 1 |
+
+## 4. Tutor
+
+| Feature | Notes | Phase |
+|---|---|---|
+| Tutor lessons: structured lesson built from your upload **[S]** | Worked example → faded → solo **[+]** | 2 |
+| Tutor chat grounded in your material **[S]** | Attempt first → hint → partial step → solution **[+]** | 1 |
+| **Live voice tutor** ("talk it through") **[S]** | Unlimited, local, interruptible (barge-in) **[+]** | 2 |
+| **Whiteboard pen draws in sync with the voice** **[+]** | Excalidraw + KaTeX + graphs; hand-drawn look | 2 |
+| Two-way board: you write or circle, tutor reads it **[+]** | Vision model on the changed area | 4 |
+| Teach-back mode: you explain, AI plays a confused student **[+]** | | 4 |
+| Tutor mistakes become review cards automatically **[+]** | | 2 |
+| Post-call summary **[+]** | | 2 |
+| Solve: homework step-by-step, "learn the method" **[S]** | Photo of a problem; hints before answers **[+]** | 2 |
+| Hindi, Hinglish and regional-language voice **[+]** | | 5 |
+
+## 5. Podcast
+
+| Feature | Notes | Phase |
+|---|---|---|
+| Two-host AI podcast of your material **[S]** | Local TTS (Kokoro) | 3 |
+| Ask a question out loud mid-episode **[S]** | Hands off to the live tutor | 3 |
+| Recall pauses every 3–5 minutes + quiz after **[+]** | | 3 |
+| Length, style, speed controls; saved playback position **[+]** | | 3 |
+| Episode turns into flashcards automatically **[+]** | | 3 |
+
+## 6. Exam prep and planning
+
+| Feature | Notes | Phase |
+|---|---|---|
+| Exam map: topics ranked by likelihood with % weight **[S]** | From past papers and syllabus | 4 |
+| Day-by-day plan to the exam date (15 min – 2 h/day) **[S]** | Re-plans itself when you miss a day **[+]** | 4 |
+| Timed mock exam with partial-credit marking **[S]** | | 4 |
+| Citations back to source files **[S]** | | 4 |
+| Backlog triage planner: must-clear vs skip/merge **[+]** | | 4 |
+| "First 5 minutes" button: turns the goal into one tiny task **[+]** | | 2 |
+| Syllabus → high-yield map: master / skim / skip **[+]** | | 4 |
+| Indian exams: NCERT chapter tracker, boards vs JEE/NEET overlap **[+]** | | 5 |
+
+## 7. 3D simulations
+
+| Feature | Notes | Phase |
+|---|---|---|
+| Human body atlas, cell explorer, chemistry explorer, solar system **[S]** | three.js; openly licensed models only (e.g. NASA public domain, BodyParts3D CC-BY-SA) | 6 |
+| Quiz yourself inside a model; turn exploration into a study set **[S]** | | 6 |
+
+## 8. Progress, focus and wellbeing
+
+| Feature | Notes | Phase |
+|---|---|---|
+| Progress tracking by mastery **[S]** | Counts only delayed recall, never "watched it" **[+]** | 1 |
+| Progress vs your own past, no leaderboards **[+]** | | 2 |
+| Focus mode for ADHD: visible timer, micro-tasks, 3–5 min chunks **[+]** | | 4 |
+| Virtual body doubling (AI study companion) **[+]** | | 5 |
+| Gentle restart, no streak shaming; burnout check-ins + helplines **[+]** | | 4 |
+
+## 9. Sharing and library
+
+| Feature | Notes | Phase |
+|---|---|---|
+| Share a study set by link (recipient gets a copy, progress private) **[S]** | Via a self-hosted instance, or an exported `.openchalk` file | 4 |
+| Public library of free study guides **[S]** | Community study sets in a GitHub repo | 6 |
+| Explore section **[S]** | Browse the community library | 6 |
+
+## 10. Platforms and privacy
+
+| Feature | Notes | Phase |
+|---|---|---|
+| Web app **[S]** | Self-host with one `docker compose up` | 1 |
+| No-install browser demo (WebGPU) **[+]** | | 3 |
+| Desktop app for Windows, Mac, Linux (Tauri), fully offline **[+]** | | 5 |
+| iOS and Android apps **[S]** | Expo; uses BYOK (phones can't run big local models) | 6 |
+| Sync across devices **[S]** | Optional, via the user's self-hosted server | 6 |
+| Local-first: data on your device, never used for training **[+]** | | 1 |
+| Any AI provider: Ollama, LM Studio, Groq, Gemini, OpenRouter, Claude, OpenAI **[+]** | Keys entered in the UI | 1 |
+| MCP server so AI agents can use your study sets **[+]** | | 6 |
+| Multi-user classrooms with login (SSO) **[+]** | | 6 |
+| Plugin system: subjects, quiz types, prompt packs **[+]** | | 6 |
+
+---
+
+## Build phases
+
+1. **Core** — study sets, PDF/slides/Word/images/text input, cited notes, FSRS flashcards, quizzes, fill-in-the-blank, text tutor (attempt-first), provider switch, Anki/CSV export, web app + Docker, progress.
+2. **Live tutor** — voice tutor with barge-in, whiteboard pen in sync, Solve, tutor lessons, written tests with grading, calibration, mistakes → cards, "first 5 minutes".
+3. **More inputs + podcast + launch** — web, YouTube, audio/video, lecture recording, imports, podcast with voice Q&A, browser demo. **Public launch here.**
+4. **Exam prep + depth** — exam map, daily plan, mock exams, backlog triage, two-way board, teach-back, image occlusion, mind maps, focus mode, sharing.
+5. **Languages + desktop** — Hindi/Hinglish/regional, multilingual sets, NCERT/JEE/NEET mapping, body doubling, Tauri desktop app.
+6. **Ecosystem** — 3D simulations, community library, mobile apps, sync, MCP server, classrooms, plugins.
