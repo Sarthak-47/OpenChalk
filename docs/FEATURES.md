@@ -2,9 +2,29 @@
 
 Everything Studley AI offers, plus what our research found students need. Free forever: runs on local models (Ollama) or the user's own API key. No accounts, ads, limits or payments.
 
-Legend: **[S]** = Studley has it · **[+]** = OpenChalk addition · Phase = build order (see bottom).
+Legend: **[S]** = Studley has it · **[+]** = OpenChalk addition · **[E]** = engineering-first feature · Phase = build order (see bottom).
+
+**Primary audience: engineering students.** Every feature is designed and tested first against engineering coursework (maths, physics, circuits, mechanics, programming, semester exams and GATE), then generalised to other subjects.
 
 ---
+
+## 0. Engineering first
+
+| Feature | Notes | Phase |
+|---|---|---|
+| Step-by-step numerical problem solving **[E]** | Givens → formula → substitution → units → answer; attempt-first hints | 1 |
+| Answers checked by computation, not guessed **[E]** | The tutor verifies numbers and algebra with a sandboxed Python/SymPy check before showing them | 2 |
+| Unit and dimension checking on every numeric step **[E]** | Flags mismatched units in the student's work and the AI's | 2 |
+| LaTeX everywhere: notes, cards, quizzes, whiteboard **[E]** | KaTeX; derivations written line by line on the board | 1 |
+| Whiteboard draws engineering diagrams **[E]** | Free-body diagrams, circuits, beams and supports, block diagrams, flowcharts, graphs and function plots | 2 |
+| Formula sheet per study set, auto-built from notes **[E]** | Each formula links to where it was derived | 2 |
+| Handwritten derivations and numericals read from photos **[E]** | Find the exact line where the student's working went wrong | 2 |
+| Previous-year question papers (PYQs) → exam map **[E]** | Upload university papers; topics ranked by marks and frequency | 4 |
+| Semester exam, GATE and university-syllabus modes **[E]** | Map a set to a syllabus; long-answer (5/10-mark) practice with marking schemes | 4 |
+| Programming courses: run and explain code **[E]** | Sandboxed code runner; trace execution step by step; DSA practice | 4 |
+| Lab and viva prep **[E]** | Viva-style oral questioning by the live tutor | 3 |
+| Derivation practice cards **[E]** | Recall each step of a derivation in order | 2 |
+| Datasheets, standards and tables (steam tables, IS codes) as sources **[E]** | Parsed tables queryable by the tutor | 4 |
 
 ## 1. Study sets and inputs
 

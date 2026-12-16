@@ -1,0 +1,20 @@
+{
+  "name": "openchalk",
+  "private": true,
+  "description": "Free, open-source AI tutor that talks and draws.",
+  "license": "Apache-2.0",
+  "workspaces": [
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "npm run dev -w @openchalk/web",
+    "build": "npm run build -w @openchalk/web",
+    "start": "npm run start -w @openchalk/web",
+    "lint": "npm run lint -w @openchalk/web",
+    "typecheck": "npm run typecheck -w @openchalk/web",
+    "test": "npm run test -w @openchalk/web"
+  }
+}
