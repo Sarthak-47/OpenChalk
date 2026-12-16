@@ -55,17 +55,21 @@ python -m venv .venv
 
 ### Local voice (optional)
 
-Without the engine's voice models, the live tutor uses your browser's built-in voices, and listening uses the browser's speech recognition (which may go through your browser maker's servers) or typing. For fully private voice, install the extra and put the model files in `services/engine/models/`:
+Without the engine's voice models, the live tutor uses your browser's built-in voices, and listening uses the browser's speech recognition (which may go through your browser maker's servers) or typing. For fully private voice, install the extra and download the models once (about 570 MB) into `services/engine/models/`:
 
 ```bash
 .venv/Scripts/pip install -e ".[voice]"
+.venv/Scripts/python -m openchalk_engine.get_models
 ```
 
 ```
-services/engine/models/kokoro/kokoro-v1.0.onnx     # Kokoro-82M, Apache-2.0
+services/engine/models/kokoro/kokoro-v1.0.onnx            # Kokoro-82M (Apache-2.0): speaking
 services/engine/models/kokoro/voices-v1.0.bin
-services/engine/models/moonshine/                  # Moonshine (MIT), with the moonshine-onnx package
+services/engine/models/moonshine/encoder_model.onnx       # Moonshine base (MIT): listening
+services/engine/models/moonshine/decoder_model_merged.onnx
 ```
+
+Then restart the engine. On a laptop CPU, Kokoro speaks a sentence in about two seconds, and Moonshine transcribes a minute of lecture in about five.
 
 The same speech model transcribes **lecture recordings** you add as sources (audio or video: MP3, M4A, WAV, MP4, MKV, WebM and more), in about one-minute passages stamped with where they start, so answers can cite "at 12:30". Formats other than WAV need [FFmpeg](https://ffmpeg.org) on your PATH (or set `OPENCHALK_FFMPEG`). Nothing is uploaded: the recording is read and transcribed on your computer.
 

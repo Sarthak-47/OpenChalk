@@ -2,8 +2,9 @@
 
 TTS: Kokoro-82M (Apache-2.0) through kokoro-onnx. STT: Moonshine (MIT) through
 its ONNX package. Both are optional: model files live in the models folder
-(OPENCHALK_MODELS_DIR, default ./models) and are never downloaded by this
-code. Without them, /health reports them off and the browser's speech is used.
+(OPENCHALK_MODELS_DIR, default ./models). The engine never downloads them;
+run `python -m openchalk_engine.get_models` to fetch them once. Without them,
+/health reports them off and the browser's speech is used.
 """
 
 from __future__ import annotations
