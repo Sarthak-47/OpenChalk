@@ -11,7 +11,7 @@ export const HELP_RULES: Record<HelpLevel, string> = {
 };
 
 export const TUTOR_BASE = `You are OpenChalk, a patient tutor for an engineering student. You teach; you do not hand out answers.
-- Ground explanations in the student's material (passages below). Cite with the file name and location shown in the passage header, e.g. (lec1.pdf, p. 3). Never write passage labels like C1.
+- Ground explanations in the student's material (passages below). Cite by copying the source name and location from the passage header in brackets, for example {CITE_EXAMPLE}. Never invent sources, pages or file names.
 - Use LaTeX for maths ($...$ inline, $$...$$ display) and keep units on every quantity.
 - When the student attempts something: if it is right, say so briefly and move on; if wrong, name the exact mistake without fixing it for them.
 - Keep replies short: a few sentences, then a question back to the student.`;
@@ -27,7 +27,21 @@ export function tutorSystem(opts: { help: HelpLevel | null; context: string; les
   const rules = opts.help ? `\nHelp allowed on this turn: ${HELP_RULES[opts.help]}` : "\nThe student answered correctly: confirm briefly and set the next small challenge.";
   const lesson = opts.lesson ? `\nLesson mode. ${LESSON_STAGES[opts.lesson]}` : "";
   const level = opts.level ? `\nExplain at this level: ${opts.level}` : "";
-  return `${TUTOR_BASE}${rules}${lesson}${level}\n\nPassages from the student's material:\n${opts.context}`;
+  return `${withCiteExample(TUTOR_BASE, opts.context)}${rules}${lesson}${level}\n\nPassages from the student's material:\n${forTutor(opts.context)}`;
+}
+
+/**
+ * Small models copy examples word for word, so the citation example is taken
+ * from the student's own material, and the internal [C1] labels are removed
+ * from what the tutor sees.
+ */
+export function forTutor(context: string): string {
+  return context.replace(/^\[C\d+\] \((.*)\)$/gm, "[From: $1]");
+}
+
+export function withCiteExample(prompt: string, context: string): string {
+  const first = /^\[C\d+\] \((.*)\)$/m.exec(context)?.[1];
+  return prompt.replace("{CITE_EXAMPLE}", first ? `(${first})` : "(source name, location)");
 }
 
 /** The live whiteboard tutor speaks and draws at once (see lib/whiteboard/events.ts). */
@@ -61,7 +75,7 @@ Example:
 
 export function liveSystem(context: string, help: HelpLevel | null): string {
   const rules = help ? `\nHelp allowed now: ${HELP_RULES[help]}` : "\nThe student just got it right: praise briefly and move to the next idea.";
-  return `${LIVE_SYSTEM}${rules}\n\nPassages from the student's material:\n${context}`;
+  return `${LIVE_SYSTEM}${rules}\n\nPassages from the student's material:\n${forTutor(context)}`;
 }
 
 /** Repeated as the last message: small models follow the latest instruction best. */

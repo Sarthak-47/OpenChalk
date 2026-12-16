@@ -25,8 +25,15 @@ export const ProviderConfig = z.object({
   model: z.string().min(1),
   /** Optional separate model for images (handwriting, photos of problems). */
   visionModel: z.string().optional(),
+  /** Optional separate model for grading written answers (needs to be consistent and fair). */
+  gradingModel: z.string().optional(),
   apiKey: z.string().optional(),
   baseUrl: z.url().optional(),
+  /**
+   * How much a local reasoning model thinks when grading and repairing Solve steps.
+   * (Ollama treats "low" like "medium" for Qwen, so only off/medium/high are offered.)
+   */
+  thinkEffort: z.enum(["none", "medium", "high"]).optional(),
 });
 export type ProviderConfig = z.infer<typeof ProviderConfig>;
 
@@ -81,7 +88,7 @@ function request(cfg: ProviderConfig, messages: ChatMessage[], opts: CallOpts, e
       model,
       messages,
       temperature: opts.temperature ?? 0.3,
-      ...(parsed.provider === "ollama" ? { reasoning_effort: opts.think ? "medium" : "none" } : {}),
+      ...(parsed.provider === "ollama" ? { reasoning_effort: opts.think ? (parsed.thinkEffort ?? "medium") : "none" } : {}),
       ...extra,
     }),
     signal: opts.signal,
@@ -139,7 +146,8 @@ export async function chatJson<T>(
   let convo = withSchema;
   let lastError = "";
   for (let attempt = 0; attempt < 2; attempt++) {
-    const raw = await completeRaw(cfg, convo, opts, extra);
+    // A long reasoning run can end without any JSON; retry without thinking.
+    const raw = await completeRaw(cfg, convo, attempt > 0 && lastError.includes("no JSON") ? { ...opts, think: false } : opts, extra);
     try {
       const result = schema.safeParse(extractJson(raw));
       if (result.success) return result.data;

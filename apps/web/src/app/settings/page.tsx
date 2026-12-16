@@ -15,14 +15,14 @@ const PROVIDERS = {
 type Pid = keyof typeof PROVIDERS;
 
 interface Loaded {
-  config: { provider: Pid; model: string; visionModel?: string; baseUrl?: string; hasKey: boolean };
+  config: { provider: Pid; model: string; visionModel?: string; gradingModel?: string; baseUrl?: string; thinkEffort?: string; hasKey: boolean };
   ollamaModels: string[];
   engine: { ok: boolean; stt: boolean; tts: boolean; sympy: boolean };
 }
 
 export default function SettingsPage() {
   const [data, setData] = useState<Loaded | null>(null);
-  const [form, setForm] = useState({ provider: "ollama" as Pid, model: "", visionModel: "", baseUrl: "", apiKey: "" });
+  const [form, setForm] = useState({ provider: "ollama" as Pid, model: "", visionModel: "", gradingModel: "", baseUrl: "", apiKey: "", thinkEffort: "" });
   const [status, setStatus] = useState<{ kind: "ok" | "bad" | "info"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -31,7 +31,7 @@ export default function SettingsPage() {
       .then((r) => r.json())
       .then((d: Loaded) => {
         setData(d);
-        setForm({ provider: d.config.provider, model: d.config.model, visionModel: d.config.visionModel ?? "", baseUrl: d.config.baseUrl ?? "", apiKey: "" });
+        setForm({ provider: d.config.provider, model: d.config.model, visionModel: d.config.visionModel ?? "", gradingModel: d.config.gradingModel ?? "", baseUrl: d.config.baseUrl ?? "", apiKey: "", thinkEffort: d.config.thinkEffort ?? "" });
       });
   }, []);
 
@@ -98,8 +98,31 @@ export default function SettingsPage() {
           ) : (
             <input id="vision" value={form.visionModel} onChange={(e) => setForm({ ...form, visionModel: e.target.value })} placeholder="Leave empty to use the main model" />
           )}
-          <p className="small muted">Must accept images (for example Gemma 3/4, Qwen-VL, LLaVA, or any Claude/Gemini model).</p>
+          <p className="small muted">Must accept images (for example Gemma 3/4, Qwen 3.5, Qwen-VL, LLaVA, or any Claude/Gemini model).</p>
         </div>
+        <div className="field">
+          <label htmlFor="grading">Grading model for written tests (optional)</label>
+          {local.length > 0 ? (
+            <select id="grading" value={form.gradingModel} onChange={(e) => setForm({ ...form, gradingModel: e.target.value })}>
+              <option value="">Same as the main model</option>
+              {local.map((m) => <option key={m} value={m}>{m}</option>)}
+            </select>
+          ) : (
+            <input id="grading" value={form.gradingModel} onChange={(e) => setForm({ ...form, gradingModel: e.target.value })} placeholder="Leave empty to use the main model" />
+          )}
+          <p className="small muted">Pick the model that marks most consistently. On an 8 GB GPU, switching models adds a few seconds while it loads.</p>
+        </div>
+        {form.provider === "ollama" && (
+          <div className="field">
+            <label htmlFor="effort">Thinking for grading written answers</label>
+            <select id="effort" value={form.thinkEffort} onChange={(e) => setForm({ ...form, thinkEffort: e.target.value })}>
+              <option value="">On (default)</option>
+              <option value="none">Off: much faster</option>
+              <option value="high">High: slowest, most careful</option>
+            </select>
+            <p className="small muted">Also used when the calculator rejects a Solve step and the model has to fix it. Chat, the live tutor and find-my-mistake answer without thinking, so they stay fast.</p>
+          </div>
+        )}
         {p.needsKey && (
           <div className="field">
             <label htmlFor="key">API key</label>

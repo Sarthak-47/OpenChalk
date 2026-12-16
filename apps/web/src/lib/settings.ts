@@ -4,7 +4,7 @@ import { ProviderConfig } from "./llm/providers";
 
 export const DEFAULT_PROVIDER: ProviderConfig = {
   provider: "ollama",
-  model: process.env.OPENCHALK_MODEL ?? "qwen3:8b",
+  model: process.env.OPENCHALK_MODEL ?? "qwen3.5:9b",
   ...(process.env.OLLAMA_BASE_URL ? { baseUrl: process.env.OLLAMA_BASE_URL } : {}),
 };
 

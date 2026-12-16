@@ -24,8 +24,10 @@ export async function PUT(req: Request) {
     provider: body.provider,
     model: body.model?.trim(),
     visionModel: body.visionModel?.trim() || undefined,
+    gradingModel: body.gradingModel?.trim() || undefined,
     baseUrl: body.baseUrl?.trim() || undefined,
     apiKey,
+    thinkEffort: body.thinkEffort || undefined,
   });
   if (!next.success) return jsonError("Check the provider, model and URL fields.");
   saveProviderConfig(db, next.data);

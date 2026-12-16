@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { chatJson, type ProviderConfig } from "./llm/providers";
-import { checkAnswer, checkStep, type CheckResult } from "./math/verify";
+import { checkAgainst, checkAnswer, checkStep, type CheckResult } from "./math/verify";
 import { symbolicEqual } from "./math/engine";
 
 /**
@@ -74,7 +74,9 @@ export async function solveProblem(cfg: ProviderConfig, problem: string, context
     { role: "system" as const, content: SYSTEM + (context ? `\n\nRelevant passages from the student's material:\n${context}` : "") },
     { role: "user" as const, content: problem },
   ];
-  const first = await chatJson(cfg, messages, SolveOut, { think: true });
+  // Fast first pass: the calculator checks every step, so thinking is only
+  // spent on the repair round, when it finds a problem.
+  const first = await chatJson(cfg, messages, SolveOut, { think: false });
   let solution = verifySteps(first);
   const failures = [...solution.steps.map((s, i) => (s.check && !s.check.ok ? `Step ${i + 1} (${s.title}): ${s.check.reason}` : null)), solution.answerCheck && !solution.answerCheck.ok ? `Final answer: ${solution.answerCheck.reason}` : null].filter(Boolean);
   if (failures.length) {
@@ -96,7 +98,9 @@ export async function solveProblem(cfg: ProviderConfig, problem: string, context
 
 /** Check a student's final answer: numbers with units, or algebra via SymPy. */
 export async function checkFinalAnswer(solution: Solution, given: string): Promise<{ ok: boolean; reason?: string }> {
-  const numeric = checkAnswer(solution.answer, given);
+  // Compare with the calculator's value when there is one, not the model's wording.
+  const verified = solution.answerCheck?.ok ? solution.answerCheck.computed : undefined;
+  const numeric = verified ? checkAgainst(verified, given) : checkAnswer(solution.answer, given);
   if (numeric.ok) return { ok: true };
   if (numeric.reason?.startsWith("Could not")) {
     const sym = await symbolicEqual(solution.answer, given);
@@ -137,7 +141,9 @@ export async function checkWorking(cfg: ProviderConfig, solution: Solution, work
       },
     ],
     WorkOut,
-    { think: true },
+    // Comparing lines with a verified solution needs no long reasoning; with
+    // thinking on, local models were 10-30x slower and sometimes timed out.
+    { think: false },
   ).then((r) => redactAnswers(r, solution));
 }
 

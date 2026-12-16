@@ -61,6 +61,14 @@ describe("generation", () => {
     vi.restoreAllMocks();
   });
 
+  it("grades with the grading model when one is set", async () => {
+    const spy = fakeModel({ awarded: [{ point: "States V = IR", marks: 2, comment: "ok" }], missing: [], feedback: "Good." });
+    await gradeAnswer({ ...cfg, gradingModel: "grader" }, { id: "q", question: "State Ohm's law", marks: 2, scheme: [{ point: "States V = IR", marks: 2 }], citation: null }, "V = IR");
+    const sent = JSON.parse(String((spy.mock.calls[0][1] as RequestInit).body));
+    expect(sent.model).toBe("grader");
+    vi.restoreAllMocks();
+  });
+
   it("checks fill-in-the-blank answers leniently", () => {
     expect(blankCorrect(" Kirchhoff's ", "kirchhoffs")).toBe(true);
     expect(blankCorrect("3.0", "3", ["3.0"])).toBe(true);

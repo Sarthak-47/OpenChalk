@@ -51,6 +51,32 @@ export function evaluateQuantity(expr: string): Quantity {
   throw new Error(`Not a number: ${expr}`);
 }
 
+/**
+ * Read a value from text that may be a sentence ("The time constant is
+ * 1 second.", "I_3 = 1 A", "about 2 mA"). Tries the whole text first, then
+ * each "number unit" phrase from the end (answers usually end with the value).
+ */
+export function readQuantity(text: string): Quantity {
+  try {
+    return evaluateQuantity(text);
+  } catch {
+    /* fall through to phrases */
+  }
+  const cleaned = normalizeExpr(text).replace(/\$|\\[a-z]+|[{}]|\*\*/g, " ");
+  const phrase = /[-+]?\d+(?:\.\d+)?(?:e[-+]?\d+)?(?:\s*[*/]?\s*[A-Za-z][A-Za-z0-9^]*(?:\s*\/\s*[A-Za-z][A-Za-z0-9^]*)?)?/g;
+  const candidates = [...cleaned.matchAll(phrase)].map((m) => m[0].trim()).reverse();
+  for (const c of candidates) {
+    for (const attempt of [c, c.replace(/\s+[A-Za-z][A-Za-z0-9^]*$/, "")]) {
+      try {
+        return evaluateQuantity(attempt);
+      } catch {
+        /* next */
+      }
+    }
+  }
+  throw new Error(`No value found in "${text}"`);
+}
+
 export interface CheckResult {
   ok: boolean;
   computed?: Quantity;
@@ -77,7 +103,7 @@ export function checkStep(compute: string, claimed: string, relTol = 0.02): Chec
     return { ok: false, reason: `Could not evaluate "${compute}": ${(e as Error).message}` };
   }
   try {
-    claimedQ = evaluateQuantity(claimed);
+    claimedQ = readQuantity(claimed);
   } catch (e) {
     return { ok: false, computed, reason: `Could not read the claimed value "${claimed}": ${(e as Error).message}` };
   }
@@ -102,7 +128,30 @@ export function checkStep(compute: string, claimed: string, relTol = 0.02): Chec
 
 /** Compare a student's final answer with the verified one (units converted). */
 export function checkAnswer(expected: string, given: string, relTol = 0.02): CheckResult {
-  return checkStep(expected, given, relTol);
+  let q: Quantity;
+  try {
+    q = readQuantity(expected);
+  } catch (e) {
+    return { ok: false, reason: `Could not evaluate the expected answer: ${(e as Error).message}` };
+  }
+  return checkAgainst(q, given, relTol);
+}
+
+/** Compare a given answer with a known quantity, converting units. */
+export function checkAgainst(expected: Quantity, given: string, relTol = 0.02): CheckResult {
+  let g: Quantity;
+  try {
+    g = readQuantity(given);
+  } catch (e) {
+    return { ok: false, computed: expected, reason: `Could not read the claimed value "${given}": ${(e as Error).message}` };
+  }
+  if (expected.unit !== g.unit) {
+    return { ok: false, computed: expected, claimed: g, reason: `Unit mismatch: expected ${expected.unit || "no unit"} but the answer is in ${g.unit || "no unit"}.` };
+  }
+  if (!closeEnough(expected.value, g.value, relTol)) {
+    return { ok: false, computed: expected, claimed: g, reason: `The computation gives ${formatQuantity(expected)}, not ${formatQuantity(g)}.` };
+  }
+  return { ok: true, computed: expected, claimed: g };
 }
 
 export function formatQuantity(q: Quantity): string {

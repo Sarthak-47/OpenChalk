@@ -42,3 +42,14 @@ describe("numeric and unit checking", () => {
     expect(pts.map((p) => p.y)).toEqual([1, 0, 1]);
   });
 });
+
+describe("answers written as sentences", () => {
+  it("reads the value out of prose", () => {
+    expect(checkAnswer("The time constant is 1 second.", "1 s").ok).toBe(true);
+    expect(checkAnswer("I_3 = 1 A", "1000 mA").ok).toBe(true);
+    expect(checkAnswer("a = 4.905 m/s^2", "4.9 m/s^2").ok).toBe(true);
+    expect(checkAnswer("The current is 2 mA.", "about 2 mA").ok).toBe(true);
+    expect(checkAnswer("The time constant is 1 second.", "1e8 s").ok).toBe(false);
+    expect(checkAnswer("I_3 = 1 A", "1.09 A").ok).toBe(false);
+  });
+});

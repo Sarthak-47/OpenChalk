@@ -327,9 +327,14 @@ export interface Grade {
   feedback: string;
 }
 
+/** The model used for grading: the grading model if one is set, else the main model. */
+export function gradingConfig(cfg: ProviderConfig): ProviderConfig {
+  return cfg.gradingModel ? { ...cfg, model: cfg.gradingModel } : cfg;
+}
+
 export async function gradeAnswer(cfg: ProviderConfig, q: TestQuestion, answer: string, appeal?: string): Promise<Grade> {
   const res = await chatJson(
-    cfg,
+    gradingConfig(cfg),
     [
       {
         role: "system",
@@ -343,7 +348,8 @@ export async function gradeAnswer(cfg: ProviderConfig, q: TestQuestion, answer: 
       },
     ],
     GradeOut,
-    { think: true },
+    // The same answer must get the same mark every time.
+    { think: true, temperature: 0 },
   );
   const byPoint = new Map(q.scheme.map((s) => [s.point, s.marks]));
   const awarded = res.awarded.map((a) => ({ ...a, marks: Math.max(0, Math.min(a.marks, byPoint.get(a.point) ?? a.marks)) }));
