@@ -33,6 +33,55 @@ function Front({ c }: { c: C }) {
   );
 }
 
+function ImportCards({ setId, onDone }: { setId: string; onDone: () => void }) {
+  const [text, setText] = useState("");
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function send(file?: File) {
+    const form = new FormData();
+    if (file) form.append("file", file);
+    else form.append("text", text);
+    setBusy(true);
+    setMsg(null);
+    try {
+      const res = await fetch(`/api/sets/${setId}/cards/import`, { method: "POST", body: form });
+      const j = await res.json();
+      if (!res.ok) throw new Error(j.error ?? "Import failed.");
+      setMsg({ ok: true, text: `Imported ${j.added} card${j.added === 1 ? "" : "s"} from ${j.format}${j.skipped ? ` (${j.skipped} already here, skipped)` : ""}.` });
+      setText("");
+      onDone();
+    } catch (e) {
+      setMsg({ ok: false, text: (e as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <details className="card">
+      <summary>Import cards from Anki, Quizlet, CSV or JSON</summary>
+      <div className="stack" style={{ marginTop: 10 }}>
+        <p className="small muted">
+          Anki: File → Export → <em>Notes in Plain Text</em>. Quizlet: ⋯ → Export, then copy. CSV: front, back, optional tag. Imported cards start in your review queue.
+        </p>
+        <div className="row">
+          <label className="btn" style={{ margin: 0, fontWeight: 400 }}>
+            Choose file
+            <input type="file" accept=".txt,.tsv,.csv,.json,text/plain" hidden disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; if (f) send(f); e.target.value = ""; }} />
+          </label>
+          {busy && <span className="spinner" />}
+        </div>
+        <textarea value={text} onChange={(e) => setText(e.target.value)} placeholder={"Or paste cards, one per line:\nOhm's law\tV = IR\nKCL\tCurrents into a node sum to zero"} rows={4} />
+        <div className="row">
+          <button disabled={busy || !text.trim()} onClick={() => send()}>Import pasted cards</button>
+        </div>
+        {msg && <p className={`notice small ${msg.ok ? "" : "bad"}`}>{msg.text}</p>}
+      </div>
+    </details>
+  );
+}
+
 export function CardsView({ setId, suggested, active, due, hasSources }: { setId: string; suggested: C[]; active: C[]; due: C[]; hasSources: boolean }) {
   const router = useRouter();
   const gen = useGenerate<{ added: number }>(setId);
@@ -114,6 +163,7 @@ export function CardsView({ setId, suggested, active, due, hasSources }: { setId
         )}
       </div>
       {gen.status}
+      <ImportCards setId={setId} onDone={() => router.refresh()} />
 
       {active.length > 0 && (
         <div className="card stack">
