@@ -3,6 +3,7 @@ import { dueCards } from "@/lib/cards";
 import { getDb, listSources, listStudySets } from "@/lib/db";
 import { PROVIDERS } from "@/lib/llm/providers";
 import { getProviderConfig } from "@/lib/settings";
+import { DemoButton } from "./DemoButton";
 import { NewSetForm } from "./NewSetForm";
 
 export const dynamic = "force-dynamic";
@@ -27,7 +28,11 @@ export default function Home() {
       </div>
       <NewSetForm />
       {sets.length === 0 ? (
-        <div className="empty">No study sets yet. Create one above, for example “Network Theory” or “Thermodynamics”.</div>
+        <div className="empty stack" style={{ alignItems: "center" }}>
+          <p style={{ margin: 0 }}>No study sets yet. Create one above, for example “Network Theory” or “Thermodynamics”.</p>
+          <p className="small muted" style={{ margin: 0 }}>Or look around first with a ready-made set on DC circuits: notes, flashcards, the tutor and the podcast all work on it.</p>
+          <DemoButton primary />
+        </div>
       ) : (
         <div className="grid">
           {sets.map((s) => {
