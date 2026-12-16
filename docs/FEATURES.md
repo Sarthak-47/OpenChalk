@@ -34,11 +34,11 @@ Legend: **[S]** = Studley has it · **[+]** = OpenChalk addition · **[E]** = en
 | PDF (text + scanned via OCR / vision model) **[S]** | Chunked processing with progress for 100+ page files **[+]** | 1 |
 | Slides (PPTX), Word (DOCX), pasted text **[S]** | Keep speaker notes **[+]** | 1 |
 | Images and photos of handwritten notes **[S]** | Vision model | 1 |
-| Web pages **[S]** | Readability extraction | 3 |
-| YouTube links **[S]** | Captions first, transcription fallback | 3 |
-| Audio and video files (MP4, MOV, WebM…) **[S]** | Local faster-whisper, speaker labels **[+]** | 3 |
+| Web pages **[S]** | ✅ Main text only (no menus or reference lists), maths kept as LaTeX, PDF links read as PDFs | 3 |
+| YouTube links **[S]** | ✅ Captions with timestamps when YouTube shares them; otherwise asks you to paste the transcript | 3 |
+| Audio and video files (MP4, MOV, WebM…) **[S]** | ✅ Transcribed on your computer (Moonshine, FFmpeg), one-minute passages stamped "at 12:30". Speaker labels later **[+]** | 3 |
 | Record a lecture in the app **[S]** | Saved locally first, chunked, resumes after crash — never loses audio **[+]** | 3 |
-| Import from Anki (.apkg), Quizlet, CSV **[+]** | | 3 |
+| Import from Anki (.apkg), Quizlet, CSV **[+]** | ✅ Anki plain-text export, Quizlet, CSV, TSV, JSON. .apkg later | 3 |
 | Multiple languages in one study set **[+]** | | 5 |
 
 ## 2. Notes and summaries
@@ -86,10 +86,10 @@ Legend: **[S]** = Studley has it · **[+]** = OpenChalk addition · **[E]** = en
 
 | Feature | Notes | Phase |
 |---|---|---|
-| Two-host AI podcast of your material **[S]** | Local TTS (Kokoro) | 3 |
-| Ask a question out loud mid-episode **[S]** | Hands off to the live tutor | 3 |
+| Two-host AI podcast of your material **[S]** | ✅ Maya explains, Dev asks (and gets things wrong to be corrected). Every line cited; formulas on screen. Kokoro voices when installed, browser voices otherwise | 3 |
+| Ask a question out loud mid-episode **[S]** | ✅ Pause, ask by voice or text, the tutor answers from your material, then carry on | 3 |
 | Recall pauses every 3–5 minutes + quiz after **[+]** | | 3 |
-| Length, style, speed controls; saved playback position **[+]** | | 3 |
+| Length, style, speed controls; saved playback position **[+]** | ✅ 5/10/15 min, focus topic, speed, script download. Saved position later | 3 |
 | Episode turns into flashcards automatically **[+]** | | 3 |
 
 ## 6. Exam prep and planning
@@ -97,8 +97,8 @@ Legend: **[S]** = Studley has it · **[+]** = OpenChalk addition · **[E]** = en
 | Feature | Notes | Phase |
 |---|---|---|
 | Exam map: topics ranked by likelihood with % weight **[S]** | From past papers and syllabus | 4 |
-| Day-by-day plan to the exam date (15 min – 2 h/day) **[S]** | Re-plans itself when you miss a day **[+]** | 4 |
-| Timed mock exam with partial-credit marking **[S]** | | 4 |
+| Day-by-day plan to the exam date (15 min – 2 h/day) **[S]** | ✅ Built from due cards, new cards and weakest topics; rebuilt from your progress every time you open it **[+]** | 4 |
+| Timed mock exam with partial-credit marking **[S]** | ✅ Paper from across all material, clock survives reloads, marked against a scheme | 4 |
 | Citations back to source files **[S]** | | 4 |
 | Backlog triage planner: must-clear vs skip/merge **[+]** | | 4 |
 | "First 5 minutes" button: turns the goal into one tiny task **[+]** | | 2 |
@@ -151,7 +151,7 @@ Legend: **[S]** = Studley has it · **[+]** = OpenChalk addition · **[E]** = en
 
 1. ✅ **Core** (built) — study sets, PDF/slides/Word/images/text input, cited notes, FSRS flashcards, quizzes, fill-in-the-blank, text tutor (attempt-first), provider switch, Anki/CSV export, web app + Docker, progress.
 2. ✅ **Live tutor** (built; local Kokoro/Moonshine voice needs model files, browser voice otherwise) — voice tutor with barge-in, whiteboard pen in sync, Solve, tutor lessons, written tests with grading, calibration, mistakes → cards, "first 5 minutes".
-3. **More inputs + podcast + launch** — web, YouTube, audio/video, lecture recording, imports, podcast with voice Q&A, browser demo. **Public launch here.**
-4. **Exam prep + depth** — exam map, daily plan, mock exams, backlog triage, two-way board, teach-back, image occlusion, mind maps, focus mode, sharing.
+3. 🚧 **More inputs + podcast + launch** — ✅ web pages, YouTube captions, audio/video files, card imports, podcast with voice Q&A, one-click demo set. Still to do: recording a lecture in the app, recall pauses in the podcast. **Public launch here.**
+4. 🚧 **Exam prep + depth** — ✅ daily plan, timed mock exams. Still to do: exam map, backlog triage, two-way board, teach-back, image occlusion, mind maps, focus mode, sharing.
 5. **Languages + desktop** — Hindi/Hinglish/regional, multilingual sets, NCERT/JEE/NEET mapping, body doubling, Tauri desktop app.
 6. **Ecosystem** — 3D simulations, community library, mobile apps, sync, MCP server, classrooms, plugins.
