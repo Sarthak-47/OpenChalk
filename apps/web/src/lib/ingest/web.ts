@@ -1,0 +1,190 @@
+import type { Segment } from "./chunk";
+
+/**
+ * Web pages and YouTube videos as sources. The student gives the link; we
+ * fetch only that page (and, for YouTube, its caption track).
+ */
+
+const MAX_PAGE_BYTES = 8 * 1024 * 1024;
+const UA = "Mozilla/5.0 (compatible; OpenChalk/0.2; +https://github.com/Sarthak-47/OpenChalk)";
+
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", ndash: "–", mdash: "—", hellip: "…", deg: "°", times: "×", minus: "−", micro: "µ", ohm: "Ω", Omega: "Ω" };
+
+export function decodeEntities(s: string): string {
+  return s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e: string) => {
+    if (e[0] === "#") {
+      const code = e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+      return Number.isFinite(code) ? String.fromCodePoint(code) : m;
+    }
+    return ENTITIES[e] ?? m;
+  }).replace(/\u2126/g, "Ω"); // the Ohm sign, which looks the same but is a different character
+}
+
+/** Turn an HTML page into readable sections, split at headings. */
+export function htmlToSegments(html: string): { title: string; segments: Segment[] } {
+  const title = decodeEntities(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1]?.trim() ?? "").replace(/\s+/g, " ");
+  let body = html
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/<(script|style|noscript|svg|nav|footer|header|aside|form|iframe|template)\b[\s\S]*?<\/\1>/gi, "");
+  // Prefer the main content when the page marks it.
+  const main = /<(article|main)\b[^>]*>([\s\S]*?)<\/\1>/i.exec(body);
+  if (main && main[2].length > 500) body = main[2];
+  // Keep maths as TeX where the page includes it (Wikipedia, MathJax, KaTeX).
+  body = body.replace(/<math\b[\s\S]*?<\/math>/gi, (m) => {
+    const tex = /<annotation[^>]*encoding="application\/x-tex"[^>]*>([\s\S]*?)<\/annotation>/i.exec(m)?.[1] ?? texFromDataMw(m);
+    return tex ? ` $${decodeEntities(tex).replace(/^\{\\displaystyle\s*([\s\S]*)\}$/, "$1").trim()}$ ` : " ";
+  });
+  // Rendered fallback images of maths and MathJax previews are duplicates.
+  body = body.replace(/<(img|span)\b[^>]*class="[^"]*(mwe-math-fallback|MathJax_Preview)[^"]*"[^>]*>(<\/span>)?/gi, "");
+
+  const segments: Segment[] = [];
+  let heading = "Introduction";
+  const parts = body.split(/(<h[1-4]\b[^>]*>[\s\S]*?<\/h[1-4]>)/i);
+  for (const part of parts) {
+    const h = /^<h[1-4]\b[^>]*>([\s\S]*?)<\/h[1-4]>$/i.exec(part);
+    if (h) {
+      heading = toText(h[1]).replace(/\[edit\]/gi, "").replace(/\s+/g, " ").trim() || heading;
+      continue;
+    }
+    if (SKIP_SECTIONS.test(heading)) continue;
+    const text = toText(part).replace(/\[edit\]/gi, "").replace(/Retrieved from "[^"]*"/g, "").trim();
+    if (text.length >= 40) segments.push({ locator: `§ ${heading.slice(0, 80)}`, text: heading !== "Introduction" ? `${heading}\n${text}` : text });
+  }
+  return { title, segments };
+}
+
+/** Wikipedia's newer HTML keeps the TeX in the math tag's data-mw JSON. */
+function texFromDataMw(mathTag: string): string | undefined {
+  const raw = /data-mw='([^']*)'/.exec(mathTag)?.[1] ?? /data-mw="([^"]*)"/.exec(mathTag)?.[1];
+  if (!raw) return undefined;
+  try {
+    const mw = JSON.parse(decodeEntities(raw)) as { body?: { extsrc?: string } };
+    return mw.body?.extsrc;
+  } catch {
+    return undefined;
+  }
+}
+
+const SKIP_SECTIONS = /^(references|notes|citations|sources|bibliography|further reading|external links|see also|footnotes)$/i;
+
+/** Matches a whole tag, even when attribute values contain ">" (as in Wikipedia's data-mw). */
+const TAG = /<(?:[^>"']|"[^"]*"|'[^']*')*>/g;
+
+function toText(html: string): string {
+  return decodeEntities(
+    html
+      .replace(/<br\s*\/?>/gi, "\n")
+      .replace(/<li\b[^>]*>/gi, "\n• ")
+      .replace(/<\/(p|div|li|tr|h\d|pre|blockquote|section|table)>/gi, "\n")
+      .replace(/<(td|th)\b[^>]*>/gi, " | ")
+      .replace(TAG, ""),
+  )
+    .replace(/[ \t]+/g, " ")
+    .replace(/\n\s*\n+/g, "\n\n");
+}
+
+export function youtubeId(url: string): string | null {
+  try {
+    const u = new URL(url);
+    const host = u.hostname.replace(/^www\.|^m\./, "");
+    if (host === "youtu.be") return u.pathname.slice(1, 12) || null;
+    if (host === "youtube.com" || host === "music.youtube.com") {
+      if (u.pathname === "/watch") return u.searchParams.get("v");
+      const m = /^\/(shorts|embed|live)\/([\w-]{11})/.exec(u.pathname);
+      return m?.[2] ?? null;
+    }
+  } catch {
+    /* not a URL */
+  }
+  return null;
+}
+
+/** Group caption lines into ~1-minute passages with mm:ss locators. */
+export function captionsToSegments(lines: { start: number; text: string }[]): Segment[] {
+  const out: Segment[] = [];
+  let buf: string[] = [];
+  let from = 0;
+  const stamp = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+  for (const l of lines) {
+    if (buf.length === 0) from = l.start;
+    buf.push(l.text.replace(/\s+/g, " ").trim());
+    if (l.start - from >= 60) {
+      out.push({ locator: `at ${stamp(from)}`, text: buf.join(" ") });
+      buf = [];
+    }
+  }
+  if (buf.length) out.push({ locator: `at ${stamp(from)}`, text: buf.join(" ") });
+  return out.filter((s) => s.text.trim());
+}
+
+function checkUrl(raw: string): URL {
+  let u: URL;
+  try {
+    u = new URL(raw.trim());
+  } catch {
+    throw new Error("That is not a valid link.");
+  }
+  if (u.protocol !== "http:" && u.protocol !== "https:") throw new Error("Only http and https links can be added.");
+  return u;
+}
+
+async function fetchText(url: string, signal?: AbortSignal): Promise<{ text: string; type: string; finalUrl: string }> {
+  const res = await fetch(url, { headers: { "user-agent": UA, "accept-language": "en" }, signal: signal ?? AbortSignal.timeout(30_000), redirect: "follow" });
+  if (!res.ok) throw new Error(`The page answered ${res.status}.`);
+  const len = Number(res.headers.get("content-length") ?? 0);
+  if (len > MAX_PAGE_BYTES) throw new Error("The page is too large.");
+  const buf = new Uint8Array(await res.arrayBuffer());
+  if (buf.byteLength > MAX_PAGE_BYTES) throw new Error("The page is too large.");
+  return { text: new TextDecoder().decode(buf), type: res.headers.get("content-type") ?? "", finalUrl: res.url || url };
+}
+
+export interface FetchedSource {
+  name: string;
+  kind: "web" | "youtube";
+  segments: Segment[];
+  /** Raw bytes when the link points at a file (PDF etc.) rather than a page. */
+  file?: { name: string; type: string; bytes: Uint8Array };
+}
+
+export async function fetchSource(raw: string, signal?: AbortSignal): Promise<FetchedSource> {
+  const u = checkUrl(raw);
+  const vid = youtubeId(u.href);
+  if (vid) return fetchYoutube(vid, signal);
+
+  const res = await fetch(u.href, { headers: { "user-agent": UA, "accept-language": "en" }, signal: signal ?? AbortSignal.timeout(30_000) });
+  if (!res.ok) throw new Error(`The page answered ${res.status}.`);
+  const type = res.headers.get("content-type") ?? "";
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  if (bytes.byteLength > 200 * 1024 * 1024) throw new Error("The file is larger than 200 MB.");
+  if (!/html|xml|text\/plain/i.test(type) && bytes.byteLength > 0) {
+    const name = decodeURIComponent(u.pathname.split("/").pop() || "download") || "download";
+    return { name, kind: "web", segments: [], file: { name, type, bytes } };
+  }
+  const text = new TextDecoder().decode(bytes);
+  if (/text\/plain/i.test(type)) return { name: u.hostname + u.pathname, kind: "web", segments: [{ locator: "page", text }] };
+  const { title, segments } = htmlToSegments(text);
+  if (segments.length === 0) throw new Error("No readable text found on that page (it may need JavaScript or a login).");
+  return { name: title || u.hostname + u.pathname, kind: "web", segments };
+}
+
+const PASTE_TRANSCRIPT =
+  "YouTube did not share this video's captions. On the video page, open the description, choose Show transcript, copy it, and paste it under Paste text.";
+
+async function fetchYoutube(id: string, signal?: AbortSignal): Promise<FetchedSource> {
+  const page = await fetchText(`https://www.youtube.com/watch?v=${id}&hl=en`, signal);
+  const title = decodeEntities(/<title>([\s\S]*?)<\/title>/i.exec(page.text)?.[1] ?? `YouTube ${id}`).replace(/ - YouTube$/, "").trim();
+  const m = /"captionTracks":(\[[\s\S]*?\])/.exec(page.text);
+  if (!m) throw new Error(PASTE_TRANSCRIPT);
+  const tracks = JSON.parse(m[1]) as { baseUrl: string; languageCode: string; kind?: string }[];
+  const track = tracks.find((t) => t.languageCode.startsWith("en") && t.kind !== "asr") ?? tracks.find((t) => t.languageCode.startsWith("en")) ?? tracks[0];
+  const cap = await fetchText(`${track.baseUrl}&fmt=json3`, signal);
+  // YouTube often refuses caption downloads that do not come from its own player.
+  if (!cap.text.trim()) throw new Error(PASTE_TRANSCRIPT);
+  const data = JSON.parse(cap.text) as { events?: { tStartMs?: number; segs?: { utf8: string }[] }[] };
+  const lines = (data.events ?? [])
+    .filter((e) => e.segs)
+    .map((e) => ({ start: (e.tStartMs ?? 0) / 1000, text: e.segs!.map((s) => s.utf8).join("") }));
+  const segments = captionsToSegments(lines);
+  if (segments.length === 0) throw new Error("The captions for this video are empty.");
+  return { name: title, kind: "youtube", segments };
+}

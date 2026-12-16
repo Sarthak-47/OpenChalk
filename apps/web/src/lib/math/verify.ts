@@ -31,7 +31,7 @@ export function normalizeExpr(expr: string): string {
     .replace(/\^\s*\(/g, "^(")
     .replace(/(\d)\s*[xX]\s*10\^/g, "$1e")
     .replace(/(\d)e\(?(-?\d+)\)?/g, "$1e$2")
-    .replace(/Ω/g, "ohm")
+    .replace(/[Ω\u2126]/g, "ohm")
     .replace(/°C/g, "degC")
     .replace(/°/g, "deg")
     .replace(/µ/g, "u")

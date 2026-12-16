@@ -1,6 +1,7 @@
 import { getDb, getStudySet } from "@/lib/db";
 import { jsonError, ndjson } from "@/lib/http";
-import { ingestFile, ingestText } from "@/lib/ingest";
+import { ingestFile, ingestSegments, ingestText } from "@/lib/ingest";
+import { fetchSource } from "@/lib/ingest/web";
 import { getProviderConfig } from "@/lib/settings";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -17,7 +18,8 @@ export async function POST(req: Request, { params }: Ctx) {
   const files = form.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
   const text = String(form.get("text") ?? "").trim();
   const title = String(form.get("title") ?? "").trim() || "Pasted text";
-  if (files.length === 0 && !text) return jsonError("Choose a file or paste some text.");
+  const url = String(form.get("url") ?? "").trim();
+  if (files.length === 0 && !text && !url) return jsonError("Choose a file, paste some text or add a link.");
   const cfg = getProviderConfig(db);
 
   return ndjson(async (send) => {
@@ -27,6 +29,20 @@ export async function POST(req: Request, { params }: Ctx) {
       const src = ingestText(db, id, title, text);
       added.push({ name: src.name, chunks: src.chunks });
       send({ type: "progress", message: `Added “${title}”.` });
+    }
+    if (url) {
+      try {
+        send({ type: "progress", message: `Fetching ${url}…` });
+        const got = await fetchSource(url, req.signal);
+        const src = got.file
+          ? await ingestFile(db, cfg, id, got.file, (message) => send({ type: "progress", message }))
+          : ingestSegments(db, id, got.kind, got.name, got.segments);
+        added.push({ name: src.name, chunks: src.chunks });
+        send({ type: "progress", message: `Added “${src.name}” (${src.chunks} passages).` });
+      } catch (e) {
+        failed.push({ name: url, error: (e as Error).message });
+        send({ type: "progress", message: `Could not add the link: ${(e as Error).message}` });
+      }
     }
     for (const f of files) {
       if (f.size > MAX_BYTES) {

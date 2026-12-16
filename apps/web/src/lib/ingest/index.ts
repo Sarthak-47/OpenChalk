@@ -81,6 +81,13 @@ export async function ingestFile(
   return { ...src, chunks: chunks.length };
 }
 
+/** Add already-extracted sections (web pages, transcripts). */
+export function ingestSegments(db: DatabaseSync, setId: string, kind: string, name: string, segments: Segment[]) {
+  const chunks = chunkSegments(segments);
+  if (chunks.length === 0) throw new Error(`${name}: no readable text found.`);
+  return { ...addSource(db, setId, kind, name, chunks), chunks: chunks.length };
+}
+
 export function ingestText(db: DatabaseSync, setId: string, title: string, text: string) {
   const chunks = chunkSegments(extractPlainText(text));
   if (chunks.length === 0) throw new Error("The pasted text is empty.");

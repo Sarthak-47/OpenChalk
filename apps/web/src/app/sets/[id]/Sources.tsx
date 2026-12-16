@@ -11,7 +11,7 @@ interface Src {
   chunks: number;
 }
 
-const ICON: Record<string, string> = { pdf: "PDF", pptx: "Slides", docx: "Word", image: "Image", text: "Text" };
+const ICON: Record<string, string> = { pdf: "PDF", pptx: "Slides", docx: "Word", image: "Image", text: "Text", web: "Web", youtube: "YouTube" };
 
 export function Sources({ setId, initial }: { setId: string; initial: Src[] }) {
   const router = useRouter();
@@ -20,10 +20,11 @@ export function Sources({ setId, initial }: { setId: string; initial: Src[] }) {
   const [busy, setBusy] = useState(false);
   const [text, setText] = useState("");
   const [title, setTitle] = useState("");
+  const [url, setUrl] = useState("");
   const [drag, setDrag] = useState(false);
 
-  async function upload(files: File[], pasted?: { text: string; title: string }) {
-    if (!files.length && !pasted?.text) return;
+  async function upload(files: File[], pasted?: { text: string; title: string }, link?: string) {
+    if (!files.length && !pasted?.text && !link) return;
     setBusy(true);
     setLog([]);
     const form = new FormData();
@@ -32,6 +33,7 @@ export function Sources({ setId, initial }: { setId: string; initial: Src[] }) {
       form.append("text", pasted.text);
       form.append("title", pasted.title);
     }
+    if (link) form.append("url", link);
     try {
       const res = await fetch(`/api/sets/${setId}/sources`, { method: "POST", body: form });
       const result = await readNdjson<{ added: unknown[]; failed: { name: string; error: string }[] }>(res, (o) =>
@@ -40,6 +42,7 @@ export function Sources({ setId, initial }: { setId: string; initial: Src[] }) {
       if (result.failed.length === 0) setLog((l) => [...l, "Done."]);
       setText("");
       setTitle("");
+      setUrl("");
       router.refresh();
     } catch (e) {
       setLog((l) => [...l, `Error: ${(e as Error).message}`]);
@@ -88,6 +91,16 @@ export function Sources({ setId, initial }: { setId: string; initial: Src[] }) {
           />
           {busy && <span className="spinner" />}
         </div>
+        <form
+          className="row"
+          onSubmit={(e) => {
+            e.preventDefault();
+            upload([], undefined, url.trim());
+          }}
+        >
+          <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Or add a link: a web page, a PDF link, or a YouTube lecture" style={{ flex: 1 }} disabled={busy} aria-label="Link to add" />
+          <button disabled={busy || !url.trim()}>Add link</button>
+        </form>
         <details>
           <summary className="small">Paste text instead</summary>
           <div className="stack" style={{ marginTop: 8 }}>
