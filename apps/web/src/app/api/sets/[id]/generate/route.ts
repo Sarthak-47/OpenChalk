@@ -2,12 +2,15 @@ import { z } from "zod";
 import { getDb, getStudySet } from "@/lib/db";
 import { generateCards, generateFormulas, generateNotes, generateQuiz, generateTest, NOTE_LEVELS } from "@/lib/generate";
 import { jsonError, ndjson } from "@/lib/http";
+import { generatePodcast } from "@/lib/podcast";
 import { getProviderConfig } from "@/lib/settings";
 
 const Body = z.object({
-  kind: z.enum(["notes", "cards", "quiz", "formulas", "test"]),
+  kind: z.enum(["notes", "cards", "quiz", "formulas", "test", "podcast"]),
   level: z.enum(Object.keys(NOTE_LEVELS) as [keyof typeof NOTE_LEVELS]).optional(),
   count: z.number().int().min(1).max(30).optional(),
+  minutes: z.number().int().min(2).max(30).optional(),
+  focus: z.string().max(200).optional(),
 });
 
 /** Generate study material from a set. Streams progress, then the result. */
@@ -33,6 +36,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         return generateFormulas(db, cfg, id, p);
       case "test":
         return generateTest(db, cfg, id, body.data.count ?? 4, p);
+      case "podcast":
+        return generatePodcast(db, cfg, id, { minutes: body.data.minutes ?? 5, focus: body.data.focus }, p);
     }
   }, req.signal);
 }

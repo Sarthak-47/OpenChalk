@@ -2,6 +2,7 @@ import { listCards, toAnkiText, toCsv } from "@/lib/cards";
 import { getArtifact, getDb, getStudySet } from "@/lib/db";
 import { notesToMarkdown, type Notes } from "@/lib/generate";
 import { jsonError } from "@/lib/http";
+import { podcastToMarkdown, type Podcast } from "@/lib/podcast";
 
 function file(name: string, body: string, type: string) {
   return new Response(body, {
@@ -9,7 +10,7 @@ function file(name: string, body: string, type: string) {
   });
 }
 
-/** /api/sets/:id/export?what=notes|cards&format=md|csv|anki|json */
+/** /api/sets/:id/export?what=notes|cards|podcast&format=md|csv|anki|json */
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const db = getDb();
@@ -29,6 +30,11 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     if (format === "csv") return file(`${set.title}-cards.csv`, toCsv(cards), "text/csv");
     if (format === "anki") return file(`${set.title}-anki.txt`, toAnkiText(cards, `OpenChalk::${set.title}`), "text/plain");
     return file(`${set.title}-cards.json`, JSON.stringify(cards.map(({ fsrs, ...c }) => ({ ...c, due: fsrs.due })), null, 2), "application/json");
+  }
+  if (what === "podcast") {
+    const p = getArtifact<Podcast>(db, id, "podcast");
+    if (!p) return jsonError("Make an episode first.");
+    return file(`${set.title}-podcast.md`, podcastToMarkdown(p), "text/markdown");
   }
   return jsonError("Unknown export.");
 }

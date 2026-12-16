@@ -18,7 +18,7 @@ const ENGINEERING = `The student is most likely an engineering student. Use LaTe
 
 const cite = { ref: z.string().describe("Passage label, e.g. C2"), quote: z.string().describe("Exact phrase from that passage") };
 
-function contextWindows(db: DatabaseSync, setId: string, maxChars?: number): Context[] {
+export function contextWindows(db: DatabaseSync, setId: string, maxChars?: number): Context[] {
   const chunks = allChunks(db, setId);
   if (chunks.length === 0) throw new Error("Add some material to this study set first.");
   return windows(chunks, maxChars).map(labelChunks);

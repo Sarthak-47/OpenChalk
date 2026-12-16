@@ -70,7 +70,9 @@ export class BrowserSpeaker implements Speaker {
       // Some voices give no word boundaries: estimate from speaking rate.
       const perWord = 360 / this.rate;
       let est: ReturnType<typeof setInterval> | null = null;
+      let started = false;
       u.onstart = () => {
+        started = true;
         fire(0);
         let i = 0;
         est = setInterval(() => {
@@ -91,8 +93,19 @@ export class BrowserSpeaker implements Speaker {
         fire(words.length - 1);
         resolve();
       };
-      u.onend = finish;
-      u.onerror = finish;
+      // Some setups (no audio device) report "end" at once without ever
+      // starting: treat that as silent and pace the captions instead.
+      u.onend = () => {
+        if (started || signal.aborted) return finish();
+        new SilentSpeaker().speak(text, (i) => fire(i), signal).then(finish);
+      };
+      // No voice could play it (no audio device, or voices still loading):
+      // keep the captions moving at reading speed instead of skipping ahead.
+      u.onerror = (e) => {
+        if (est) clearInterval(est);
+        if (e.error === "interrupted" || e.error === "canceled" || signal.aborted) return finish();
+        new SilentSpeaker().speak(text, (i) => fire(i), signal).then(finish);
+      };
       signal.addEventListener("abort", () => {
         speechSynthesis.cancel();
         finish();

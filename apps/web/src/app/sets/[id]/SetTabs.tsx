@@ -10,6 +10,7 @@ const TABS = [
   ["/quiz", "Quiz"],
   ["/tutor", "Tutor"],
   ["/live", "Live tutor"],
+  ["/podcast", "Podcast"],
   ["/solve", "Solve"],
   ["/test", "Written test"],
   ["/formulas", "Formula sheet"],
