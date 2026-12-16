@@ -149,8 +149,8 @@ Legend: **[S]** = Studley has it · **[+]** = OpenChalk addition · **[E]** = en
 
 ## Build phases
 
-1. **Core** — study sets, PDF/slides/Word/images/text input, cited notes, FSRS flashcards, quizzes, fill-in-the-blank, text tutor (attempt-first), provider switch, Anki/CSV export, web app + Docker, progress.
-2. **Live tutor** — voice tutor with barge-in, whiteboard pen in sync, Solve, tutor lessons, written tests with grading, calibration, mistakes → cards, "first 5 minutes".
+1. ✅ **Core** (built) — study sets, PDF/slides/Word/images/text input, cited notes, FSRS flashcards, quizzes, fill-in-the-blank, text tutor (attempt-first), provider switch, Anki/CSV export, web app + Docker, progress.
+2. ✅ **Live tutor** (built; local Kokoro/Moonshine voice needs model files, browser voice otherwise) — voice tutor with barge-in, whiteboard pen in sync, Solve, tutor lessons, written tests with grading, calibration, mistakes → cards, "first 5 minutes".
 3. **More inputs + podcast + launch** — web, YouTube, audio/video, lecture recording, imports, podcast with voice Q&A, browser demo. **Public launch here.**
 4. **Exam prep + depth** — exam map, daily plan, mock exams, backlog triage, two-way board, teach-back, image occlusion, mind maps, focus mode, sharing.
 5. **Languages + desktop** — Hindi/Hinglish/regional, multilingual sets, NCERT/JEE/NEET mapping, body doubling, Tauri desktop app.

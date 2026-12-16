@@ -8,5 +8,14 @@ services:
     environment:
       # Reach an Ollama running on the host machine.
       OLLAMA_BASE_URL: http://host.docker.internal:11434/v1
+      OPENCHALK_ENGINE_URL: http://engine:8765
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    depends_on:
+      - engine
+
+  # SymPy answer checks, and local speech when models are in services/engine/models.
+  engine:
+    build: services/engine
+    volumes:
+      - ./services/engine/models:/models:ro

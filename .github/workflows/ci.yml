@@ -26,11 +26,11 @@ jobs:
       - run: npm test
       - run: npm run build
 
-  voice:
+  engine:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: services/voice
+        working-directory: services/engine
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -47,3 +47,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t openchalk-web .
+      - run: docker build -t openchalk-engine services/engine

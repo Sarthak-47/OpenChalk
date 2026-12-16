@@ -15,8 +15,9 @@ build/
 *.tsbuildinfo
 next-env.d.ts
 
-# Local data (study sets, database, uploads)
+# Local data (study sets, database, uploads) and local speech models
 data/
+services/engine/models/
 
 # Env and secrets
 .env

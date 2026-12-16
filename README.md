@@ -1,12 +1,27 @@
 # OpenChalk
 
-**A free, open-source AI tutor that talks and draws.** Upload your notes, slides and past papers; get cited notes, spaced-repetition flashcards, quizzes, and a live voice tutor that explains on a whiteboard while it speaks. Built for engineering students first.
+**A free, open-source AI tutor that talks and draws.** Upload your notes, slides and past papers; get cited notes, spaced-repetition flashcards, quizzes, and a live voice tutor that explains on a chalkboard while it speaks. Built for engineering students first.
 
 - **Free forever.** No accounts, ads, limits or payments.
-- **Local or bring your own key.** Runs on Ollama on your machine, or on your own Groq, Gemini, OpenRouter or OpenAI key.
-- **Teaches, doesn't answer.** The tutor makes you try first, then hints, then a partial step.
+- **Local or bring your own key.** Runs on Ollama or LM Studio on your machine, or on your own Groq, Gemini, OpenRouter, OpenAI or Anthropic key.
+- **Teaches, doesn't answer.** The tutor makes you try first, then gives a hint, then a partial step, and only then the solution.
+- **Checks its own maths.** Every number in a worked solution is re-computed with units, and symbolic answers are checked with SymPy.
 
-> Status: early development (Phase 1). See [docs/FEATURES.md](docs/FEATURES.md) for the full feature plan.
+> Status: early development. Phases 1 and 2 are built; see [docs/FEATURES.md](docs/FEATURES.md) for the full plan.
+
+## What it does
+
+| | |
+|---|---|
+| **Study sets** | Add PDFs (scanned ones too, read by a vision model), slides with speaker notes, Word files, photos and pasted text. |
+| **Cited notes** | Three depths (just what I missed, standard, exam cram). Every claim links to a quote, and each quote is checked against your file. |
+| **Flashcards** | FSRS scheduling, mastery levels, small suggested batches you keep or skip, derivation cards. Export to Anki, CSV or JSON. |
+| **Quizzes** | Multiple choice and fill in the blank. You rate your confidence first, so the Progress tab can show calibration. Misses become cards. |
+| **Tutor** | Text tutor grounded in your material, with lessons (worked example, then faded example, then you alone) and explanations at several levels. |
+| **Live tutor** | Voice tutor with a chalk pen that writes and draws in sync with its words: equations, circuits, free-body diagrams, beams, block diagrams and plots. Interrupt any time with Space or by speaking. |
+| **Solve** | Type or photograph a problem. Givens first, then a key-idea hint, then one step at a time. Your answer is checked with units. **Find my mistake** reads your working (typed or a photo of handwriting) and points at the first wrong line without giving the fix away. |
+| **Written tests** | Semester-style questions marked against a scheme, with per-point feedback and an appeal button. |
+| **Formula sheet, first 5 minutes, progress** | One-page formula sheet; a tiny task to beat procrastination; progress against your own past and confidence vs results. |
 
 ## Quick start
 
@@ -16,7 +31,7 @@ With Docker:
 docker compose up
 ```
 
-Then open http://localhost:3000.
+Then open http://localhost:3000. Pick a model in **Settings** (Ollama on your machine is the default).
 
 From source (Node 22+, Python 3.11+):
 
@@ -25,27 +40,44 @@ npm install          # npm cache stays in .cache/npm inside the project
 npm run dev          # web app on http://localhost:3000
 ```
 
-Voice service:
+Engine (SymPy checks and local speech; optional, the app works without it):
 
 ```bash
-cd services/voice
+cd services/engine
 python -m venv .venv
 .venv/Scripts/pip install -e ".[dev]"   # macOS/Linux: .venv/bin/pip
-.venv/Scripts/uvicorn openchalk_voice.main:app --port 8765
+.venv/Scripts/uvicorn openchalk_engine.main:app --port 8765
 ```
+
+### Local voice (optional)
+
+Without the engine's voice models, the live tutor uses your browser's built-in voices, and listening uses the browser's speech recognition (which may go through your browser maker's servers) or typing. For fully private voice, install the extra and put the model files in `services/engine/models/`:
+
+```bash
+.venv/Scripts/pip install -e ".[voice]"
+```
+
+```
+services/engine/models/kokoro/kokoro-v1.0.onnx     # Kokoro-82M, Apache-2.0
+services/engine/models/kokoro/voices-v1.0.bin
+services/engine/models/moonshine/                  # Moonshine (MIT), with the moonshine-onnx package
+```
+
+Settings shows which parts of the engine are running.
 
 ## Layout
 
 | Path | What |
 |---|---|
-| `apps/web` | Next.js app: study sets, notes, flashcards (FSRS), quizzes, tutor, whiteboard |
-| `services/voice` | Python voice service (Pipecat, Moonshine, Kokoro) for the live tutor |
+| `apps/web` | Next.js app: study sets, notes, flashcards (FSRS), quizzes, tutor, live chalkboard, Solve, tests |
+| `services/engine` | Python service: SymPy answer checks, Kokoro text-to-speech with word timings, Moonshine speech-to-text |
 | `docs/` | Feature spec and design notes |
 
 ## Checks
 
 ```bash
 npm run lint && npm run typecheck && npm test && npm run build
+cd services/engine && .venv/Scripts/ruff check . && .venv/Scripts/pytest -q
 ```
 
 CI runs the same on every push and pull request.

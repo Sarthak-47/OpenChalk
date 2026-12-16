@@ -1,9 +1,51 @@
+import Link from "next/link";
+import { dueCards } from "@/lib/cards";
+import { getDb, listSources, listStudySets } from "@/lib/db";
+import { PROVIDERS } from "@/lib/llm/providers";
+import { getProviderConfig } from "@/lib/settings";
+import { NewSetForm } from "./NewSetForm";
+
+export const dynamic = "force-dynamic";
+
 export default function Home() {
+  const db = getDb();
+  const sets = listStudySets(db);
+  const cfg = getProviderConfig(db);
   return (
-    <main style={{ maxWidth: 720, margin: "4rem auto", padding: "0 1rem" }}>
-      <h1>OpenChalk</h1>
-      <p>A free, open-source AI tutor that talks and draws. Built for engineering students first.</p>
-      <p>Phase 1 is in progress: study sets, cited notes, FSRS flashcards, quizzes and an attempt-first tutor.</p>
+    <main className="page stack">
+      <div className="row between">
+        <div>
+          <h1>Your study sets</h1>
+          <p className="muted">
+            One set per subject or topic. Add your notes, slides and past papers, then learn with notes, flashcards, quizzes and a tutor
+            that talks and draws.
+          </p>
+        </div>
+        <Link href="/settings" className="badge" title="Change in Settings">
+          Model: {PROVIDERS[cfg.provider].label} · {cfg.model}
+        </Link>
+      </div>
+      <NewSetForm />
+      {sets.length === 0 ? (
+        <div className="empty">No study sets yet. Create one above, for example “Network Theory” or “Thermodynamics”.</div>
+      ) : (
+        <div className="grid">
+          {sets.map((s) => {
+            const n = listSources(db, s.id).length;
+            const due = dueCards(db, s.id).length;
+            return (
+              <Link key={s.id} href={`/sets/${s.id}`} className="card link">
+                <h3>{s.title}</h3>
+                <p className="muted small">{s.subject || "No subject"}</p>
+                <div className="row small">
+                  <span className="badge">{n} source{n === 1 ? "" : "s"}</span>
+                  {due > 0 && <span className="badge warn">{due} card{due === 1 ? "" : "s"} due</span>}
+                </div>
+              </Link>
+            );
+          })}
+        </div>
+      )}
     </main>
   );
 }

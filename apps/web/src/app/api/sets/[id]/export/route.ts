@@ -1,0 +1,34 @@
+import { listCards, toAnkiText, toCsv } from "@/lib/cards";
+import { getArtifact, getDb, getStudySet } from "@/lib/db";
+import { notesToMarkdown, type Notes } from "@/lib/generate";
+import { jsonError } from "@/lib/http";
+
+function file(name: string, body: string, type: string) {
+  return new Response(body, {
+    headers: { "content-type": `${type}; charset=utf-8`, "content-disposition": `attachment; filename="${name.replace(/[^\w.-]+/g, "_")}"` },
+  });
+}
+
+/** /api/sets/:id/export?what=notes|cards&format=md|csv|anki|json */
+export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const db = getDb();
+  const set = getStudySet(db, id);
+  if (!set) return jsonError("Study set not found", 404);
+  const url = new URL(req.url);
+  const what = url.searchParams.get("what");
+  const format = url.searchParams.get("format");
+
+  if (what === "notes") {
+    const notes = getArtifact<Notes>(db, id, "notes");
+    if (!notes) return jsonError("Generate notes first.");
+    return format === "json" ? file(`${set.title}-notes.json`, JSON.stringify(notes, null, 2), "application/json") : file(`${set.title}-notes.md`, notesToMarkdown(set.title, notes), "text/markdown");
+  }
+  if (what === "cards") {
+    const cards = listCards(db, id, "active");
+    if (format === "csv") return file(`${set.title}-cards.csv`, toCsv(cards), "text/csv");
+    if (format === "anki") return file(`${set.title}-anki.txt`, toAnkiText(cards, `OpenChalk::${set.title}`), "text/plain");
+    return file(`${set.title}-cards.json`, JSON.stringify(cards.map(({ fsrs, ...c }) => ({ ...c, due: fsrs.due })), null, 2), "application/json");
+  }
+  return jsonError("Unknown export.");
+}

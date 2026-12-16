@@ -1,0 +1,27 @@
+import { z } from "zod";
+import { getArtifact, getDb, recordAttempt } from "@/lib/db";
+import { gradeAnswer, type TestQuestion } from "@/lib/generate";
+import { jsonError } from "@/lib/http";
+import { getProviderConfig } from "@/lib/settings";
+
+const Body = z.object({ questionId: z.string(), answer: z.string().max(12_000), appeal: z.string().max(4000).optional() });
+
+/** Grade a written answer against its marking scheme (and re-grade on appeal). */
+export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const body = Body.safeParse(await req.json().catch(() => null));
+  if (!body.success) return jsonError("Bad request.");
+  const db = getDb();
+  const test = getArtifact<{ questions: TestQuestion[] }>(db, id, "test");
+  const q = test?.questions.find((x) => x.id === body.data.questionId);
+  if (!q) return jsonError("Question not found. Generate a new test.", 404);
+  try {
+    const grade = await gradeAnswer(getProviderConfig(db), q, body.data.answer, body.data.appeal);
+    if (!body.data.appeal) {
+      recordAttempt(db, { setId: id, activity: "test", question: q.question, correct: grade.score >= q.marks * 0.6, score: grade.score / q.marks });
+    }
+    return Response.json(grade);
+  } catch (e) {
+    return jsonError((e as Error).message, 500);
+  }
+}

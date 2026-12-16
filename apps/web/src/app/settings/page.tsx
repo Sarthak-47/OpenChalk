@@ -1,0 +1,139 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { postJson } from "@/lib/client";
+
+const PROVIDERS = {
+  ollama: { label: "Ollama (local, free)", needsKey: false, models: "" },
+  lmstudio: { label: "LM Studio (local, free)", needsKey: false, models: "" },
+  groq: { label: "Groq (free tier, your key)", needsKey: true, models: "llama-3.3-70b-versatile" },
+  gemini: { label: "Google Gemini (free tier, your key)", needsKey: true, models: "gemini-2.5-flash" },
+  openrouter: { label: "OpenRouter (your key)", needsKey: true, models: "" },
+  openai: { label: "OpenAI (your key)", needsKey: true, models: "" },
+  anthropic: { label: "Anthropic Claude (your key)", needsKey: true, models: "claude-opus-5-5" },
+} as const;
+type Pid = keyof typeof PROVIDERS;
+
+interface Loaded {
+  config: { provider: Pid; model: string; visionModel?: string; baseUrl?: string; hasKey: boolean };
+  ollamaModels: string[];
+  engine: { ok: boolean; stt: boolean; tts: boolean; sympy: boolean };
+}
+
+export default function SettingsPage() {
+  const [data, setData] = useState<Loaded | null>(null);
+  const [form, setForm] = useState({ provider: "ollama" as Pid, model: "", visionModel: "", baseUrl: "", apiKey: "" });
+  const [status, setStatus] = useState<{ kind: "ok" | "bad" | "info"; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/settings")
+      .then((r) => r.json())
+      .then((d: Loaded) => {
+        setData(d);
+        setForm({ provider: d.config.provider, model: d.config.model, visionModel: d.config.visionModel ?? "", baseUrl: d.config.baseUrl ?? "", apiKey: "" });
+      });
+  }, []);
+
+  const p = PROVIDERS[form.provider];
+  const local = form.provider === "ollama" ? data?.ollamaModels ?? [] : [];
+
+  async function save(test: boolean) {
+    setBusy(true);
+    setStatus(null);
+    try {
+      await postJson("/api/settings", form, "PUT");
+      if (!test) setStatus({ kind: "ok", text: "Saved." });
+      else {
+        setStatus({ kind: "info", text: "Saved. Testing the model (a local model can take a minute to load)…" });
+        const r = await postJson<{ ok: boolean; reply?: string; error?: string; ms: number }>("/api/settings/test", {});
+        setStatus(r.ok ? { kind: "ok", text: `Works. Replied in ${(r.ms / 1000).toFixed(1)} s: “${r.reply}”` } : { kind: "bad", text: r.error ?? "Failed." });
+      }
+    } catch (e) {
+      setStatus({ kind: "bad", text: (e as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!data) return <main className="page"><span className="spinner" /></main>;
+
+  return (
+    <main className="page stack" style={{ maxWidth: 720 }}>
+      <h1>Settings</h1>
+      <p className="muted">
+        OpenChalk is free. It runs on a model on your own computer, or on your own API key. Your study sets stay on this machine; keys are
+        stored only in your local database.
+      </p>
+
+      <section className="card stack">
+        <h2>AI model</h2>
+        <div className="field">
+          <label htmlFor="provider">Provider</label>
+          <select id="provider" value={form.provider} onChange={(e) => setForm({ ...form, provider: e.target.value as Pid, model: PROVIDERS[e.target.value as Pid].models || form.model })}>
+            {Object.entries(PROVIDERS).map(([id, v]) => (
+              <option key={id} value={id}>{v.label}</option>
+            ))}
+          </select>
+        </div>
+        <div className="field">
+          <label htmlFor="model">Model</label>
+          {local.length > 0 ? (
+            <select id="model" value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })}>
+              {!local.includes(form.model) && <option value={form.model}>{form.model}</option>}
+              {local.map((m) => <option key={m} value={m}>{m}</option>)}
+            </select>
+          ) : (
+            <input id="model" value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })} placeholder={p.models || "model name"} />
+          )}
+          {form.provider === "ollama" && local.length === 0 && <p className="small muted">Ollama is not running or has no models. Start it with <code>ollama serve</code>.</p>}
+        </div>
+        <div className="field">
+          <label htmlFor="vision">Vision model for photos and scanned pages (optional)</label>
+          {local.length > 0 ? (
+            <select id="vision" value={form.visionModel} onChange={(e) => setForm({ ...form, visionModel: e.target.value })}>
+              <option value="">Same as the main model</option>
+              {local.map((m) => <option key={m} value={m}>{m}</option>)}
+            </select>
+          ) : (
+            <input id="vision" value={form.visionModel} onChange={(e) => setForm({ ...form, visionModel: e.target.value })} placeholder="Leave empty to use the main model" />
+          )}
+          <p className="small muted">Must accept images (for example Gemma 3/4, Qwen-VL, LLaVA, or any Claude/Gemini model).</p>
+        </div>
+        {p.needsKey && (
+          <div className="field">
+            <label htmlFor="key">API key</label>
+            <input id="key" type="password" autoComplete="off" value={form.apiKey} onChange={(e) => setForm({ ...form, apiKey: e.target.value })} placeholder={data.config.hasKey && data.config.provider === form.provider ? "Saved — leave empty to keep" : "Paste your key"} />
+          </div>
+        )}
+        <details>
+          <summary className="small muted">Advanced</summary>
+          <div className="field" style={{ marginTop: 8 }}>
+            <label htmlFor="base">Base URL override</label>
+            <input id="base" value={form.baseUrl} onChange={(e) => setForm({ ...form, baseUrl: e.target.value })} placeholder="e.g. http://192.168.1.20:11434/v1" />
+          </div>
+        </details>
+        <div className="row">
+          <button className="primary" disabled={busy || !form.model} onClick={() => save(true)}>{busy && <span className="spinner" />} Save and test</button>
+          <button disabled={busy || !form.model} onClick={() => save(false)}>Save</button>
+        </div>
+        {status && <p className={`notice ${status.kind === "bad" ? "bad" : status.kind === "info" ? "warn" : ""}`}>{status.text}</p>}
+      </section>
+
+      <section className="card stack">
+        <h2>Local engine (voice and algebra checks)</h2>
+        <p className="muted">
+          The optional OpenChalk engine adds private, on-device speech for the live tutor and SymPy checks for algebra. Without it, the live
+          tutor uses your browser&apos;s built-in voices.
+        </p>
+        <div className="row small">
+          <span className={`badge ${data.engine.ok ? "" : "warn"}`}>Engine: {data.engine.ok ? "running" : "not running"}</span>
+          <span className={`badge ${data.engine.stt ? "" : "warn"}`}>Speech-to-text: {data.engine.stt ? "local" : "browser"}</span>
+          <span className={`badge ${data.engine.tts ? "" : "warn"}`}>Voice: {data.engine.tts ? "local (Kokoro)" : "browser"}</span>
+          <span className={`badge ${data.engine.sympy ? "" : "warn"}`}>SymPy: {data.engine.sympy ? "on" : "off"}</span>
+        </div>
+        {!data.engine.ok && <p className="small muted">Start it from <code>services/engine</code> — see the README.</p>}
+      </section>
+    </main>
+  );
+}

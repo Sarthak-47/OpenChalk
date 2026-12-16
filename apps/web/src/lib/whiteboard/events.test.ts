@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseEventLine } from "./events";
+import { LineSplitter, parseEventLine } from "./events";
 
 describe("board event stream", () => {
   it("parses a say line", () => {
@@ -11,16 +11,35 @@ describe("board event stream", () => {
     expect(e).toMatchObject({ t: "draw", shape: "math" });
   });
 
-  it("parses an engineering free-body diagram", () => {
-    const e = parseEventLine(
-      '{"t":"draw","id":"f1","shape":"free_body","body":"block","forces":[{"label":"mg","angle_deg":270},{"label":"N","angle_deg":90}]}',
-    );
-    expect(e).toMatchObject({ shape: "free_body" });
+  it("parses engineering diagrams", () => {
+    expect(
+      parseEventLine('{"t":"draw","id":"f1","shape":"free_body","body":"block","forces":[{"label":"mg","angle_deg":270},{"label":"N","angle_deg":90}]}'),
+    ).toMatchObject({ shape: "free_body" });
+    expect(
+      parseEventLine('{"t":"draw","id":"c1","shape":"circuit","layout":"series","elements":[{"kind":"V","label":"12 V"},{"kind":"R","label":"4 kΩ"}]}'),
+    ).toMatchObject({ shape: "circuit" });
+    expect(
+      parseEventLine(
+        '{"t":"draw","id":"b1","shape":"beam","supports":[{"type":"pin","at":0},{"type":"roller","at":1}],"loads":[{"type":"point","at":0.5,"label":"10 kN"}]}',
+      ),
+    ).toMatchObject({ shape: "beam" });
+  });
+
+  it("tolerates trailing commas and code fences from small models", () => {
+    expect(parseEventLine('{"t":"clear"},')).toEqual({ t: "clear" });
+    expect(parseEventLine("```json")).toBeNull();
   });
 
   it("drops malformed or unknown lines instead of drawing them", () => {
     expect(parseEventLine("not json")).toBeNull();
     expect(parseEventLine('{"t":"draw","id":"x","shape":"hexagon"}')).toBeNull();
     expect(parseEventLine("")).toBeNull();
+  });
+
+  it("splits a stream into whole lines", () => {
+    const s = new LineSplitter();
+    expect(s.push('{"t":"cl')).toEqual([]);
+    expect(s.push('ear"}\n{"t"')).toEqual(['{"t":"clear"}']);
+    expect(s.flush()).toEqual(['{"t"']);
   });
 });

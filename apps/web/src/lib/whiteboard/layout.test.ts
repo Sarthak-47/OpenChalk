@@ -1,0 +1,47 @@
+import { describe, expect, it } from "vitest";
+import type { Draw } from "./events";
+import { BOARD_H, BOARD_W, BoardLayout } from "./layout";
+
+const math = (id: string): Draw => ({ t: "draw", id, shape: "math", latex: "V = IR" });
+const box = (id: string): Draw => ({ t: "draw", id, shape: "box", label: "Node" });
+
+const inside = (r: { x: number; y: number; w: number; h: number }) =>
+  r.x >= 0 && r.y >= 0 && r.x + r.w <= BOARD_W && r.y + r.h <= BOARD_H;
+
+describe("board layout", () => {
+  it("writes top to bottom in the left column first", () => {
+    const l = new BoardLayout();
+    const a = l.place(math("a")).rect;
+    const b = l.place(math("b")).rect;
+    expect(b.x).toBe(a.x);
+    expect(b.y).toBeGreaterThan(a.y);
+  });
+
+  it("puts boxes side by side", () => {
+    const l = new BoardLayout();
+    const a = l.place(box("a")).rect;
+    const b = l.place(box("b")).rect;
+    expect(b.y).toBe(a.y);
+    expect(b.x).toBeGreaterThan(a.x + a.w);
+  });
+
+  it("moves to the right column, then a new page, and stays on the board", () => {
+    const l = new BoardLayout();
+    let pages = 0;
+    let usedRight = false;
+    for (let i = 0; i < 30; i++) {
+      const { rect, newPage } = l.place(math(String(i)));
+      if (newPage) pages++;
+      if (rect.x > BOARD_W / 2) usedRight = true;
+      expect(inside(rect)).toBe(true);
+    }
+    expect(usedRight).toBe(true);
+    expect(pages).toBeGreaterThan(0);
+  });
+
+  it("centres wide diagrams across both columns", () => {
+    const l = new BoardLayout();
+    const r = l.place({ t: "draw", id: "f", shape: "flow", nodes: ["a", "b", "c", "d", "e"] }).rect;
+    expect(r.x + r.w / 2).toBeCloseTo(BOARD_W / 2);
+  });
+});

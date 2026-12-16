@@ -1,0 +1,371 @@
+import type { DatabaseSync } from "node:sqlite";
+import { z } from "zod";
+import { allChunks, getStudySet, saveArtifact } from "./db";
+import { insertCards, type CardInput } from "./cards";
+import { chatJson, type ProviderConfig } from "./llm/providers";
+import { CITE_RULES, labelChunks, resolveCitation, windows, type Citation, type Context } from "./rag";
+
+/**
+ * Everything generated from a study set: notes, cards, quizzes, formula
+ * sheets and written tests. Large sets are processed window by window so
+ * a 300-page PDF works on a small local model, with progress reported.
+ */
+
+export type Progress = (msg: string) => void;
+const noop: Progress = () => {};
+
+const ENGINEERING = `The student is most likely an engineering student. Use LaTeX for all maths ($...$ inline, $$...$$ display). Keep units on every quantity. Prefer formulas, worked numbers and derivation steps over vague prose.`;
+
+const cite = { ref: z.string().describe("Passage label, e.g. C2"), quote: z.string().describe("Exact phrase from that passage") };
+
+function contextWindows(db: DatabaseSync, setId: string, maxChars?: number): Context[] {
+  const chunks = allChunks(db, setId);
+  if (chunks.length === 0) throw new Error("Add some material to this study set first.");
+  return windows(chunks, maxChars).map(labelChunks);
+}
+
+function subjectLine(db: DatabaseSync, setId: string): string {
+  const set = getStudySet(db, setId);
+  return set ? `Study set: "${set.title}"${set.subject ? ` (${set.subject})` : ""}.` : "";
+}
+
+/* ---------------- notes ---------------- */
+
+export const NOTE_LEVELS = {
+  missed: "I missed class: plain words, build intuition first, define every term, one small example per idea.",
+  standard: "Standard study notes: clear, complete, concise.",
+  exam: "Exam depth: precise definitions, every formula with conditions and units, derivation outlines, common mistakes.",
+} as const;
+export type NoteLevel = keyof typeof NOTE_LEVELS;
+
+const NotesOut = z.object({
+  sections: z
+    .array(
+      z.object({
+        heading: z.string(),
+        points: z.array(z.object({ text: z.string().describe("One point, Markdown + LaTeX allowed"), ...cite })).min(1),
+      }),
+    )
+    .min(1),
+});
+
+export interface NotePoint {
+  text: string;
+  citation: Citation | null;
+}
+export interface Notes {
+  level: NoteLevel;
+  generatedAt: string;
+  sections: { heading: string; points: NotePoint[] }[];
+}
+
+export async function generateNotes(db: DatabaseSync, cfg: ProviderConfig, setId: string, level: NoteLevel = "standard", progress = noop): Promise<Notes> {
+  const wins = contextWindows(db, setId);
+  const sections: Notes["sections"] = [];
+  for (let i = 0; i < wins.length; i++) {
+    progress(`Writing notes: part ${i + 1} of ${wins.length}…`);
+    const out = await chatJson(
+      cfg,
+      [
+        {
+          role: "system",
+          content: `You write structured study notes from the student's own material. ${ENGINEERING}\nLevel: ${NOTE_LEVELS[level]}\n${CITE_RULES}`,
+        },
+        { role: "user", content: `${subjectLine(db, setId)}\n\nPassages:\n${wins[i].text}\n\nWrite notes with 2–6 sections covering these passages.` },
+      ],
+      NotesOut,
+    );
+    for (const s of out.sections) {
+      sections.push({
+        heading: s.heading,
+        points: s.points.map((p) => ({ text: p.text, citation: resolveCitation(wins[i], p.ref, p.quote) })),
+      });
+    }
+  }
+  const notes: Notes = { level, generatedAt: new Date().toISOString(), sections };
+  saveArtifact(db, setId, "notes", notes);
+  return notes;
+}
+
+export function notesToMarkdown(title: string, notes: Notes): string {
+  const lines = [`# ${title}`, ""];
+  for (const s of notes.sections) {
+    lines.push(`## ${s.heading}`, "");
+    for (const p of s.points) {
+      const c = p.citation ? ` _(${p.citation.source}, ${p.citation.locator}${p.citation.verified ? "" : ", unverified"})_` : "";
+      lines.push(`- ${p.text}${c}`);
+    }
+    lines.push("");
+  }
+  return lines.join("\n");
+}
+
+/* ---------------- flashcards ---------------- */
+
+const CardsOut = z.object({
+  cards: z.array(
+    z.object({
+      kind: z.enum(["basic", "cloze", "derivation"]),
+      front: z.string().describe("Question; for cloze, a sentence with ____ for the hidden part; for derivation, what to derive"),
+      back: z.string().describe("Answer; for cloze, the hidden text; for derivation, the final result"),
+      steps: z.array(z.string()).optional().describe("Derivation only: each step in order"),
+      tag: z.string().describe("Short topic tag"),
+      yield: z.enum(["high", "medium", "low"]).describe("How likely this is to be examined"),
+      ...cite,
+    }),
+  ),
+});
+
+export async function generateCards(db: DatabaseSync, cfg: ProviderConfig, setId: string, progress = noop): Promise<number> {
+  const wins = contextWindows(db, setId);
+  let added = 0;
+  for (let i = 0; i < wins.length; i++) {
+    progress(`Choosing flashcards: part ${i + 1} of ${wins.length}…`);
+    const out = await chatJson(
+      cfg,
+      [
+        {
+          role: "system",
+          content: `You pick a SMALL set of high-value flashcards (at most 8 for these passages), not a dump. One idea per card. Mix kinds: "basic" Q&A, "cloze" fill-in-the-blank, and "derivation" cards that list each step of a derivation in order. Favour definitions, formulas with conditions, and results that exams ask for. ${ENGINEERING}\n${CITE_RULES}`,
+        },
+        { role: "user", content: `${subjectLine(db, setId)}\n\nPassages:\n${wins[i].text}` },
+      ],
+      CardsOut,
+    );
+    const order = { high: 0, medium: 1, low: 2 };
+    const cards: CardInput[] = out.cards
+      .sort((a, b) => order[a.yield] - order[b.yield])
+      .slice(0, 8)
+      .map((c) => ({
+        kind: c.kind,
+        front: c.front,
+        back: c.back,
+        steps: c.kind === "derivation" ? c.steps : undefined,
+        tag: c.tag,
+        citation: resolveCitation(wins[i], c.ref, c.quote),
+      }));
+    added += insertCards(db, setId, cards);
+  }
+  return added;
+}
+
+/* ---------------- quiz ---------------- */
+
+const QuizOut = z.object({
+  questions: z.array(
+    z.union([
+      z.object({
+        type: z.literal("mcq"),
+        question: z.string(),
+        options: z.array(z.string()).length(4),
+        answer: z.number().int().min(0).max(3),
+        explanations: z.array(z.string()).length(4).describe("Why each option is right or wrong"),
+        ...cite,
+      }),
+      z.object({
+        type: z.literal("blank"),
+        sentence: z.string().describe("Sentence with ____ for the missing word or value"),
+        answer: z.string(),
+        accept: z.array(z.string()).describe("Other acceptable answers"),
+        ...cite,
+      }),
+    ]),
+  ),
+});
+
+export type QuizQuestion =
+  | { type: "mcq"; id: string; question: string; options: string[]; answer: number; explanations: string[]; citation: Citation | null }
+  | { type: "blank"; id: string; sentence: string; answer: string; accept: string[]; citation: Citation | null };
+
+export async function generateQuiz(db: DatabaseSync, cfg: ProviderConfig, setId: string, count = 8, progress = noop): Promise<QuizQuestion[]> {
+  const wins = contextWindows(db, setId);
+  // Spread questions across the material.
+  const picked = wins.length <= 3 ? wins : [0, Math.floor(wins.length / 2), wins.length - 1].map((i) => wins[i]);
+  const per = Math.max(2, Math.ceil(count / picked.length));
+  const out: QuizQuestion[] = [];
+  for (let i = 0; i < picked.length; i++) {
+    progress(`Writing questions: part ${i + 1} of ${picked.length}…`);
+    const res = await chatJson(
+      cfg,
+      [
+        {
+          role: "system",
+          content: `Write ${per} exam-style questions: mostly multiple choice ("mcq", 4 options, plausible distractors based on common mistakes, an explanation for every option) plus some fill-in-the-blank ("blank"). Include numerical questions where the material has numbers. ${ENGINEERING}\n${CITE_RULES}`,
+        },
+        { role: "user", content: `${subjectLine(db, setId)}\n\nPassages:\n${picked[i].text}` },
+      ],
+      QuizOut,
+    );
+    for (const q of res.questions) {
+      const citation = resolveCitation(picked[i], q.ref, q.quote);
+      const id = crypto.randomUUID();
+      if (q.type === "mcq") out.push({ type: "mcq", id, question: q.question, options: q.options, answer: q.answer, explanations: q.explanations, citation });
+      else out.push({ type: "blank", id, sentence: q.sentence, answer: q.answer, accept: q.accept, citation });
+    }
+  }
+  const quiz = out.slice(0, count);
+  saveArtifact(db, setId, "quiz", { generatedAt: new Date().toISOString(), questions: quiz });
+  return quiz;
+}
+
+/** Lenient fill-in-the-blank check: case, spacing and punctuation ignored. */
+export function blankCorrect(given: string, answer: string, accept: string[] = []): boolean {
+  const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}.]+/gu, "");
+  const g = norm(given);
+  return g.length > 0 && [answer, ...accept].some((a) => norm(a) === g);
+}
+
+/* ---------------- formula sheet ---------------- */
+
+const FormulasOut = z.object({
+  formulas: z.array(
+    z.object({
+      name: z.string(),
+      latex: z.string().describe("The formula in LaTeX, without $ delimiters"),
+      variables: z.array(z.object({ symbol: z.string(), meaning: z.string(), unit: z.string() })),
+      conditions: z.string().describe("When it applies; empty if always"),
+      ...cite,
+    }),
+  ),
+});
+
+export interface Formula {
+  name: string;
+  latex: string;
+  variables: { symbol: string; meaning: string; unit: string }[];
+  conditions: string;
+  citation: Citation | null;
+}
+
+export async function generateFormulas(db: DatabaseSync, cfg: ProviderConfig, setId: string, progress = noop): Promise<Formula[]> {
+  const wins = contextWindows(db, setId);
+  const all: Formula[] = [];
+  const seen = new Set<string>();
+  for (let i = 0; i < wins.length; i++) {
+    progress(`Collecting formulas: part ${i + 1} of ${wins.length}…`);
+    const out = await chatJson(
+      cfg,
+      [
+        {
+          role: "system",
+          content: `Extract every formula, law and key equation stated or derived in the passages, for a formula sheet. Give each variable's meaning and SI unit, and when the formula applies. Only formulas that appear in the passages. ${CITE_RULES}`,
+        },
+        { role: "user", content: `Passages:\n${wins[i].text}` },
+      ],
+      FormulasOut,
+    );
+    for (const f of out.formulas) {
+      const key = f.latex.replace(/\s+/g, "");
+      if (seen.has(key)) continue;
+      seen.add(key);
+      all.push({ name: f.name, latex: f.latex, variables: f.variables, conditions: f.conditions, citation: resolveCitation(wins[i], f.ref, f.quote) });
+    }
+  }
+  saveArtifact(db, setId, "formulas", { generatedAt: new Date().toISOString(), formulas: all });
+  return all;
+}
+
+/* ---------------- written tests ---------------- */
+
+const TestOut = z.object({
+  questions: z.array(
+    z.object({
+      question: z.string(),
+      marks: z.number().int().min(1).max(20),
+      scheme: z.array(z.object({ point: z.string(), marks: z.number() })).min(1).describe("Marking scheme: what earns marks"),
+      ...cite,
+    }),
+  ),
+});
+
+export interface TestQuestion {
+  id: string;
+  question: string;
+  marks: number;
+  scheme: { point: string; marks: number }[];
+  citation: Citation | null;
+}
+
+export async function generateTest(db: DatabaseSync, cfg: ProviderConfig, setId: string, count = 4, progress = noop): Promise<TestQuestion[]> {
+  const wins = contextWindows(db, setId);
+  const picked = wins.length <= 2 ? wins : [wins[0], wins[wins.length - 1]];
+  const per = Math.max(1, Math.ceil(count / picked.length));
+  const out: TestQuestion[] = [];
+  for (let i = 0; i < picked.length; i++) {
+    progress(`Setting the paper: part ${i + 1} of ${picked.length}…`);
+    const res = await chatJson(
+      cfg,
+      [
+        {
+          role: "system",
+          content: `Set ${per} written exam questions (short answer, explain, derive or solve a numerical) like a university semester paper, with 2 to 10 marks each and a marking scheme listing what earns each mark. ${ENGINEERING}\n${CITE_RULES}`,
+        },
+        { role: "user", content: `${subjectLine(db, setId)}\n\nPassages:\n${picked[i].text}` },
+      ],
+      TestOut,
+    );
+    for (const q of res.questions) {
+      out.push({ id: crypto.randomUUID(), question: q.question, marks: q.marks, scheme: q.scheme, citation: resolveCitation(picked[i], q.ref, q.quote) });
+    }
+  }
+  const test = out.slice(0, count);
+  saveArtifact(db, setId, "test", { generatedAt: new Date().toISOString(), questions: test });
+  return test;
+}
+
+export const GradeOut = z.object({
+  awarded: z.array(z.object({ point: z.string(), marks: z.number(), comment: z.string() })),
+  missing: z.array(z.string()).describe("What the answer needed but did not have"),
+  feedback: z.string().describe("Two or three sentences: what was good, what to fix"),
+});
+
+export interface Grade {
+  score: number;
+  outOf: number;
+  awarded: { point: string; marks: number; comment: string }[];
+  missing: string[];
+  feedback: string;
+}
+
+export async function gradeAnswer(cfg: ProviderConfig, q: TestQuestion, answer: string, appeal?: string): Promise<Grade> {
+  const res = await chatJson(
+    cfg,
+    [
+      {
+        role: "system",
+        content: `You are a fair examiner. Grade meaning, not wording: accept paraphrases and equivalent methods. Award marks only per the scheme; a point may get partial marks. ${
+          appeal ? "The student has appealed. Marks are for what the ANSWER says, never for what the appeal adds. Raise a mark only if the appeal shows the written answer already meets that point (in other words, or by a valid alternative method). Ideas that appear only in the appeal, or that the student says they \"implied\" or \"meant\", earn nothing: say so in the comment." : ""
+        }`,
+      },
+      {
+        role: "user",
+        content: `Question (${q.marks} marks): ${q.question}\n\nMarking scheme:\n${q.scheme.map((s) => `- ${s.point} [${s.marks}]`).join("\n")}\n\nStudent answer:\n${answer || "(blank)"}${appeal ? `\n\nStudent's appeal:\n${appeal}` : ""}`,
+      },
+    ],
+    GradeOut,
+    { think: true },
+  );
+  const byPoint = new Map(q.scheme.map((s) => [s.point, s.marks]));
+  const awarded = res.awarded.map((a) => ({ ...a, marks: Math.max(0, Math.min(a.marks, byPoint.get(a.point) ?? a.marks)) }));
+  const score = Math.min(q.marks, Math.round(awarded.reduce((t, a) => t + a.marks, 0) * 2) / 2);
+  return { score, outOf: q.marks, awarded, missing: res.missing, feedback: res.feedback };
+}
+
+/* ---------------- "first 5 minutes" ---------------- */
+
+const FirstOut = z.object({
+  task: z.string().describe("One tiny concrete task that takes about five minutes"),
+  why: z.string().describe("One sentence: why this is the right first step"),
+});
+
+export async function firstFiveMinutes(db: DatabaseSync, cfg: ProviderConfig, setId: string, goal: string) {
+  const ctx = labelChunks(allChunks(db, setId).slice(0, 6));
+  return chatJson(cfg, [
+    {
+      role: "system",
+      content:
+        "The student is stuck or procrastinating. Turn their goal into ONE tiny task they can start right now and finish in five minutes (e.g. 'Write the three assumptions of Bernoulli's equation from memory, then check slide 4'). Concrete, physical, no planning tasks.",
+    },
+    { role: "user", content: `${subjectLine(db, setId)}\nGoal: ${goal || "start studying this set"}\n\nMaterial preview:\n${ctx.text.slice(0, 4000)}` },
+  ], FirstOut);
+}
