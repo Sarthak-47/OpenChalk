@@ -2,14 +2,15 @@ import { z } from "zod";
 import { getDb, getStudySet } from "@/lib/db";
 import { generateCards, generateFormulas, generateNotes, generateQuiz, generateTest, NOTE_LEVELS } from "@/lib/generate";
 import { jsonError, ndjson } from "@/lib/http";
+import { mockQuestionCount } from "@/lib/exam";
 import { generatePodcast } from "@/lib/podcast";
 import { getProviderConfig } from "@/lib/settings";
 
 const Body = z.object({
-  kind: z.enum(["notes", "cards", "quiz", "formulas", "test", "podcast"]),
+  kind: z.enum(["notes", "cards", "quiz", "formulas", "test", "mock", "podcast"]),
   level: z.enum(Object.keys(NOTE_LEVELS) as [keyof typeof NOTE_LEVELS]).optional(),
   count: z.number().int().min(1).max(30).optional(),
-  minutes: z.number().int().min(2).max(30).optional(),
+  minutes: z.number().int().min(2).max(240).optional(),
   focus: z.string().max(200).optional(),
 });
 
@@ -36,8 +37,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         return generateFormulas(db, cfg, id, p);
       case "test":
         return generateTest(db, cfg, id, body.data.count ?? 4, p);
+      case "mock": {
+        const minutes = body.data.minutes ?? 60;
+        return generateTest(db, cfg, id, mockQuestionCount(minutes), p, { kind: "mock", minutes });
+      }
       case "podcast":
-        return generatePodcast(db, cfg, id, { minutes: body.data.minutes ?? 5, focus: body.data.focus }, p);
+        return generatePodcast(db, cfg, id, { minutes: Math.min(30, body.data.minutes ?? 5), focus: body.data.focus }, p);
     }
   }, req.signal);
 }

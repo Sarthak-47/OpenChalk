@@ -122,8 +122,9 @@ label { display: block; font-weight: 600; font-size: 0.9rem; margin-bottom: 4px;
 
 /* ---------- set tabs ---------- */
 .set-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
-.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); margin: 0 0 22px; overflow-x: auto; }
-.tabs a { padding: 9px 12px; text-decoration: none; color: var(--ink-2); border-bottom: 2px solid transparent; white-space: nowrap; }
+.tabs { display: flex; flex-wrap: wrap; gap: 2px; border-bottom: 1px solid var(--line); margin: 0 0 22px; }
+@media (max-width: 640px) { .tabs { flex-wrap: nowrap; overflow-x: auto; } }
+.tabs a { padding: 9px 11px; text-decoration: none; color: var(--ink-2); border-bottom: 2px solid transparent; white-space: nowrap; }
 .tabs a:hover { color: var(--ink); }
 .tabs a.active { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600; }
 
@@ -211,3 +212,9 @@ label { display: block; font-weight: 600; font-size: 0.9rem; margin-bottom: 4px;
 .podcast-line.now { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent); }
 .podcast-line .spoken { color: var(--ink-3); }
 .podcast-line:hover { border-color: var(--ink-3); }
+
+/* Exam plan */
+.plan-tasks { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.plan-tasks li { display: flex; align-items: center; gap: 10px; }
+.plan-tasks li.done span:first-of-type { text-decoration: line-through; color: var(--ink-3); }
+.plan-tasks input[type="checkbox"] { width: auto; margin: 0; }

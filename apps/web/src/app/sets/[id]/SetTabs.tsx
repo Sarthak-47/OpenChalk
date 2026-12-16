@@ -14,6 +14,7 @@ const TABS = [
   ["/solve", "Solve"],
   ["/test", "Written test"],
   ["/formulas", "Formula sheet"],
+  ["/exam", "Exam prep"],
   ["/progress", "Progress"],
 ] as const;
 

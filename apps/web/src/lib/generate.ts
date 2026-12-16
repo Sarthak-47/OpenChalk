@@ -286,9 +286,32 @@ export interface TestQuestion {
   citation: Citation | null;
 }
 
-export async function generateTest(db: DatabaseSync, cfg: ProviderConfig, setId: string, count = 4, progress = noop): Promise<TestQuestion[]> {
+/** Evenly spaced picks, so a paper covers the start, middle and end of the material. */
+function spread<T>(items: T[], n: number): T[] {
+  if (items.length <= n) return items;
+  return Array.from({ length: n }, (_, i) => items[Math.round((i * (items.length - 1)) / Math.max(1, n - 1))]);
+}
+
+export interface MockPaper {
+  generatedAt: string;
+  minutes: number;
+  questions: TestQuestion[];
+}
+
+/**
+ * A written test paper. "test" is quick practice from two parts of the
+ * material; "mock" is a full timed paper drawn from across all of it.
+ */
+export async function generateTest(
+  db: DatabaseSync,
+  cfg: ProviderConfig,
+  setId: string,
+  count = 4,
+  progress = noop,
+  mode: { kind: "test" } | { kind: "mock"; minutes: number } = { kind: "test" },
+): Promise<TestQuestion[]> {
   const wins = contextWindows(db, setId);
-  const picked = wins.length <= 2 ? wins : [wins[0], wins[wins.length - 1]];
+  const picked = mode.kind === "mock" ? spread(wins, Math.min(count, 5)) : wins.length <= 2 ? wins : [wins[0], wins[wins.length - 1]];
   const per = Math.max(1, Math.ceil(count / picked.length));
   const out: TestQuestion[] = [];
   for (let i = 0; i < picked.length; i++) {
@@ -309,7 +332,11 @@ export async function generateTest(db: DatabaseSync, cfg: ProviderConfig, setId:
     }
   }
   const test = out.slice(0, count);
-  saveArtifact(db, setId, "test", { generatedAt: new Date().toISOString(), questions: test });
+  if (mode.kind === "mock") {
+    saveArtifact(db, setId, "mock", { generatedAt: new Date().toISOString(), minutes: mode.minutes, questions: test } satisfies MockPaper);
+  } else {
+    saveArtifact(db, setId, "test", { generatedAt: new Date().toISOString(), questions: test });
+  }
   return test;
 }
 

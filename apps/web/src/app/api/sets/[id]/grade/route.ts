@@ -12,13 +12,14 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const body = Body.safeParse(await req.json().catch(() => null));
   if (!body.success) return jsonError("Bad request.");
   const db = getDb();
-  const test = getArtifact<{ questions: TestQuestion[] }>(db, id, "test");
-  const q = test?.questions.find((x) => x.id === body.data.questionId);
+  const find = (kind: "test" | "mock") => getArtifact<{ questions: TestQuestion[] }>(db, id, kind)?.questions.find((x) => x.id === body.data.questionId);
+  const fromTest = find("test");
+  const q = fromTest ?? find("mock");
   if (!q) return jsonError("Question not found. Generate a new test.", 404);
   try {
     const grade = await gradeAnswer(getProviderConfig(db), q, body.data.answer, body.data.appeal);
     if (!body.data.appeal) {
-      recordAttempt(db, { setId: id, activity: "test", question: q.question, correct: grade.score >= q.marks * 0.6, score: grade.score / q.marks });
+      recordAttempt(db, { setId: id, activity: fromTest ? "test" : "mock", question: q.question, correct: grade.score >= q.marks * 0.6, score: grade.score / q.marks });
     }
     return Response.json(grade);
   } catch (e) {
