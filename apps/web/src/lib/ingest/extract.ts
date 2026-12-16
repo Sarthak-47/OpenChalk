@@ -6,7 +6,9 @@ import type { Segment } from "./chunk";
  * Images are not read here: they need a vision model (see ingest/vision.ts).
  */
 
-export type SourceKind = "pdf" | "pptx" | "docx" | "text" | "image";
+export type SourceKind = "pdf" | "pptx" | "docx" | "text" | "image" | "audio";
+
+export const RECORDING_EXT = ["mp3", "m4a", "wav", "ogg", "oga", "opus", "flac", "aac", "wma", "mp4", "m4v", "mkv", "webm", "mov", "avi"];
 
 export function detectKind(name: string, mime = ""): SourceKind | null {
   const ext = name.toLowerCase().split(".").pop() ?? "";
@@ -15,6 +17,7 @@ export function detectKind(name: string, mime = ""): SourceKind | null {
   if (ext === "docx") return "docx";
   if (["txt", "md", "markdown", "tex", "csv"].includes(ext) || mime.startsWith("text/")) return "text";
   if (["png", "jpg", "jpeg", "webp", "gif"].includes(ext) || mime.startsWith("image/")) return "image";
+  if (RECORDING_EXT.includes(ext) || mime.startsWith("audio/") || mime.startsWith("video/")) return "audio";
   return null;
 }
 
@@ -85,7 +88,7 @@ export function extractPlainText(text: string): Segment[] {
   return out;
 }
 
-export async function extract(kind: Exclude<SourceKind, "image">, data: Uint8Array): Promise<Segment[]> {
+export async function extract(kind: Exclude<SourceKind, "image" | "audio">, data: Uint8Array): Promise<Segment[]> {
   switch (kind) {
     case "pdf":
       return extractPdf(data);

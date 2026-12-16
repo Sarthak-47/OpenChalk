@@ -11,7 +11,7 @@ interface Src {
   chunks: number;
 }
 
-const ICON: Record<string, string> = { pdf: "PDF", pptx: "Slides", docx: "Word", image: "Image", text: "Text", web: "Web", youtube: "YouTube" };
+const ICON: Record<string, string> = { pdf: "PDF", pptx: "Slides", docx: "Word", image: "Image", text: "Text", web: "Web", youtube: "YouTube", audio: "Recording" };
 
 export function Sources({ setId, initial }: { setId: string; initial: Src[] }) {
   const router = useRouter();
@@ -76,15 +76,15 @@ export function Sources({ setId, initial }: { setId: string; initial: Src[] }) {
       >
         <h2>Add material</h2>
         <p className="muted small">
-          Lecture PDFs (scanned ones too), slides (.pptx, speaker notes included), Word files, photos of handwritten notes or the board, and
-          text. Drop files here or choose them.
+          Lecture PDFs (scanned ones too), slides (.pptx, speaker notes included), Word files, photos of handwritten notes or the board,
+          lecture recordings (audio or video, transcribed on this computer), and text. Drop files here or choose them.
         </p>
         <div className="row">
           <input
             ref={fileRef}
             type="file"
             multiple
-            accept=".pdf,.pptx,.docx,.txt,.md,.tex,.csv,image/*"
+            accept=".pdf,.pptx,.docx,.txt,.md,.tex,.csv,image/*,audio/*,video/*,.mkv"
             onChange={(e) => upload(Array.from(e.target.files ?? []))}
             disabled={busy}
             style={{ maxWidth: 360 }}

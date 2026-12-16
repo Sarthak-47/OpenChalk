@@ -7,6 +7,9 @@ describe("ingestion", () => {
   it("detects file kinds", () => {
     expect(detectKind("lecture.PDF")).toBe("pdf");
     expect(detectKind("slides.pptx")).toBe("pptx");
+    expect(detectKind("lecture-3.mp4")).toBe("audio");
+    expect(detectKind("voice memo.m4a")).toBe("audio");
+    expect(detectKind("clip", "video/webm")).toBe("audio");
     expect(detectKind("notes.md")).toBe("text");
     expect(detectKind("board.jpg")).toBe("image");
     expect(detectKind("archive.zip")).toBeNull();

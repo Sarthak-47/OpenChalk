@@ -63,6 +63,8 @@ services/engine/models/kokoro/voices-v1.0.bin
 services/engine/models/moonshine/                  # Moonshine (MIT), with the moonshine-onnx package
 ```
 
+The same speech model transcribes **lecture recordings** you add as sources (audio or video: MP3, M4A, WAV, MP4, MKV, WebM and more), in about one-minute passages stamped with where they start, so answers can cite "at 12:30". Formats other than WAV need [FFmpeg](https://ffmpeg.org) on your PATH (or set `OPENCHALK_FFMPEG`). Nothing is uploaded: the recording is read and transcribed on your computer.
+
 Settings shows which parts of the engine are running.
 
 ## Layout

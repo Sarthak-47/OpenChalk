@@ -16,6 +16,57 @@ export async function engineHealth(): Promise<{ ok: boolean; stt: boolean; tts: 
   }
 }
 
+export const NO_LOCAL_STT =
+  "Lecture recordings are transcribed on this computer by the OpenChalk engine with its speech model, which is not set up yet. " +
+  "Start the engine and add the Moonshine model (see the README, \"Local voice\"), or paste the transcript under Paste text.";
+
+/**
+ * Transcribe a lecture recording on this computer. Returns timestamped
+ * passages; reports progress as a fraction of the recording done.
+ */
+export async function transcribeRecording(
+  name: string,
+  bytes: Uint8Array,
+  onProgress: (fraction: number) => void = () => {},
+  signal?: AbortSignal,
+): Promise<{ locator: string; text: string }[]> {
+  let res: Response;
+  try {
+    res = await fetch(`${engineUrl()}/transcribe?name=${encodeURIComponent(name)}`, {
+      method: "POST",
+      headers: { "content-type": "application/octet-stream" },
+      body: bytes as unknown as BodyInit,
+      signal,
+    });
+  } catch {
+    throw new Error(NO_LOCAL_STT);
+  }
+  // 503: no speech model. 404: an older engine without recording support.
+  if (res.status === 503 || res.status === 404) throw new Error(NO_LOCAL_STT);
+  if (!res.ok || !res.body) {
+    const detail = await res.json().catch(() => ({}) as { detail?: string });
+    throw new Error((detail as { detail?: string }).detail ?? `The engine could not transcribe this file (${res.status}).`);
+  }
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buf = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += value;
+    let nl: number;
+    while ((nl = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, nl).trim();
+      buf = buf.slice(nl + 1);
+      if (!line) continue;
+      const ev = JSON.parse(line) as { type: string; fraction?: number; segments?: { locator: string; text: string }[]; error?: string };
+      if (ev.type === "progress") onProgress(ev.fraction ?? 0);
+      else if (ev.type === "error") throw new Error(ev.error ?? "Transcription failed.");
+      else if (ev.type === "done") return ev.segments ?? [];
+    }
+  }
+  throw new Error("The engine stopped before finishing the transcript.");
+}
+
 /** True/false if SymPy could decide, null if the engine is unavailable or unsure. */
 export async function symbolicEqual(a: string, b: string): Promise<boolean | null> {
   try {

@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { addSource, type Source } from "../db";
 import { chat, type ProviderConfig } from "../llm/providers";
+import { transcribeRecording } from "../math/engine";
 import { chunkSegments, type Segment } from "./chunk";
 import { detectKind, extract, extractPlainText } from "./extract";
 
@@ -61,10 +62,20 @@ export async function ingestFile(
   progress: Progress = () => {},
 ): Promise<Source & { chunks: number }> {
   const kind = detectKind(file.name, file.type);
-  if (!kind) throw new Error(`${file.name}: unsupported file type. Use PDF, PPTX, DOCX, images or text.`);
+  if (!kind) throw new Error(`${file.name}: unsupported file type. Use PDF, PPTX, DOCX, images, text, or an audio or video recording.`);
 
   let segments: Segment[];
-  if (kind === "image") {
+  if (kind === "audio") {
+    progress(`Transcribing ${file.name} on this computer…`);
+    let last = -1;
+    segments = await transcribeRecording(file.name, file.bytes, (f) => {
+      const pct = Math.floor(f * 100);
+      if (pct >= last + 5) {
+        last = pct;
+        progress(`Transcribing ${file.name}: ${pct}%`);
+      }
+    });
+  } else if (kind === "image") {
     progress(`Reading ${file.name} with the vision model…`);
     const mime = file.type || `image/${file.name.split(".").pop()?.toLowerCase().replace("jpg", "jpeg")}`;
     segments = [{ locator: "image", text: await transcribeImage(cfg, toDataUrl(file.bytes, mime)) }];
