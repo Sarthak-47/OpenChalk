@@ -2,6 +2,7 @@ import { listCards, toAnkiText, toCsv } from "@/lib/cards";
 import { getArtifact, getDb, getStudySet } from "@/lib/db";
 import { notesToMarkdown, type Notes } from "@/lib/generate";
 import { jsonError } from "@/lib/http";
+import { exportSet } from "@/lib/share";
 import { podcastToMarkdown, type Podcast } from "@/lib/podcast";
 
 function file(name: string, body: string, type: string) {
@@ -10,7 +11,7 @@ function file(name: string, body: string, type: string) {
   });
 }
 
-/** /api/sets/:id/export?what=notes|cards|podcast&format=md|csv|anki|json */
+/** /api/sets/:id/export?what=notes|cards|podcast|share&format=md|csv|anki|json */
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const db = getDb();
@@ -36,5 +37,6 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     if (!p) return jsonError("Make an episode first.");
     return file(`${set.title}-podcast.md`, podcastToMarkdown(p), "text/markdown");
   }
+  if (what === "share") return file(`${set.title}.openchalk`, JSON.stringify(exportSet(db, id, { sources: url.searchParams.get("sources") === "1" })), "application/json");
   return jsonError("Unknown export.");
 }

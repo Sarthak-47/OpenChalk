@@ -6,6 +6,7 @@ import { getProviderConfig } from "@/lib/settings";
 import { byUrgency, homeTasks, todayFor, type SetToday } from "@/lib/today";
 import { DayBoard } from "./DayBoard";
 import { DemoButton } from "./DemoButton";
+import { ImportSet } from "./ImportSet";
 import { NewSetForm } from "./NewSetForm";
 
 export const dynamic = "force-dynamic";
@@ -62,6 +63,7 @@ export default function Home() {
           ))}
         </ul>
         <NewSetForm first={sets.length === 0} />
+        <ImportSet />
         <div className="home-foot small">
           <span className="muted">{PROVIDERS[cfg.provider].label}, {cfg.model}</span>
           <Link href="/settings" className="btn ghost"><Icon name="gear" /> Settings</Link>

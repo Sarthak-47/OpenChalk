@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { FocusButton } from "@/components/FocusBar";
 import { Icon } from "@/components/Icon";
 import { Md } from "@/components/Md";
 import { Tally } from "@/components/Tally";
@@ -48,7 +49,10 @@ export function TodayView({ today, peek }: { today: SetToday; peek: Peek }) {
             <div className="next-text">
               <h2>{next.task.title}</h2>
               <p>{why(next.task, today)}</p>
-              <Link className="btn primary" href={taskHref(next)}><Icon name="play" /> Start, {next.task.minutes} min</Link>
+              <div className="row">
+                <Link className="btn primary" href={taskHref(next)}><Icon name="play" /> Start, {next.task.minutes} min</Link>
+                <FocusButton task={next} />
+              </div>
             </div>
             {peek && (
               <div className="peek">

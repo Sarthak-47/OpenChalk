@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { FirstFive } from "@/components/FirstFive";
+import { FocusButton } from "@/components/FocusBar";
 import { Icon } from "@/components/Icon";
 import { taskHref, TaskList, useDone, type DayTask } from "@/components/TaskList";
 
@@ -23,6 +24,7 @@ export function DayBoard({ weekday, tasks, lead, fiveFor }: { weekday: string; t
       <TaskList tasks={tasks} />
       <div className="actions">
         {next && <Link className="btn primary" href={taskHref(next)}><Icon name="play" /> Start the next one</Link>}
+        {next && <FocusButton task={next} />}
         {fiveFor && <button aria-expanded={five} onClick={() => setFive(!five)}>I only have 5 minutes</button>}
       </div>
       {five && fiveFor && <div style={{ marginTop: 22 }}><FirstFive setId={fiveFor} /></div>}

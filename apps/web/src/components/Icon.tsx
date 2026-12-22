@@ -15,6 +15,8 @@ const PATHS = {
   mindmap: "M9 12a3 3 0 1 1 6 0 3 3 0 1 1-6 0M9.500 10L5 6M14.500 10L19 6M9.500 14L5 18M14.500 14L19 18",
   teach: "M7 8a3 3 0 1 1 .1 0M2 20v-3a5 5 0 0 1 10 0v3M14 4h7v7h-4l-3 3z",
   picture: "M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9h.1",
+  share: "M12 15V4M8 8l4-4 4 4M6 12H4v8h16v-8h-2",
+  focus: "M12 5a8 8 0 1 1-.1 0M12 9v4l3 2M9 2h6",
   map: "M4 6h16M4 12h10M4 18h6",
   progress: "M4 20V4M4 20h16M8 16l4-5 3 3 5-7",
   play: "M7 4l13 8-13 8z",

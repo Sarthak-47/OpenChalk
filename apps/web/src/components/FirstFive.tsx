@@ -1,8 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
+import { useState } from "react";
 import { postJson } from "@/lib/client";
 import { Md } from "@/components/Md";
+import { FOCUS_KEY, startFocus } from "@/lib/focus";
+import { writeLocal } from "@/lib/useLocal";
 
 /** "First 5 minutes": turn a vague goal into one tiny task, with a timer. */
 export function FirstFive({ setId }: { setId: string }) {
@@ -10,19 +13,11 @@ export function FirstFive({ setId }: { setId: string }) {
   const [task, setTask] = useState<{ task: string; why: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [left, setLeft] = useState<number | null>(null);
-  const running = left !== null && left > 0;
-
-  useEffect(() => {
-    if (!running) return;
-    const t = setInterval(() => setLeft((s) => (s === null ? s : s - 1)), 1000);
-    return () => clearInterval(t);
-  }, [running]);
+  const path = usePathname();
 
   async function go() {
     setBusy(true);
     setError("");
-    setLeft(null);
     try {
       setTask(await postJson(`/api/sets/${setId}/first5`, { goal }));
     } catch (e) {
@@ -46,11 +41,7 @@ export function FirstFive({ setId }: { setId: string }) {
         <div className="stack tight">
           <Md text={task.task} />
           <p className="small muted">{task.why}</p>
-          {left === null ? (
-            <button onClick={() => setLeft(300)}>Start the 5-minute timer</button>
-          ) : (
-            <p className="score nums">{left > 0 ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}` : "Done. Keep going if you can!"}</p>
-          )}
+          <button onClick={() => writeLocal(FOCUS_KEY, startFocus({ title: goal.trim() || "Your first 5 minutes", href: path }, 5, Date.now()))}>Start the 5-minute timer</button>
         </div>
       )}
     </div>

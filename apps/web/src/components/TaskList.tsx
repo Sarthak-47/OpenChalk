@@ -18,6 +18,13 @@ export interface DayTask {
 const keyOf = (t: DayTask) => `openchalk:done:${t.setId}:${t.date}`;
 const read = (key: string): string[] => JSON.parse(localStorage.getItem(key) ?? "[]");
 
+/** Mark a task done from outside its list. */
+export function tickOff({ setId, date, kind }: { setId: string; date: string; kind: string }) {
+  const key = `openchalk:done:${setId}:${date}`;
+  const done = read(key);
+  if (!done.includes(kind)) writeLocal(key, [...done, kind]);
+}
+
 export function useDone(tasks: DayTask[]) {
   const raw = useSyncExternalStore(
     subscribe,

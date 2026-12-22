@@ -39,6 +39,7 @@ export function SetNav({ id, title }: { id: string; title: string }) {
           </div>
         ))}
         <div className="nav-group">
+          {link("/share", "share", "Share")}
           <Link href="/settings"><Icon name="gear" /> Settings</Link>
         </div>
       </nav>
