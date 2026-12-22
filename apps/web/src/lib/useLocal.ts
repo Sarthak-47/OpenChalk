@@ -20,6 +20,12 @@ export function writeLocal(key: string, value: unknown) {
   window.dispatchEvent(new Event(EVENT));
 }
 
+/** The value right now, for code that runs outside rendering. */
+export function readLocal<T>(key: string, fallback: T): T {
+  const raw = localStorage.getItem(key);
+  return raw === null ? fallback : (JSON.parse(raw) as T);
+}
+
 export function useLocal<T>(key: string, fallback: T): [T, (v: T) => void] {
   const raw = useSyncExternalStore(subscribe, () => localStorage.getItem(key), () => null);
   const value = raw === null ? fallback : (JSON.parse(raw) as T);

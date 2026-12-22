@@ -1,13 +1,13 @@
 import { z } from "zod";
-import { getDb, getStudySet } from "@/lib/db";
+import { getArtifact, getDb, getStudySet } from "@/lib/db";
 import { generateCards, generateFormulas, generateNotes, generateQuiz, generateTest, NOTE_LEVELS } from "@/lib/generate";
 import { jsonError, ndjson } from "@/lib/http";
 import { mockQuestionCount } from "@/lib/exam";
-import { generatePodcast } from "@/lib/podcast";
+import { addRecalls, generatePodcast, type Podcast } from "@/lib/podcast";
 import { getProviderConfig } from "@/lib/settings";
 
 const Body = z.object({
-  kind: z.enum(["notes", "cards", "quiz", "formulas", "test", "mock", "podcast"]),
+  kind: z.enum(["notes", "cards", "quiz", "formulas", "test", "mock", "podcast", "recalls"]),
   level: z.enum(Object.keys(NOTE_LEVELS) as [keyof typeof NOTE_LEVELS]).optional(),
   count: z.number().int().min(1).max(30).optional(),
   minutes: z.number().int().min(2).max(240).optional(),
@@ -43,6 +43,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       }
       case "podcast":
         return generatePodcast(db, cfg, id, { minutes: Math.min(30, body.data.minutes ?? 5), focus: body.data.focus }, p);
+      case "recalls": {
+        const episode = getArtifact<Podcast>(db, id, "podcast");
+        if (!episode) throw new Error("Make an episode first.");
+        return addRecalls(db, cfg, id, episode, p);
+      }
     }
   }, req.signal);
 }

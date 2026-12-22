@@ -358,6 +358,9 @@ button.box[aria-checked="true"] .icon { stroke-dashoffset: 0; transition: stroke
 .badge.clock { background: var(--deep); position: fixed; right: 20px; top: 16px; z-index: 15; font-size: 1rem; padding: 8px 14px; box-shadow: 0 10px 22px -10px rgb(0 0 0 / 60%); }
 .player { position: sticky; top: 12px; z-index: 5; background: var(--deep); border-radius: 18px; padding: 18px 22px; box-shadow: 0 16px 30px -18px rgb(0 0 0 / 70%); }
 .script { max-width: 760px; }
+.recall { background: var(--lift); border-radius: 12px; padding: 18px 20px; }
+.recall:focus { outline: none; }
+.recall .hand { font: 700 1.45rem/1.35 var(--hand); }
 .line { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 4px 16px; padding: 13px 14px; border-radius: 12px; cursor: pointer; color: var(--ink-2); }
 .line:hover { background: color-mix(in srgb, var(--lift) 55%, transparent); }
 .line .who { font: 700 1.15rem/1.4 var(--hand); color: #a3d2ee; }

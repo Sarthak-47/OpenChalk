@@ -25,7 +25,7 @@ Open the app and you see **today's board**: one short list of what to do across 
 | **Live tutor** | Voice tutor with a chalk pen that writes and draws in sync with its words: equations, circuits, free-body diagrams, beams, block diagrams and plots. Interrupt any time with Space or by speaking. |
 | **Solve** | Type or photograph a problem. Givens first, then a key-idea hint, then one step at a time. Your answer is checked with units. **Find my mistake** reads your working (typed or a photo of handwriting) and points at the first wrong line without giving the fix away. |
 | **Written tests** | Semester-style questions marked against a scheme, with per-point feedback and an appeal button. |
-| **Podcast** | Two hosts talk through your material: one explains, one asks what you would ask. Every line is cited, formulas show on screen, and you can pause to ask your own question. |
+| **Podcast** | Two hosts talk through your material: one explains, one asks what you would ask. Every line is cited, formulas show on screen, and you can pause to ask your own question. Every few minutes it stops to check what you remember, and it picks up where you left off. |
 | **Exam prep** | Set the exam date and get a plan for every day until then, from what is due, what is new and your weakest topics, with timed mock papers a week and three days out. |
 | **Formula sheet, first 5 minutes, progress** | One-page formula sheet; a tiny task to beat procrastination; progress against your own past and confidence vs results. |
 

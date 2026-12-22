@@ -129,7 +129,10 @@ interface TtsReply {
 export class EngineSpeaker implements Speaker {
   readonly kind = "engine" as const;
   private audio: HTMLAudioElement | null = null;
-  constructor(private voice = "af_heart") {}
+  constructor(
+    private voice = "af_heart",
+    private rate = 1,
+  ) {}
 
   async speak(text: string, onWord: (i: number) => void, signal: AbortSignal): Promise<void> {
     const res = await fetch("/api/engine/tts", {
@@ -140,11 +143,13 @@ export class EngineSpeaker implements Speaker {
     }).catch(() => null);
     if (!res?.ok) return new BrowserSpeaker().speak(text, onWord, signal);
     const reply = (await res.json()) as TtsReply;
+    if (signal.aborted) return;
     const words = splitWords(text);
     // Engine words may differ in tokenisation; map by proportion.
     const times = words.map((_, i) => reply.words[Math.floor((i * reply.words.length) / words.length)]?.start ?? 0);
     return new Promise((resolve) => {
       const audio = new Audio(`data:audio/wav;base64,${reply.audio}`);
+      audio.playbackRate = this.rate;
       this.audio = audio;
       let next = 0;
       let raf = 0;

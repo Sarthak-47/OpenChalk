@@ -1,9 +1,9 @@
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
-import { getStudySet, saveArtifact } from "./db";
+import { getArtifact, getStudySet, saveArtifact } from "./db";
 import { contextWindows } from "./generate";
 import { chatJson, type ProviderConfig } from "./llm/providers";
-import { HOSTS, type Podcast, type PodcastLine } from "./podcast-shared";
+import { HOSTS, WORDS_PER_MINUTE, type Podcast, type PodcastLine, type Recall } from "./podcast-shared";
 import { resolveCitation, retrieve, type Context } from "./rag";
 
 /**
@@ -13,10 +13,11 @@ import { resolveCitation, retrieve, type Context } from "./rag";
  * points at the passage it comes from.
  */
 
-export { HOSTS, PODCAST_LENGTHS, type Host, type Podcast, type PodcastLine } from "./podcast-shared";
+export { HOSTS, PODCAST_LENGTHS, type Host, type Podcast, type PodcastLine, type Recall } from "./podcast-shared";
 
-const WORDS_PER_MINUTE = 150;
 const WORDS_PER_PART = 380;
+/** A recall question about every three minutes. */
+const WORDS_PER_RECALL = 3 * WORDS_PER_MINUTE;
 
 const PartOut = z.object({
   lines: z
@@ -81,8 +82,111 @@ export async function generatePodcast(
     }
   }
   const podcast: Podcast = { title, minutes: opts.minutes, focus: opts.focus?.trim() || undefined, lines, generatedAt: new Date().toISOString() };
+  // Saved before the questions are written, so a failure there never costs the episode.
   saveArtifact(db, setId, "podcast", podcast);
-  return podcast;
+  return addRecalls(db, cfg, setId, podcast, progress);
+}
+
+const Candidate = z.object({
+  question: z.string().describe("The question, as natural speech. No LaTeX, no markdown"),
+  answer: z.string().describe("The answer in one or two spoken sentences. No LaTeX, no markdown"),
+  formula: z.string().optional().describe("LaTeX of the formula in the answer, if any"),
+  topic: z.string().describe("The topic in one to three words"),
+  line: z.number().int().describe("Number of the line that gives the answer"),
+});
+const RecallOut = z.object({ questions: z.array(Candidate).min(1).describe("Three questions, each about a different idea, most important first") });
+
+/**
+ * Where to pause: about every three minutes, always after Maya has spoken so
+ * a question of Dev's is not left hanging. The last stretch ends with the episode.
+ */
+export function recallStretches(lines: PodcastLine[]): { from: number; to: number }[] {
+  const words = lines.map((l) => l.text.split(/\s+/).length);
+  const total = words.reduce((a, b) => a + b, 0);
+  const count = Math.max(1, Math.round(total / WORDS_PER_RECALL));
+  const out: { from: number; to: number }[] = [];
+  let from = 0;
+  let sum = 0;
+  for (let i = 0; i < lines.length; i++) {
+    sum += words[i];
+    if (i === lines.length - 1) out.push({ from, to: i });
+    else if (out.length < count - 1 && sum >= (total * (out.length + 1)) / count && lines[i].host === "A") {
+      out.push({ from, to: i });
+      from = i + 1;
+    }
+  }
+  return out;
+}
+
+/** Two questions that ask the same thing in nearly the same words. */
+export function sameQuestion(a: string, b: string): boolean {
+  const words = (q: string) =>
+    new Set(q.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 3));
+  const x = words(a);
+  const y = words(b);
+  const shared = [...x].filter((w) => y.has(w)).length;
+  return shared / Math.max(1, Math.min(x.size, y.size)) >= 0.7;
+}
+
+/** Write the recall questions for an episode and save it with them. */
+export async function addRecalls(
+  db: DatabaseSync,
+  cfg: ProviderConfig,
+  setId: string,
+  podcast: Podcast,
+  progress: (msg: string) => void = () => {},
+): Promise<Podcast> {
+  const stretches = recallStretches(podcast.lines);
+  const recalls: Recall[] = [];
+  for (const [n, { from, to }] of stretches.entries()) {
+    progress(`Writing recall questions: ${n + 1} of ${stretches.length}…`);
+    const script = podcast.lines.slice(from, to + 1).map((l, i) => `${i + 1}. ${HOSTS[l.host]}: ${l.text}`).join("\n");
+    const asked = recalls.map((r) => `- ${r.topic ? `${r.topic}: ` : ""}${r.question}`).join("\n");
+    const repeats = (q: string) => recalls.some((r) => sameQuestion(r.question, q));
+    const sameTopic = (t: string) => recalls.some((r) => r.topic?.toLowerCase() === t.trim().toLowerCase());
+    // It may become a flashcard, where "what did Dev get wrong?" means nothing.
+    const aboutShow = (o: { question: string; answer: string }) => /\b(Dev|Maya|episode|podcast)\b/.test(`${o.question} ${o.answer}`);
+    try {
+      const { questions } = await chatJson(
+        cfg,
+        [
+          {
+            role: "system",
+            content: `A student is listening to a study podcast. The episode pauses here and asks one question so they recall what they just heard.
+Write three to choose from, each about a different idea in the lines below: why it holds, when it applies, or what happens if something changes. Each is one short question with one clear answer that the lines give. Each must make sense on its own weeks later, so never mention Maya, Dev, the episode or step numbers. No trivia, no yes-or-no questions, and do not give the answer away.
+Dev sometimes says something wrong and Maya corrects him: the answer must agree with Maya.${asked ? `\nAlready asked, so choose different topics:\n${asked}` : ""}`,
+          },
+          { role: "user", content: script },
+        ],
+        RecallOut,
+        { temperature: 0.4 },
+      );
+      // Small models repeat themselves and mention the hosts even when told not to, so choose here.
+      const usable = questions.filter((q) => !repeats(q.question) && !aboutShow(q));
+      const out = usable.find((q) => !sameTopic(q.topic)) ?? usable[0];
+      if (!out) continue;
+      const clean = (t: string) => t.replace(/\$+/g, "").trim();
+      if (!clean(out.question) || !clean(out.answer)) continue;
+      recalls.push({
+        after: to,
+        question: clean(out.question),
+        answer: clean(out.answer),
+        formula: normalizeFormula(out.formula),
+        topic: out.topic.trim() || undefined,
+        citation: podcast.lines.slice(from, to + 1)[out.line - 1]?.citation ?? null,
+      });
+    } catch (e) {
+      // One question short is fine; none at all means the model is not answering.
+      if (n === stretches.length - 1 && recalls.length === 0) {
+        progress(`No recall questions this time: ${(e as Error).message}`);
+        return podcast;
+      }
+    }
+  }
+  const done: Podcast = { ...podcast, recalls };
+  // A newer episode may have been made while these were being written.
+  if (getArtifact<Podcast>(db, setId, "podcast")?.generatedAt === podcast.generatedAt) saveArtifact(db, setId, "podcast", done);
+  return done;
 }
 
 /**
@@ -115,10 +219,12 @@ export function normalizeFormula(raw: string | undefined): string | undefined {
 
 export function podcastToMarkdown(p: Podcast): string {
   const body = p.lines
-    .map((l) => {
+    .map((l, i) => {
       const src = l.citation ? ` _(${l.citation.source}, ${l.citation.locator})_` : "";
       const f = l.formula ? `\n\n  $$${l.formula}$$` : "";
-      return `**${HOSTS[l.host]}:** ${l.text}${src}${f}`;
+      const r = p.recalls?.find((x) => x.after === i);
+      const q = r ? `\n\n> **Recall:** ${r.question}\n>\n> **Answer:** ${r.answer}` : "";
+      return `**${HOSTS[l.host]}:** ${l.text}${src}${f}${q}`;
     })
     .join("\n\n");
   return `# ${p.title}\n\nOpenChalk study podcast · about ${p.minutes} minutes\n\n${body}\n`;
