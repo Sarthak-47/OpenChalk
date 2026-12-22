@@ -314,7 +314,7 @@ button.box[aria-checked="true"] .icon { stroke-dashoffset: 0; transition: stroke
 .composer textarea { min-height: 52px; }
 
 /* ---------- live tutor ---------- */
-.live { height: calc(100dvh - var(--focus-h)); min-height: 560px; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; gap: 12px; padding: 16px clamp(14px, 3vw, 36px) 20px; }
+.live { height: calc(100dvh - var(--focus-h)); min-height: calc(560px - var(--focus-h)); display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; gap: 12px; padding: 16px clamp(14px, 3vw, 36px) 20px; }
 .live-top { display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; }
 .live-top .back { display: flex; gap: 9px; align-items: center; text-decoration: none; color: var(--ink-3); min-width: 0; }
 .live-top .back span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -459,7 +459,9 @@ button.mm.leaf[aria-pressed="true"], .mindmap-list button[aria-pressed="true"] {
   .countdown { text-align: left; }
   .player { top: 66px; }
   .focus-bar { flex-wrap: wrap; }
-  .focus-bar .row { flex-wrap: wrap; }
+  .focus-bar .row { width: 100%; gap: 4px; }
+  .focus-bar :is(button, .btn) { padding: 7px 11px; font-size: 0.92rem; }
+  .focus-bar .icon-only { margin-left: auto; }
   body:has(.focus-bar) { --focus-h: 116px; }
   .mindmap { display: none; }
   .mindmap-list { display: block; }

@@ -36,7 +36,13 @@ export function TeachView({ setId, topics, initialTopic, initial, hasSources, st
   const [error, setError] = useState("");
   const end = useRef<HTMLDivElement>(null);
 
+  const opened = useRef(false);
   useEffect(() => {
+    // A saved explanation opens at the top; only new messages scroll into view.
+    if (!opened.current) {
+      opened.current = true;
+      return;
+    }
     if (msgs.length || report) end.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [msgs, report]);
 

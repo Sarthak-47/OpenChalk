@@ -49,7 +49,7 @@ Legend: **[S]** = Studley has it · **[+]** = OpenChalk addition · **[E]** = en
 | Every claim cites page / slide / timestamp **[+]** | Quote is verified to exist before shown; weak support flagged | 1 |
 | Explain at several levels: "I missed class" → exam depth **[+]** | | 2 |
 | LaTeX math and diagrams render properly **[+]** | KaTeX | 1 |
-| Mind map of the study set **[+]** | | 4 |
+| Mind map of the study set **[+]** | ✅ Branches and key ideas, each cited; opens the live tutor or teach-back on any idea. A list on phones | 4 |
 
 ## 3. Practice
 
@@ -58,7 +58,7 @@ Legend: **[S]** = Studley has it · **[+]** = OpenChalk addition · **[E]** = en
 | Flashcards with mastery levels (unfamiliar → mastered) **[S]** | | 1 |
 | **FSRS spaced repetition** on all cards and missed questions **[+]** | Target 90% recall, adjustable | 1 |
 | Small, prioritised card sets you accept or reject (no card dumps) **[+]** | Tagged by topic and yield | 1 |
-| Image-occlusion cards for diagrams **[+]** | | 4 |
+| Image-occlusion cards for diagrams **[+]** | ✅ Drag over labels, one card per label, the rest stay covered. Not in Anki/CSV exports | 4 |
 | Multiple-choice quizzes with explanations for wrong answers **[S]** | | 1 |
 | Fill-in-the-blank **[S]** | | 1 |
 | Written tests with AI grading and feedback (e.g. 8/10, what was missing) **[S]** | Grades meaning, accepts paraphrases, appeal button **[+]** | 2 |
@@ -75,8 +75,8 @@ Legend: **[S]** = Studley has it · **[+]** = OpenChalk addition · **[E]** = en
 | Tutor chat grounded in your material **[S]** | Attempt first → hint → partial step → solution **[+]** | 1 |
 | **Live voice tutor** ("talk it through") **[S]** | Unlimited, local, interruptible (barge-in) **[+]** | 2 |
 | **Whiteboard pen draws in sync with the voice** **[+]** | Excalidraw + KaTeX + graphs; hand-drawn look | 2 |
-| Two-way board: you write or circle, tutor reads it **[+]** | Vision model on the changed area | 4 |
-| Teach-back mode: you explain, AI plays a confused student **[+]** | | 4 |
+| Two-way board: you write or circle, tutor reads it **[+]** | ✅ Circles, underlines and crossings-out from their position; handwriting by the vision model, shown back to you | 4 |
+| Teach-back mode: you explain, AI plays a confused student **[+]** | ✅ By typing or speaking; a report checked against your material; gaps → cards | 4 |
 | Tutor mistakes become review cards automatically **[+]** | | 2 |
 | Post-call summary **[+]** | | 2 |
 | Solve: homework step-by-step, "learn the method" **[S]** | Photo of a problem; hints before answers **[+]** | 2 |
@@ -96,11 +96,11 @@ Legend: **[S]** = Studley has it · **[+]** = OpenChalk addition · **[E]** = en
 
 | Feature | Notes | Phase |
 |---|---|---|
-| Exam map: topics ranked by likelihood with % weight **[S]** | 🚧 From past papers, next to how well you know each topic, and it steers the daily plan. Shows what has been asked, not a prediction. Syllabus still to do | 4 |
+| Exam map: topics ranked by likelihood with % weight **[S]** | 🚧 From past papers (questions can be moved to the right topic), next to how well you know each topic, and it steers the daily plan. Shows what has been asked, not a prediction. Syllabus still to do | 4 |
 | Day-by-day plan to the exam date (15 min – 2 h/day) **[S]** | ✅ Built from due cards, new cards and weakest topics; rebuilt from your progress every time you open it **[+]** | 4 |
 | Timed mock exam with partial-credit marking **[S]** | ✅ Paper from across all material, clock survives reloads, marked against a scheme | 4 |
 | Citations back to source files **[S]** | | 4 |
-| Backlog triage planner: must-clear vs skip/merge **[+]** | | 4 |
+| Backlog triage planner: must-clear vs skip/merge **[+]** | ✅ Learn, skim or leave, by marks per hour; "I know this"; the daily plan can follow it | 4 |
 | "First 5 minutes" button: turns the goal into one tiny task **[+]** | | 2 |
 | Syllabus → high-yield map: master / skim / skip **[+]** | | 4 |
 | Indian exams: NCERT chapter tracker, boards vs JEE/NEET overlap **[+]** | | 5 |
@@ -118,7 +118,7 @@ Legend: **[S]** = Studley has it · **[+]** = OpenChalk addition · **[E]** = en
 |---|---|---|
 | Progress tracking by mastery **[S]** | Counts only delayed recall, never "watched it" **[+]** | 1 |
 | Progress vs your own past, no leaderboards **[+]** | | 2 |
-| Focus mode for ADHD: visible timer, micro-tasks, 3–5 min chunks **[+]** | | 4 |
+| Focus mode for ADHD: visible timer, micro-tasks, 3–5 min chunks **[+]** | ✅ 5–25 minutes on one task, menus hidden; then carry on, break or tick off | 4 |
 | Virtual body doubling (AI study companion) **[+]** | | 5 |
 | Gentle restart, no streak shaming; burnout check-ins + helplines **[+]** | | 4 |
 
@@ -126,7 +126,7 @@ Legend: **[S]** = Studley has it · **[+]** = OpenChalk addition · **[E]** = en
 
 | Feature | Notes | Phase |
 |---|---|---|
-| Share a study set by link (recipient gets a copy, progress private) **[S]** | Via a self-hosted instance, or an exported `.openchalk` file | 4 |
+| Share a study set by link (recipient gets a copy, progress private) **[S]** | ✅ As an exported `.openchalk` file, source text optional. A link needs a hosted instance | 4 |
 | Public library of free study guides **[S]** | Community study sets in a GitHub repo | 6 |
 | Explore section **[S]** | Browse the community library | 6 |
 
@@ -152,6 +152,6 @@ Legend: **[S]** = Studley has it · **[+]** = OpenChalk addition · **[E]** = en
 1. ✅ **Core** (built) — study sets, PDF/slides/Word/images/text input, cited notes, FSRS flashcards, quizzes, fill-in-the-blank, text tutor (attempt-first), provider switch, Anki/CSV export, web app + Docker, progress.
 2. ✅ **Live tutor** (built; local Kokoro/Moonshine voice needs model files, browser voice otherwise) — voice tutor with barge-in, whiteboard pen in sync, Solve, tutor lessons, written tests with grading, calibration, mistakes → cards, "first 5 minutes".
 3. 🚧 **More inputs + podcast + launch** — ✅ the Blackboard redesign (today's board across subjects, a Today page per subject, grouped navigation, full-screen live tutor, phone layout), web pages, YouTube captions, audio/video files, card imports, podcast with voice Q&A, recall pauses and saved position, one-click demo set, recording a lecture in the app. **Public launch here.**
-4. 🚧 **Exam prep + depth** — ✅ daily plan, timed mock exams, exam map from past papers. Still to do: backlog triage, two-way board, teach-back, image occlusion, mind maps, focus mode, sharing.
+4. ✅ **Exam prep + depth** (built) — daily plan, timed mock exams, exam map from past papers, backlog triage, two-way board, teach-back, picture cards, mind maps, focus mode, sharing. Left for later: syllabus map, interleaved review, error log, burnout check-ins.
 5. **Languages + desktop** — Hindi/Hinglish/regional, multilingual sets, NCERT/JEE/NEET mapping, body doubling, Tauri desktop app.
 6. **Ecosystem** — 3D simulations, community library, mobile apps, sync, MCP server, classrooms, plugins.
