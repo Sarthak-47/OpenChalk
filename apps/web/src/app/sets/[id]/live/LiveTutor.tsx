@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import Link from "next/link";
 import { Board, useBoard } from "@/components/board/Board";
+import { Icon } from "@/components/Icon";
 import { SummaryCard } from "@/components/Summary";
 import { postJson } from "@/lib/client";
 import { DEMO } from "@/lib/live/demo";
@@ -15,21 +17,32 @@ const noSubscribe = () => () => {};
 
 type Phase = "idle" | "thinking" | "speaking" | "listening";
 
-const PHASE_LABEL: Record<Phase, string> = {
-  idle: "Ready",
-  thinking: "Thinking…",
-  speaking: "Explaining — press Space to interrupt",
-  listening: "Listening…",
+/** What pressing the talk button (or Space) does right now. */
+const PHASE_BUTTON: Record<Phase, string> = {
+  idle: "Talk",
+  thinking: "Interrupt",
+  speaking: "Interrupt",
+  listening: "Listening",
 };
 
-export function LiveTutor({ setId, hasSources, engine }: { setId: string; hasSources: boolean; engine: { stt: boolean; tts: boolean } }) {
+interface Props {
+  setId: string;
+  title: string;
+  /** Topics to suggest, weakest first. */
+  topics: string[];
+  initialTopic: string;
+  hasSources: boolean;
+  engine: { stt: boolean; tts: boolean };
+}
+
+export function LiveTutor({ setId, title, topics, initialTopic, hasSources, engine }: Props) {
   const { api, items, marks } = useBoard();
   const [phase, setPhaseState] = useState<Phase>("idle");
   const [caption, setCaption] = useState<{ text: string; word: number }>({ text: "", word: -1 });
   const [heard, setHeard] = useState("");
   const [prompt, setPrompt] = useState("");
   const [typed, setTyped] = useState("");
-  const [topic, setTopic] = useState("");
+  const [topic, setTopic] = useState(initialTopic);
   const [error, setError] = useState("");
   const [started, setStarted] = useState(false);
   const [micOk, setMicOk] = useState<boolean | null>(null);
@@ -244,101 +257,95 @@ export function LiveTutor({ setId, hasSources, engine }: { setId: string; hasSou
   }
 
   const words = splitWords(caption.text);
+  const busyTurn = phase === "speaking" || phase === "thinking";
 
   return (
-    <div className="live">
-      <div className="stack">
-        <Board items={items} marks={marks} />
-        <div className="caption" aria-live="polite">
-          {caption.text ? (
-            words.map((w, i) => (
-              <span key={i} className={i <= caption.word ? "" : "spoken"}>{w} </span>
-            ))
-          ) : (
-            <span className="muted">{started ? "" : "The tutor's words appear here as it speaks."}</span>
+    <main className="live">
+      <header className="live-top">
+        <Link className="back" href={`/sets/${setId}`}><Icon name="back" /> <span>{title}</span></Link>
+        <div className="row">
+          {started && (
+            <>
+              <button className="ghost" onClick={() => api.clear()}>Wipe<span className="label"> the board</span></button>
+              {turns.length > 0 && <button disabled={summarizing} onClick={wrapUp}>{summarizing && <span className="spinner" />} Wrap up</button>}
+            </>
           )}
+          <details className="menu">
+            <summary className="btn ghost" aria-label="Voice"><Icon name="voice" /> <span className="label">Voice</span></summary>
+            <div className="menu-body stack small">
+              <label className="check"><input type="checkbox" checked={muted} onChange={(e) => setMuted(e.target.checked)} /> Mute, captions only</label>
+              <label className="check"><input type="checkbox" checked={autoBarge} onChange={(e) => setAutoBarge(e.target.checked)} /> Interrupt by speaking (use headphones)</label>
+              {!engine.tts && voices.length > 0 && (
+                <select value={voice} onChange={(e) => setVoice(e.target.value)} aria-label="Voice">
+                  <option value="">Default voice</option>
+                  {voices.map((v) => <option key={v.name} value={v.name}>{v.name}</option>)}
+                </select>
+              )}
+              <p className="muted">
+                Speaking with {engine.tts ? "the local Kokoro voice" : "your browser's voices"}. Listening {sttMode === "local" ? "on this computer, private" : sttMode === "browser" ? "with your browser's speech recognition" : "is off: type instead"}.
+              </p>
+              {sttMode === "browser" && <p className="muted">Browser speech recognition may send audio to your browser maker&apos;s servers. Run the OpenChalk engine to keep listening on this computer.</p>}
+            </div>
+          </details>
         </div>
-        {prompt && <p className="notice"><strong>Your turn:</strong> {prompt}</p>}
-        {error && <p className="notice bad">{error}</p>}
-        <form
-          className="row"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (typed.trim()) {
-              if (phaseRef.current === "speaking") interrupted.current = player.current?.stop() ?? "";
-              void ask(typed.trim());
-              setTyped("");
-            }
-          }}
-        >
-          <button
-            type="button"
-            className={`mic ${phase === "listening" ? "on" : ""}`}
-            aria-label={phase === "listening" ? "Listening" : "Talk"}
-            disabled={!started}
-            onClick={() => (phase === "speaking" || phase === "thinking" ? interrupt() : phase === "listening" ? (stopListening(), setPhase("idle")) : beginListening())}
-            title="Talk (Space)"
-          >
-            🎙
-          </button>
-          <input ref={inputRef} value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={heard || "Or type your answer or question…"} style={{ flex: 1 }} disabled={!started} />
-          <button className="primary" disabled={!started || !typed.trim()}>Send</button>
-        </form>
+      </header>
+
+      <div className="live-stage">
+        {started ? (
+          <Board items={items} marks={marks} />
+        ) : (
+          <form className="live-start stack" onSubmit={(e) => { e.preventDefault(); if (hasSources) void start(false); }}>
+            <h1>What shall we work through?</h1>
+            <input placeholder={topics[0] ? `e.g. ${topics[0]}` : "Leave empty and the tutor picks"} value={topic} onChange={(e) => setTopic(e.target.value)} disabled={!hasSources} aria-label="Topic" />
+            {topics.length > 0 && (
+              <div className="row">
+                {topics.map((t) => <button key={t} type="button" className="chip" onClick={() => setTopic(t)}>{t}</button>)}
+              </div>
+            )}
+            <div className="row">
+              <button className="primary" disabled={!hasSources}><Icon name="play" /> Start the lesson</button>
+              <button type="button" onClick={() => start(true)}>Watch a 30-second demo</button>
+            </div>
+            {!hasSources && <p className="muted">The tutor teaches from your material. <Link href={`/sets/${setId}/sources`}>Add some</Link> to start a lesson; the demo works now.</p>}
+          </form>
+        )}
+        {summary && <div className="live-summary"><SummaryCard s={summary} onClose={() => setSummary(null)} /></div>}
       </div>
 
-      <aside className="stack">
-        <div className="card stack">
-          <div className="row between">
-            <strong>{PHASE_LABEL[phase]}</strong>
-            {(phase === "thinking" || phase === "speaking") && <span className="spinner" />}
-          </div>
-          {!started ? (
-            <>
-              <input placeholder="Topic (optional), e.g. Thevenin's theorem" value={topic} onChange={(e) => setTopic(e.target.value)} />
-              <button className="primary" onClick={() => start(false)} disabled={!hasSources}>Start live lesson</button>
-              <button onClick={() => start(true)}>Watch a 30-second demo</button>
-              {!hasSources && <p className="small muted">Add material on the Sources tab to start a lesson. The demo works now.</p>}
-            </>
-          ) : (
-            <div className="row">
-              <button onClick={() => (phase === "speaking" ? interrupt() : null)} disabled={phase !== "speaking"}>Interrupt</button>
-              <button onClick={() => playDemo()}>Replay demo</button>
-              <button onClick={() => api.clear()}>Clear board</button>
-            </div>
-          )}
-          {heard && phase === "listening" && <p className="small">You: “{heard}”</p>}
-        </div>
-
-        <div className="card stack small">
-          <strong>Voice</strong>
-          <label className="row" style={{ fontWeight: 400 }}>
-            <input type="checkbox" checked={muted} onChange={(e) => setMuted(e.target.checked)} style={{ width: "auto" }} /> Mute (captions only)
-          </label>
-          <label className="row" style={{ fontWeight: 400 }}>
-            <input type="checkbox" checked={autoBarge} onChange={(e) => setAutoBarge(e.target.checked)} style={{ width: "auto" }} /> Interrupt by speaking (use headphones)
-          </label>
-          {!engine.tts && voices.length > 0 && (
-            <select value={voice} onChange={(e) => setVoice(e.target.value)} aria-label="Voice">
-              <option value="">Default voice</option>
-              {voices.map((v) => <option key={v.name} value={v.name}>{v.name}</option>)}
-            </select>
-          )}
-          <p className="muted">
-            Speech: {engine.tts ? "local Kokoro voice" : "your browser's voices"} · Listening: {sttMode === "local" ? "local (private)" : sttMode === "browser" ? "browser speech recognition" : "typing only"}
-            {micOk === false && " · microphone blocked"}
+      {started && (
+        <div className="tray">
+          <p className="cap" aria-live="polite">
+            {phase === "thinking" && !caption.text ? <span className="muted"><span className="spinner" /> Thinking about where to start…</span> : null}
+            {words.map((w, i) => <span key={i} className={i <= caption.word ? "" : "later"}>{w} </span>)}
           </p>
-          {sttMode === "browser" && <p className="muted">Browser speech recognition may send audio to your browser maker&apos;s servers. Run the OpenChalk engine for fully local listening.</p>}
+          {prompt && <p className="turn">Your turn: {prompt}</p>}
+          {error && <p className="notice bad small">{error}</p>}
+          {micOk === false && <p className="small muted">The microphone is blocked, so type your answers. Allow it in the browser&apos;s address bar to talk.</p>}
+          <form
+            className="row"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (typed.trim()) {
+                if (phaseRef.current === "speaking") interrupted.current = player.current?.stop() ?? "";
+                void ask(typed.trim());
+                setTyped("");
+              }
+            }}
+          >
+            <button
+              type="button"
+              className={`mic ${phase === "listening" ? "on" : ""}`}
+              onClick={() => (busyTurn ? interrupt() : phase === "listening" ? (stopListening(), setPhase("idle")) : beginListening())}
+              title="Space does the same"
+            >
+              <Icon name={busyTurn ? "hand" : "mic"} /> {PHASE_BUTTON[phase]}
+            </button>
+            <input ref={inputRef} className="grow" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={heard || "Or type your answer or question"} aria-label="Your answer or question" />
+            <button className="primary" disabled={!typed.trim()}>Send</button>
+            {turns.length === 0 && phase === "idle" && <button type="button" onClick={() => playDemo()}>Watch again</button>}
+          </form>
         </div>
-
-        {turns.length > 0 && (
-          <div className="card stack small">
-            <strong>You said</strong>
-            {turns.slice(-5).map((t, i) => <div key={i} className="muted">“{t}”</div>)}
-            <button disabled={summarizing} onClick={wrapUp}>{summarizing && <span className="spinner" />} Wrap up session</button>
-          </div>
-        )}
-        {summary && <SummaryCard s={summary} onClose={() => setSummary(null)} />}
-      </aside>
-    </div>
+      )}
+    </main>
   );
 }

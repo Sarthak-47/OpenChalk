@@ -13,12 +13,14 @@
 
 ## What it does
 
+Open the app and you see **today's board**: one short list of what to do across all your subjects, most urgent exam first. Open a subject and its **Today** page gives you one clear next step, what you know topic by topic, and everything else grouped as Material, Learn, Practise and Exam.
+
 | | |
 |---|---|
 | **Study sets** | Add PDFs (scanned ones too, read by a vision model), slides with speaker notes, Word files, photos, pasted text, web pages and PDF links, YouTube captions, and lecture recordings (audio or video, transcribed on your computer). Or record the lecture in the app: it is saved every few seconds, so a crash does not lose it. |
 | **Cited notes** | Three depths (just what I missed, standard, exam cram). Every claim links to a quote, and each quote is checked against your file. |
 | **Flashcards** | FSRS scheduling, mastery levels, small suggested batches you keep or skip, derivation cards. Import from Anki, Quizlet, CSV or JSON; export to Anki, CSV or JSON. |
-| **Quizzes** | Multiple choice and fill in the blank. You rate your confidence first, so the Progress tab can show calibration. Misses become cards. |
+| **Quizzes** | Multiple choice and fill in the blank. You rate your confidence first, so the Progress page can show calibration. Misses become cards. |
 | **Tutor** | Text tutor grounded in your material, with lessons (worked example, then faded example, then you alone) and explanations at several levels. |
 | **Live tutor** | Voice tutor with a chalk pen that writes and draws in sync with its words: equations, circuits, free-body diagrams, beams, block diagrams and plots. Interrupt any time with Space or by speaking. |
 | **Solve** | Type or photograph a problem. Givens first, then a key-idea hint, then one step at a time. Your answer is checked with units. **Find my mistake** reads your working (typed or a photo of handwriting) and points at the first wrong line without giving the fix away. |

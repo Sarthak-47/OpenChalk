@@ -151,7 +151,7 @@ Legend: **[S]** = Studley has it · **[+]** = OpenChalk addition · **[E]** = en
 
 1. ✅ **Core** (built) — study sets, PDF/slides/Word/images/text input, cited notes, FSRS flashcards, quizzes, fill-in-the-blank, text tutor (attempt-first), provider switch, Anki/CSV export, web app + Docker, progress.
 2. ✅ **Live tutor** (built; local Kokoro/Moonshine voice needs model files, browser voice otherwise) — voice tutor with barge-in, whiteboard pen in sync, Solve, tutor lessons, written tests with grading, calibration, mistakes → cards, "first 5 minutes".
-3. 🚧 **More inputs + podcast + launch** — ✅ web pages, YouTube captions, audio/video files, card imports, podcast with voice Q&A, one-click demo set, recording a lecture in the app. Still to do: recall pauses in the podcast. **Public launch here.**
+3. 🚧 **More inputs + podcast + launch** — ✅ the Blackboard redesign (today's board across subjects, a Today page per subject, grouped navigation, full-screen live tutor, phone layout), web pages, YouTube captions, audio/video files, card imports, podcast with voice Q&A, one-click demo set, recording a lecture in the app. Still to do: recall pauses in the podcast. **Public launch here.**
 4. 🚧 **Exam prep + depth** — ✅ daily plan, timed mock exams. Still to do: exam map, backlog triage, two-way board, teach-back, image occlusion, mind maps, focus mode, sharing.
 5. **Languages + desktop** — Hindi/Hinglish/regional, multilingual sets, NCERT/JEE/NEET mapping, body doubling, Tauri desktop app.
 6. **Ecosystem** — 3D simulations, community library, mobile apps, sync, MCP server, classrooms, plugins.

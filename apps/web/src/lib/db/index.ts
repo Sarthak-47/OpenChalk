@@ -280,7 +280,9 @@ export function addTutorMessage(db: DatabaseSync, setId: string, thread: string,
 }
 
 export function tutorThread(db: DatabaseSync, setId: string, thread: string): { role: string; content: string }[] {
-  return db
+  const rows = db
     .prepare("SELECT role, content FROM tutor_messages WHERE study_set_id = ? AND thread = ? ORDER BY id")
     .all(setId, thread) as unknown as { role: string; content: string }[];
+  // SQLite rows have no prototype, and React refuses to send those to the browser.
+  return rows.map((r) => ({ ...r }));
 }

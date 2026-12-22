@@ -379,21 +379,19 @@ export function Board({ items, marks }: { items: Item[]; marks: Mark[] }) {
   const others = marks.filter((m) => m.op !== "highlight");
 
   return (
-    <div className="board-wrap">
-      <svg className="board" viewBox={`0 0 ${BOARD_W} ${BOARD_H}`} role="img" aria-label="Tutor whiteboard">
-        {highlights.map((m) => <MarkView key={m.id} m={m} onPen={onPen} />)}
-        {items.map((it) =>
-          it.draw.shape === "math" || it.draw.shape === "text" ? <WrittenItem key={it.id} item={it} onPen={onPen} /> : <ShapeItem key={it.id} item={it} onPen={onPen} />,
-        )}
-        {others.map((m) => <MarkView key={m.id} m={m} onPen={onPen} />)}
-        <g ref={pen} style={{ opacity: 0, transition: "opacity 0.25s" }} pointerEvents="none">
-          {/* chalk stick, tip at (0,0) */}
-          <g transform="rotate(-35)">
-            <rect x={-5} y={-62} width={11} height={58} rx={3} fill="#efe9da" stroke="#bdb5a1" strokeWidth={1.2} />
-            <path d="M -5 -6 L 0 0 L 6 -6 Z" fill="#f7f3ea" />
-          </g>
+    <svg className="board" viewBox={`0 0 ${BOARD_W} ${BOARD_H}`} role="img" aria-label="Tutor whiteboard">
+      {highlights.map((m) => <MarkView key={m.id} m={m} onPen={onPen} />)}
+      {items.map((it) =>
+        it.draw.shape === "math" || it.draw.shape === "text" ? <WrittenItem key={it.id} item={it} onPen={onPen} /> : <ShapeItem key={it.id} item={it} onPen={onPen} />,
+      )}
+      {others.map((m) => <MarkView key={m.id} m={m} onPen={onPen} />)}
+      <g ref={pen} style={{ opacity: 0, transition: "opacity 0.25s" }} pointerEvents="none">
+        {/* chalk stick, tip at (0,0) */}
+        <g transform="rotate(-35)">
+          <rect x={-5} y={-62} width={11} height={58} rx={3} fill="#efe9da" stroke="#bdb5a1" strokeWidth={1.2} />
+          <path d="M -5 -6 L 0 0 L 6 -6 Z" fill="#f7f3ea" />
         </g>
-      </svg>
-    </div>
+      </g>
+    </svg>
   );
 }

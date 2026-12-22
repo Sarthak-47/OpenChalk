@@ -1,0 +1,104 @@
+"use client";
+
+import { useState } from "react";
+import { Cite } from "@/components/Cite";
+import { useGenerate } from "@/components/Generate";
+import { Md } from "@/components/Md";
+import { NeedSources, PageHead } from "@/components/PageHead";
+import { postJson } from "@/lib/client";
+import type { Grade, TestQuestion } from "@/lib/generate";
+
+function QuestionCard({ setId, q, n }: { setId: string; q: TestQuestion; n: number }) {
+  const [answer, setAnswer] = useState("");
+  const [grade, setGrade] = useState<Grade | null>(null);
+  const [appeal, setAppeal] = useState("");
+  const [appealing, setAppealing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function submit(withAppeal?: string) {
+    setBusy(true);
+    setError("");
+    try {
+      const g = await postJson<Grade>(`/api/sets/${setId}/grade`, { questionId: q.id, answer, appeal: withAppeal });
+      setGrade(g);
+      setAppealing(false);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="question stack">
+      <div className="row between top">
+        <h3>Question {n}</h3>
+        <span className="marks">{q.marks} marks</span>
+      </div>
+      <Md text={q.question} />
+      <textarea value={answer} onChange={(e) => setAnswer(e.target.value)} aria-label={`Answer to question ${n}`} placeholder="Write your answer as you would in the exam. LaTeX like $V = IR$ is fine." rows={7} disabled={busy} />
+      <div className="row between">
+        <Cite c={q.citation} />
+        <button className="primary" onClick={() => submit()} disabled={busy || !answer.trim()}>{busy && <span className="spinner" />} {grade ? "Mark it again" : "Mark my answer"}</button>
+      </div>
+      {error && <p className="notice bad small">{error}</p>}
+      {grade && (
+        <div className="stack">
+          <div className="row">
+            <span className="score red">{grade.score}/{grade.outOf}</span>
+            <div className="grow"><Md text={grade.feedback} /></div>
+          </div>
+          <table className="table small">
+            <tbody>
+              {grade.awarded.map((a, i) => (
+                <tr key={i}>
+                  <td><Md text={a.point} inline /></td>
+                  <td className="nums" style={{ width: 50 }}><strong>{a.marks}</strong></td>
+                  <td className="muted">{a.comment}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {grade.missing.length > 0 && (
+            <div className="notice warn small">
+              <strong>Marks you missed</strong>
+              <ul>{grade.missing.map((m, i) => <li key={i}><Md text={m} inline /></li>)}</ul>
+            </div>
+          )}
+          {!appealing ? (
+            <button className="ghost" onClick={() => setAppealing(true)}>Disagree? Appeal this mark</button>
+          ) : (
+            <div className="stack tight">
+              <textarea value={appeal} onChange={(e) => setAppeal(e.target.value)} aria-label="Your appeal" placeholder="Say why your answer deserves more marks, e.g. I used superposition, which is equivalent." />
+              <button onClick={() => submit(appeal)} disabled={busy || !appeal.trim()}>Send appeal</button>
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+export function TestView({ setId, initial, hasSources }: { setId: string; initial: TestQuestion[]; hasSources: boolean }) {
+  const [questions, setQuestions] = useState(initial);
+  const gen = useGenerate<TestQuestion[]>(setId);
+  return (
+    <>
+      <PageHead title="Written test" sub="Semester-style questions, marked against a scheme. Paraphrases and other valid methods get credit.">
+        <button className={questions.length ? "" : "primary"} disabled={gen.busy || !hasSources} onClick={async () => { const t = await gen.run({ kind: "test", count: 4 }); if (t) setQuestions(t); }}>
+          {questions.length ? "New paper" : "Set me a paper"}
+        </button>
+      </PageHead>
+      <div className="stack">
+        {gen.status}
+        {!hasSources && <NeedSources setId={setId} what="Papers are set" />}
+        {questions.length > 0 && (
+          <article className="paper">
+            {questions.map((q, i) => <QuestionCard key={q.id} setId={setId} q={q} n={i + 1} />)}
+          </article>
+        )}
+      </div>
+    </>
+  );
+}

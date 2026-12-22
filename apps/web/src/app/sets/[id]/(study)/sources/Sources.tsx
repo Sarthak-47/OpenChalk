@@ -1,0 +1,138 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useRef, useState } from "react";
+import { Icon, type IconName } from "@/components/Icon";
+import { readNdjson } from "@/lib/client";
+import { Recorder } from "./Recorder";
+
+interface Src {
+  id: string;
+  name: string;
+  kind: string;
+  chunks: number;
+}
+
+const KIND: Record<string, string> = { pdf: "PDF", pptx: "Slides", docx: "Word", image: "Image", text: "Text", web: "Web", youtube: "YouTube", audio: "Recording" };
+const ICON: Record<string, IconName> = { pdf: "test", pptx: "live", image: "camera", web: "sources", youtube: "play", audio: "mic" };
+
+export function Sources({ setId, initial }: { setId: string; initial: Src[] }) {
+  const router = useRouter();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [log, setLog] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [text, setText] = useState("");
+  const [title, setTitle] = useState("");
+  const [url, setUrl] = useState("");
+  const [drag, setDrag] = useState(false);
+
+  async function upload(files: File[], pasted?: { text: string; title: string }, link?: string): Promise<boolean> {
+    if (!files.length && !pasted?.text && !link) return false;
+    setBusy(true);
+    setLog([]);
+    const form = new FormData();
+    files.forEach((f) => form.append("files", f));
+    if (pasted) {
+      form.append("text", pasted.text);
+      form.append("title", pasted.title);
+    }
+    if (link) form.append("url", link);
+    try {
+      const res = await fetch(`/api/sets/${setId}/sources`, { method: "POST", body: form });
+      const result = await readNdjson<{ added: unknown[]; failed: { name: string; error: string }[] }>(res, (o) =>
+        setLog((l) => [...l, String(o.message)]),
+      );
+      if (result.failed.length === 0) setLog((l) => [...l, "Done."]);
+      setText("");
+      setTitle("");
+      setUrl("");
+      router.refresh();
+      return result.failed.length === 0;
+    } catch (e) {
+      setLog((l) => [...l, `Error: ${(e as Error).message}`]);
+      return false;
+    } finally {
+      setBusy(false);
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  }
+
+  async function remove(id: string) {
+    if (!confirm("Remove this source and everything indexed from it?")) return;
+    await fetch(`/api/sources/${id}`, { method: "DELETE" });
+    router.refresh();
+  }
+
+  return (
+    <div className="read">
+      {initial.length > 0 && (
+        <ul className="lines" style={{ marginBottom: 34 }}>
+          {initial.map((s) => (
+            <li key={s.id} className="row">
+              <Icon name={ICON[s.kind] ?? "notes"} />
+              <span className="grow">{s.name} <span className="muted small">{KIND[s.kind] ?? s.kind}, {s.chunks} passage{s.chunks === 1 ? "" : "s"}</span></span>
+              <button className="ghost danger small" onClick={() => remove(s.id)} aria-label={`Remove ${s.name}`}>Remove</button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <section className="stack">
+        <label
+          className="empty drop"
+          data-over={drag || undefined}
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDrag(true);
+          }}
+          onDragLeave={() => setDrag(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDrag(false);
+            upload(Array.from(e.dataTransfer.files));
+          }}
+        >
+          <Icon name="upload" />
+          <strong>{busy ? "Reading your material…" : "Drop files here, or click to choose"}</strong>
+          <span className="muted">PDFs (scanned too), PowerPoint, Word, photos of handwritten notes, lecture audio or video, and text</span>
+          <input
+            ref={fileRef}
+            type="file"
+            multiple
+            accept=".pdf,.pptx,.docx,.txt,.md,.tex,.csv,image/*,audio/*,video/*,.mkv"
+            onChange={(e) => upload(Array.from(e.target.files ?? []))}
+            disabled={busy}
+          />
+        </label>
+        {log.length > 0 && (
+          <div className="notice small" aria-live="polite">
+            {log.map((l, i) => <div key={i}>{busy && i === log.length - 1 && <span className="spinner" />} {l}</div>)}
+          </div>
+        )}
+
+        <div>
+          <label htmlFor="link">A link</label>
+          <form
+            className="row"
+            onSubmit={(e) => {
+              e.preventDefault();
+              upload([], undefined, url.trim());
+            }}
+          >
+            <input id="link" className="grow" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="A web page, a PDF link or a YouTube lecture" disabled={busy} />
+            <button disabled={busy || !url.trim()}>Add link</button>
+          </form>
+        </div>
+        <Recorder setId={setId} busy={busy} onAdd={(f) => upload([f])} />
+        <details>
+          <summary>Paste text instead</summary>
+          <div className="stack" style={{ marginTop: 12 }}>
+            <input placeholder="Title, e.g. Class notes 12 Sept" aria-label="Title" value={title} onChange={(e) => setTitle(e.target.value)} />
+            <textarea placeholder="Paste notes, a problem set or a syllabus" aria-label="Text" value={text} onChange={(e) => setText(e.target.value)} />
+            <button disabled={busy || !text.trim()} onClick={() => upload([], { text, title })}>Add text</button>
+          </div>
+        </details>
+      </section>
+    </div>
+  );
+}

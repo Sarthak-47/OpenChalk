@@ -1,56 +1,72 @@
 import Link from "next/link";
-import { dueCards } from "@/lib/cards";
-import { getDb, listSources, listStudySets } from "@/lib/db";
+import { Icon } from "@/components/Icon";
+import { getDb, listStudySets } from "@/lib/db";
 import { PROVIDERS } from "@/lib/llm/providers";
 import { getProviderConfig } from "@/lib/settings";
+import { byUrgency, homeTasks, todayFor, type SetToday } from "@/lib/today";
+import { DayBoard } from "./DayBoard";
 import { DemoButton } from "./DemoButton";
 import { NewSetForm } from "./NewSetForm";
 
 export const dynamic = "force-dynamic";
 
+const inDays = (n: number) => (n === 0 ? "today" : n === 1 ? "tomorrow" : `in ${n} days`);
+
+function lead(first: SetToday, many: boolean): string {
+  if (first.daysLeft === null) return "Add exam dates and the plan will pace itself to them.";
+  return many ? `${first.title} comes first: its exam is ${inDays(first.daysLeft)}.` : `Your exam is ${inDays(first.daysLeft)}.`;
+}
+
 export default function Home() {
   const db = getDb();
-  const sets = listStudySets(db);
   const cfg = getProviderConfig(db);
+  const now = new Date();
+  const sets = byUrgency(listStudySets(db).map((s) => todayFor(db, s, now)));
+  const tasks = homeTasks(sets).map(({ set, task }) => ({ setId: set.id, date: set.date, task, note: sets.length > 1 ? set.title : undefined }));
+
   return (
-    <main className="page stack">
-      <div className="row between">
-        <div>
-          <h1>Your study sets</h1>
-          <p className="muted">
-            One set per subject or topic. Add your notes, slides and past papers, then learn with notes, flashcards, quizzes and a tutor
-            that talks and draws.
-          </p>
-        </div>
-        <Link href="/settings" className="badge" title="Change in Settings">
-          Model: {PROVIDERS[cfg.provider].label} · {cfg.model}
-        </Link>
-      </div>
-      <NewSetForm />
-      {sets.length === 0 ? (
-        <div className="empty stack" style={{ alignItems: "center" }}>
-          <p style={{ margin: 0 }}>No study sets yet. Create one above, for example “Network Theory” or “Thermodynamics”.</p>
-          <p className="small muted" style={{ margin: 0 }}>Or look around first with a ready-made set on DC circuits: notes, flashcards, the tutor and the podcast all work on it.</p>
-          <DemoButton primary />
-        </div>
-      ) : (
-        <div className="grid">
-          {sets.map((s) => {
-            const n = listSources(db, s.id).length;
-            const due = dueCards(db, s.id).length;
-            return (
-              <Link key={s.id} href={`/sets/${s.id}`} className="card link">
-                <h3>{s.title}</h3>
-                <p className="muted small">{s.subject || "No subject"}</p>
-                <div className="row small">
-                  <span className="badge">{n} source{n === 1 ? "" : "s"}</span>
-                  {due > 0 && <span className="badge warn">{due} card{due === 1 ? "" : "s"} due</span>}
-                </div>
+    <main className="home">
+      <section className="home-day">
+        <Link className="brand" href="/">OpenChalk</Link>
+        {sets.length > 0 ? (
+          <DayBoard
+            weekday={now.toLocaleDateString("en", { weekday: "long" })}
+            tasks={tasks}
+            lead={lead(sets[0], sets.length > 1)}
+            fiveFor={sets.find((s) => s.hasSources)?.id ?? null}
+          />
+        ) : (
+          <>
+            <h1>A clean board</h1>
+            <p className="lead">
+              Add a subject and your own notes, slides or past papers. OpenChalk turns them into notes, flashcards, quizzes and a tutor
+              that talks while it draws. Or look around first: the demo set on DC circuits has everything ready.
+            </p>
+            <DemoButton primary />
+          </>
+        )}
+      </section>
+      <section className="home-sets">
+        <h2>{sets.length > 0 ? "Your subjects" : "Start your first subject"}</h2>
+        <ul className="subjects">
+          {sets.map((s) => (
+            <li key={s.id}>
+              <Link href={`/sets/${s.id}`}>
+                <b>{s.title}</b>
+                <span>
+                  {s.daysLeft === null ? "No exam date" : s.daysLeft <= 14 ? <em>Exam {inDays(s.daysLeft)}</em> : `Exam ${inDays(s.daysLeft)}`}
+                  {!s.hasSources ? ", no material yet" : s.due > 0 ? `, ${s.due} card${s.due === 1 ? "" : "s"} due` : ", no cards due"}
+                </span>
               </Link>
-            );
-          })}
+            </li>
+          ))}
+        </ul>
+        <NewSetForm first={sets.length === 0} />
+        <div className="home-foot small">
+          <span className="muted">{PROVIDERS[cfg.provider].label}, {cfg.model}</span>
+          <Link href="/settings" className="btn ghost"><Icon name="gear" /> Settings</Link>
         </div>
-      )}
+      </section>
     </main>
   );
 }

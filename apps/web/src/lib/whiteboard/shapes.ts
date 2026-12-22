@@ -28,10 +28,10 @@ export interface Geometry {
   labels: Label[];
 }
 
-export const CHALK = "#f3efe4";
-export const YELLOW = "#f2d16b";
-export const BLUE = "#8ecae6";
-export const PINK = "#f4a6b7";
+export const CHALK = "#f4f1e6";
+export const YELLOW = "#f6d565";
+export const BLUE = "#a3d2ee";
+export const PINK = "#f5aaa2";
 
 const deg = (a: number) => (a * Math.PI) / 180;
 

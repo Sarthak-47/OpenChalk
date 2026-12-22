@@ -1,0 +1,247 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { Cite } from "@/components/Cite";
+import { useGenerate } from "@/components/Generate";
+import { Icon } from "@/components/Icon";
+import { Md } from "@/components/Md";
+import { NeedSources, PageHead } from "@/components/PageHead";
+import { Tally } from "@/components/Tally";
+import { postJson } from "@/lib/client";
+import type { CardRow } from "@/lib/cards";
+
+type C = Omit<CardRow, "fsrs">;
+
+const LEVELS = [["mastered", "Mastered"], ["familiar", "Familiar"], ["learning", "Learning"], ["unfamiliar", "New"]] as const;
+const GRADES = [["again", "Again", "forgot it"], ["hard", "Hard", "just got there"], ["good", "Good", "recalled it"], ["easy", "Easy", "instantly"]] as const;
+
+function Back({ c }: { c: C }) {
+  if (c.kind === "derivation" && c.steps?.length) {
+    return (
+      <ol>
+        {c.steps.map((s, i) => <li key={i}><Md text={s} inline /></li>)}
+      </ol>
+    );
+  }
+  return <Md text={c.back} />;
+}
+
+function Front({ c, big = false }: { c: C; big?: boolean }) {
+  const label = c.kind === "cloze" ? "Fill in the blank" : c.kind === "derivation" ? "Derive, step by step" : null;
+  return (
+    <div>
+      {label && <p className="small muted">{label}</p>}
+      <Md className={big ? "front" : ""} text={c.front} />
+    </div>
+  );
+}
+
+function ImportCards({ setId, onDone }: { setId: string; onDone: () => void }) {
+  const [text, setText] = useState("");
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function send(file?: File) {
+    const form = new FormData();
+    if (file) form.append("file", file);
+    else form.append("text", text);
+    setBusy(true);
+    setMsg(null);
+    try {
+      const res = await fetch(`/api/sets/${setId}/cards/import`, { method: "POST", body: form });
+      const j = await res.json();
+      if (!res.ok) throw new Error(j.error ?? "Import failed.");
+      setMsg({ ok: true, text: `Imported ${j.added} card${j.added === 1 ? "" : "s"} from ${j.format}${j.skipped ? ` (${j.skipped} already here, skipped)` : ""}.` });
+      setText("");
+      onDone();
+    } catch (e) {
+      setMsg({ ok: false, text: (e as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <details>
+      <summary>Import from Anki, Quizlet, CSV or JSON</summary>
+      <div className="stack" style={{ marginTop: 14 }}>
+        <p className="small muted">
+          In Anki choose File, Export, then <em>Notes in Plain Text</em>. In Quizlet choose Export from the menu and copy the text. A CSV needs front, back and an optional tag. Imported cards start in your review queue.
+        </p>
+        <div className="row">
+          <label className="btn">
+            <Icon name="upload" /> Choose a file
+            <input type="file" accept=".txt,.tsv,.csv,.json,text/plain" hidden disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; if (f) send(f); e.target.value = ""; }} />
+          </label>
+          {busy && <span className="spinner" />}
+        </div>
+        <textarea value={text} onChange={(e) => setText(e.target.value)} placeholder={"Or paste cards, one per line:\nOhm's law\tV = IR\nKCL\tCurrents into a node sum to zero"} rows={4} />
+        <div className="row">
+          <button disabled={busy || !text.trim()} onClick={() => send()}>Import pasted cards</button>
+        </div>
+        {msg && <p className={`notice small ${msg.ok ? "" : "bad"}`}>{msg.text}</p>}
+      </div>
+    </details>
+  );
+}
+
+export function CardsView({ setId, suggested, active, due, hasSources }: { setId: string; suggested: C[]; active: C[]; due: C[]; hasSources: boolean }) {
+  const router = useRouter();
+  const gen = useGenerate<{ added: number }>(setId);
+  const [queue, setQueue] = useState(due);
+  const [shown, setShown] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
+  const [done, setDone] = useState(0);
+  // One mark per card, or per few cards once the deck is big.
+  const per = Math.max(1, Math.ceil(active.length / 60));
+
+  async function setStatus(id: string, status: "active" | "rejected") {
+    await postJson(`/api/cards/${id}`, { status });
+    router.refresh();
+  }
+
+  async function grade(g: "again" | "hard" | "good" | "easy") {
+    const card = queue[0];
+    await postJson(`/api/cards/${card.id}`, { grade: g });
+    setShown(false);
+    setDone((d) => d + 1);
+    // "Again" comes back in this session.
+    setQueue((q) => (g === "again" ? [...q.slice(1), card] : q.slice(1)));
+  }
+
+  // Space shows the answer; 1 to 4 grade it.
+  const keys = useRef<(e: KeyboardEvent) => void>(() => {});
+  useEffect(() => {
+    keys.current = (e) => {
+      if (!reviewing || !queue[0] || (e.target as HTMLElement).closest("input, textarea, a")) return;
+      if (!shown && e.code === "Space") {
+        e.preventDefault();
+        setShown(true);
+      } else if (shown && GRADES[Number(e.key) - 1]) void grade(GRADES[Number(e.key) - 1][0]);
+    };
+  });
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => keys.current(e);
+    window.addEventListener("keydown", on);
+    return () => window.removeEventListener("keydown", on);
+  }, []);
+
+  if (reviewing) {
+    const card = queue[0];
+    return (
+      <div className="review stack">
+        <div className="row between">
+          <span className="muted">{done} reviewed, {queue.length} left</span>
+          <button className="ghost" onClick={() => { setReviewing(false); router.refresh(); }}>End session</button>
+        </div>
+        {card ? (
+          <>
+            <div className="flash" key={`${card.id}-${done}`}>
+              <Front c={card} big />
+              {shown && (
+                <div className="answer">
+                  <Back c={card} />
+                  {card.citation && <p style={{ marginTop: 16 }}><Cite c={card.citation} /></p>}
+                </div>
+              )}
+            </div>
+            {!shown ? (
+              <div className="row" style={{ justifyContent: "center" }}>
+                <button className="primary" onClick={() => setShown(true)}>Show the answer</button>
+              </div>
+            ) : (
+              <div className="grades">
+                {GRADES.map(([g, label, hint]) => (
+                  <button key={g} className={g === "good" ? "primary" : ""} onClick={() => grade(g)}>{label}<small>{hint}</small></button>
+                ))}
+              </div>
+            )}
+            <p className="small muted" style={{ textAlign: "center" }}>{shown ? "Keys 1 to 4 grade the card." : "Say it aloud first, then press Space."}</p>
+          </>
+        ) : (
+          <div className="empty">
+            <p>All done for now. Each card comes back just before you would forget it.</p>
+            <button className="primary" onClick={() => { setReviewing(false); router.refresh(); }}>Back to your deck</button>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <PageHead title="Flashcards" sub={active.length > 0 ? `${active.length} card${active.length === 1 ? "" : "s"} in your deck, ${due.length} due now.` : "A small deck you trust beats a big one you skip."}>
+        <button className={due.length ? "" : "primary"} disabled={gen.busy || !hasSources} onClick={async () => { const r = await gen.run({ kind: "cards" }); if (r) router.refresh(); }}>
+          Suggest new cards
+        </button>
+        {due.length > 0 && (
+          <button className="primary" onClick={() => { setQueue(due); setDone(0); setReviewing(true); }}>
+            <Icon name="play" /> Review {due.length} due
+          </button>
+        )}
+      </PageHead>
+      <div className="stack read">
+        {gen.status}
+        {active.length === 0 && suggested.length === 0 && (hasSources ? <div className="empty"><p>No cards yet. Ask for suggestions, then keep only the ones worth remembering.</p></div> : <NeedSources setId={setId} what="Flashcards are made" />)}
+      </div>
+
+      {suggested.length > 0 && (
+        <section className="section read" style={{ marginTop: 8 }}>
+          <h2>{suggested.length} suggested. Keep the ones worth remembering.</h2>
+          <ul className="lines">
+            {suggested.map((c) => (
+              <li key={c.id} className="row top">
+                <div className="grow stack tight">
+                  <Front c={c} />
+                  <div className="muted"><Back c={c} /></div>
+                  <div className="row small">
+                    {c.tag && <span className="muted">{c.tag}</span>}
+                    {c.origin === "mistake" && <span className="badge warn">from a mistake</span>}
+                    <Cite c={c.citation} />
+                  </div>
+                </div>
+                <div className="row">
+                  <button className="ghost" onClick={() => setStatus(c.id, "rejected")}>Skip</button>
+                  <button onClick={() => setStatus(c.id, "active")}><Icon name="check" /> Keep</button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {active.length > 0 && (
+        <section className="section read stack">
+          <h2>How well you know them</h2>
+          <ul className="topics">
+            {LEVELS.map(([m, label]) => {
+              const n = active.filter((c) => c.mastery === m).length;
+              return (
+                <li key={m}>
+                  <span>{label}</span>
+                  <Tally done={Math.ceil(n / per)} total={Math.ceil(n / per)} label={`${n} card${n === 1 ? "" : "s"}`} />
+                  <span className="nums muted">{n}</span>
+                </li>
+              );
+            })}
+          </ul>
+          <p className="small muted">A card counts as mastered only after you recall it on several spaced days, not after one look.</p>
+        </section>
+      )}
+
+      <section className="section read stack">
+        <h2>Bring cards in, take them out</h2>
+        {active.length > 0 && (
+          <div className="row">
+            <span>Export to</span>
+            <a className="btn" href={`/api/sets/${setId}/export?what=cards&format=anki`} title="Import in Anki with File, then Import">Anki</a>
+            <a className="btn" href={`/api/sets/${setId}/export?what=cards&format=csv`}>CSV</a>
+            <a className="btn" href={`/api/sets/${setId}/export?what=cards&format=json`}>JSON</a>
+          </div>
+        )}
+        <ImportCards setId={setId} onDone={() => router.refresh()} />
+      </section>
+    </>
+  );
+}

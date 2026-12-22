@@ -1,0 +1,87 @@
+import type { DatabaseSync } from "node:sqlite";
+import { dueCards, listCards } from "./cards";
+import { getArtifact, listSources, type StudySet } from "./db";
+import { buildPlan, daysUntil, duePerDay, everydayTasks, isoDay, MAX_PLAN_DAYS, topicStats, type ExamInfo, type PlanDay, type PlanTask, type TopicStat } from "./exam";
+import type { Formula } from "./generate";
+
+/** What to do today, for one study set and across all of them. */
+
+export interface SetToday {
+  id: string;
+  title: string;
+  subject: string | null;
+  /** Local day, YYYY-MM-DD. */
+  date: string;
+  examDate: string | null;
+  /** Null without an exam date, or once it has passed. */
+  daysLeft: number | null;
+  tasks: PlanTask[];
+  topics: TopicStat[];
+  due: number;
+  hasSources: boolean;
+}
+
+/** The exam info and the day-by-day plan, or an empty plan when no date is set. */
+export function planFor(db: DatabaseSync, setId: string, today = new Date()): { info: ExamInfo | null; plan: PlanDay[] } {
+  const info = getArtifact<ExamInfo>(db, setId, "exam");
+  if (!info) return { info, plan: [] };
+  const cards = listCards(db, setId, "active");
+  const plan = buildPlan(info, {
+    today,
+    duePerDay: duePerDay(cards.filter((c) => c.mastery !== "unfamiliar"), today, MAX_PLAN_DAYS),
+    newCards: cards.filter((c) => c.mastery === "unfamiliar").length,
+    topics: topicStats(cards),
+    hasFormulas: Boolean(getArtifact(db, setId, "formulas")),
+  });
+  return { info, plan };
+}
+
+export function todayFor(db: DatabaseSync, set: StudySet, today = new Date()): SetToday {
+  const { info, plan } = planFor(db, set.id, today);
+  const cards = listCards(db, set.id, "active");
+  const topics = topicStats(cards);
+  const hasSources = listSources(db, set.id).length > 0;
+  const left = info ? daysUntil(info.date, today) : -1;
+
+  let tasks: PlanTask[];
+  if (!hasSources && cards.length === 0) tasks = [{ kind: "setup", title: "Add your notes, slides or a past paper", minutes: 5, tab: "/sources" }];
+  else {
+    const learned = cards.filter((c) => c.mastery !== "unfamiliar");
+    tasks = plan[0]?.tasks ?? everydayTasks({ today, due: duePerDay(learned, today, 0)[0], newCards: cards.length - learned.length, topics });
+    if (cards.length === 0) tasks = [{ kind: "pick", title: "Choose your first flashcards", minutes: 10, tab: "/cards" }, ...tasks];
+  }
+  return {
+    id: set.id,
+    title: set.title,
+    subject: set.subject,
+    date: isoDay(today),
+    examDate: left >= 0 ? info!.date : null,
+    daysLeft: left >= 0 ? left : null,
+    tasks,
+    topics,
+    due: dueCards(db, set.id, today).length,
+    hasSources,
+  };
+}
+
+/** Nearest exam first; subjects without a date keep their order after them. */
+export function byUrgency(sets: SetToday[]): SetToday[] {
+  return [...sets].sort((a, b) => (a.daysLeft ?? Infinity) - (b.daysLeft ?? Infinity) || 0);
+}
+
+/** One day's list across subjects: the most urgent in full, then the first task or two of the others. */
+export function homeTasks(sets: SetToday[]): { set: SetToday; task: PlanTask }[] {
+  return byUrgency(sets).flatMap((set, i) => set.tasks.slice(0, i === 0 ? undefined : sets.length > 2 ? 1 : 2).map((task) => ({ set, task })));
+}
+
+export type Peek = { kind: "formula"; latex: string; name: string } | { kind: "card"; front: string } | null;
+
+/** Something real from the material to put on the board next to a task. */
+export function peekFor(db: DatabaseSync, setId: string, topic?: string): Peek {
+  const formulas = getArtifact<{ formulas: Formula[] }>(db, setId, "formulas")?.formulas ?? [];
+  const words = (topic ?? "").toLowerCase().split(/[^\p{L}]+/u).filter((w) => w.length > 3);
+  const match = formulas.find((f) => words.some((w) => f.name.toLowerCase().includes(w))) ?? formulas[0];
+  if (match) return { kind: "formula", latex: match.latex, name: match.name };
+  const card = dueCards(db, setId).find((c) => c.kind !== "derivation" && c.front.length < 140);
+  return card ? { kind: "card", front: card.front } : null;
+}

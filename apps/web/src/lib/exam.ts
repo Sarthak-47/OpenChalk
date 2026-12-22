@@ -21,7 +21,7 @@ export interface TopicStat {
   weak: number;
 }
 
-export type TaskKind = "review" | "new" | "quiz" | "solve" | "tutor" | "test" | "mock" | "debrief" | "formulas" | "notes" | "podcast" | "rest";
+export type TaskKind = "review" | "new" | "quiz" | "solve" | "tutor" | "test" | "mock" | "debrief" | "formulas" | "notes" | "podcast" | "rest" | "setup" | "pick";
 
 export interface PlanTask {
   kind: TaskKind;
@@ -61,16 +61,18 @@ export function daysUntil(exam: string, today: Date): number {
   return Math.round((parseDay(exam).getTime() - a.getTime()) / 86_400_000);
 }
 
+/** Cards per topic, the topic with most left to learn first. Capitals do not make a new topic. */
 export function topicStats(cards: Pick<CardRow, "tag" | "mastery">[]): TopicStat[] {
   const by = new Map<string, TopicStat>();
   for (const c of cards) {
     const topic = c.tag?.trim() || "General";
-    const s = by.get(topic) ?? { topic, cards: 0, weak: 0 };
+    const key = topic.toLowerCase();
+    const s = by.get(key) ?? { topic, cards: 0, weak: 0 };
     s.cards++;
     if (c.mastery === "unfamiliar" || c.mastery === "learning") s.weak++;
-    by.set(topic, s);
+    by.set(key, s);
   }
-  return [...by.values()].sort((a, b) => b.weak / b.cards - a.weak / a.cards || b.cards - a.cards);
+  return [...by.values()].sort((a, b) => b.weak - a.weak || a.cards - b.cards);
 }
 
 /** Topics in the order to study them: weakest first, weak ones twice as often. */
@@ -98,6 +100,11 @@ function dayLabel(daysLeft: number, date: Date, today: Date): string {
   return `${name} · ${daysLeft} day${daysLeft === 1 ? "" : "s"} to go`;
 }
 
+const reviewTask = (n: number): PlanTask => ({ kind: "review", title: `Review ${n} due flashcard${n === 1 ? "" : "s"}`, minutes: Math.max(2, Math.ceil((n * SECONDS_PER_REVIEW) / 60)), tab: "/cards" });
+const learnTask = (n: number): PlanTask => ({ kind: "new", title: `Learn ${n} new flashcard${n === 1 ? "" : "s"}`, minutes: n * MINUTES_PER_NEW_CARD, tab: "/cards" });
+const solveTask = (topic?: string): PlanTask => ({ kind: "solve", title: `Work two problems${topic ? ` on ${topic}` : ""} in Solve`, minutes: 25, tab: "/solve", topic });
+const tutorTask = (topic?: string): PlanTask => ({ kind: "tutor", title: topic ? `${topic[0].toUpperCase()}${topic.slice(1)} with the live tutor` : "A lesson with the live tutor", minutes: 15, tab: "/live", topic });
+
 export interface PlanInput {
   today: Date;
   /** Cards due on each upcoming day, index 0 = today (anything overdue counts today). */
@@ -123,7 +130,6 @@ export function buildPlan(info: ExamInfo, input: PlanInput): PlanDay[] {
   const newPerDay = Math.ceil(input.newCards / learningDays);
   let newLeft = input.newCards;
   let focus = 0;
-  let sinceTest = 0;
 
   const days: PlanDay[] = [];
   for (let d = 0; d <= span; d++) {
@@ -131,18 +137,17 @@ export function buildPlan(info: ExamInfo, input: PlanInput): PlanDay[] {
     const left = total - d;
     const tasks: PlanTask[] = [];
     const due = input.duePerDay[d] ?? 0;
-    const review = (n: number): PlanTask => ({ kind: "review", title: `Review ${n} due flashcard${n === 1 ? "" : "s"}`, minutes: Math.max(2, Math.ceil((n * SECONDS_PER_REVIEW) / 60)), tab: "/cards" });
 
     if (left === 0) {
       tasks.push({ kind: "formulas", title: "Read the formula sheet once, calmly", minutes: 10, tab: "/formulas" });
       tasks.push({ kind: "rest", title: "No new material today. Eat, check your kit, arrive early.", minutes: 0, tab: "" });
     } else if (left === 1) {
-      if (due > 0) tasks.push(review(due));
+      if (due > 0) tasks.push(reviewTask(due));
       if (input.hasFormulas) tasks.push({ kind: "formulas", title: "Go through the formula sheet: say when each one applies", minutes: 15, tab: "/formulas" });
       tasks.push({ kind: "quiz", title: "One short quiz to warm up, then stop", minutes: 10, tab: "/quiz" });
       tasks.push({ kind: "rest", title: "Sleep properly tonight: it fixes memories in place", minutes: 0, tab: "" });
     } else {
-      if (due > 0) tasks.push(review(due));
+      if (due > 0) tasks.push(reviewTask(due));
       if (mockDays.has(left)) {
         tasks.push({ kind: "mock", title: `Sit a ${info.mockMinutes}-minute mock exam, timed, no notes`, minutes: info.mockMinutes, tab: "/exam" });
       } else {
@@ -151,20 +156,20 @@ export function buildPlan(info: ExamInfo, input: PlanInput): PlanDay[] {
         }
         const learn = Math.min(newPerDay, newLeft);
         if (learn > 0) {
-          tasks.push({ kind: "new", title: `Learn ${learn} new flashcard${learn === 1 ? "" : "s"}`, minutes: learn * MINUTES_PER_NEW_CARD, tab: "/cards" });
+          tasks.push(learnTask(learn));
           newLeft -= learn;
         }
         const topic = rotation.length ? rotation[focus++ % rotation.length] : undefined;
         const on = topic ? ` on ${topic}` : "";
         tasks.push({ kind: "quiz", title: `Quiz yourself${on}`, minutes: 10, tab: "/quiz", topic });
         tasks.push(
-          focus % 2 === 1
-            ? { kind: "solve", title: `Work two problems${on} step by step in Solve`, minutes: 25, tab: "/solve", topic }
-            : { kind: "tutor", title: `Explain${topic ? ` ${topic}` : " the hardest idea so far"} to the live tutor in your own words`, minutes: 15, tab: "/live", topic },
+          // By days left, not by position: the plan is rebuilt daily, and today must not always get the same task.
+          left % 2 === 0
+            ? solveTask(topic)
+            : tutorTask(topic),
         );
-        if (++sinceTest >= 4) {
+        if (left % 4 === 0) {
           tasks.push({ kind: "test", title: "Written test practice, graded against a marking scheme", minutes: 30, tab: "/test" });
-          sinceTest = 0;
         }
       }
     }
@@ -172,6 +177,19 @@ export function buildPlan(info: ExamInfo, input: PlanInput): PlanDay[] {
   }
   for (const day of days) day.minutes = day.tasks.reduce((a, t) => a + t.minutes, 0);
   return days;
+}
+
+/** A day's work for a subject with no exam date yet: reviews, a few new cards, then the weakest topic. */
+export function everydayTasks({ today, due, newCards, topics }: { today: Date; due: number; newCards: number; topics: TopicStat[] }): PlanTask[] {
+  const topic = focusRotation(topics)[0];
+  const on = topic ? ` on ${topic}` : "";
+  const learn = Math.min(10, newCards);
+  const tasks: PlanTask[] = [];
+  if (due > 0) tasks.push(reviewTask(due));
+  if (learn > 0) tasks.push(learnTask(learn));
+  tasks.push(today.getDate() % 2 ? tutorTask(topic) : solveTask(topic));
+  tasks.push({ kind: "quiz", title: `Quiz yourself${on}`, minutes: 10, tab: "/quiz", topic });
+  return tasks;
 }
 
 /** Drop optional tasks from the end until the day fits; reviews, mocks and rest always stay. */

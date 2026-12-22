@@ -45,13 +45,13 @@ A load receives maximum power when R_L = R_th, and the maximum power is P_max = 
 `;
 
 const CARDS = [
-  { front: "State Ohm's law, with units.", back: "$V = IR$: volts = amperes × ohms, for ohmic conductors at constant temperature." },
-  { front: "Kirchhoff's current law follows from conservation of ___.", back: "charge" },
-  { front: "Kirchhoff's voltage law follows from conservation of ___.", back: "energy" },
-  { front: "Equivalent of two resistors in parallel?", back: "$R_{eq} = \\dfrac{R_1 R_2}{R_1 + R_2}$, always smaller than the smaller resistor." },
-  { front: "Three forms of the power in a resistor?", back: "$P = VI = I^2 R = \\dfrac{V^2}{R}$" },
-  { front: "How do you find $R_{th}$?", back: "Turn off independent sources (short voltage sources, open current sources), then find the resistance seen from the terminals." },
-  { front: "Condition for maximum power transfer, and the maximum power?", back: "$R_L = R_{th}$, and $P_{max} = \\dfrac{V_{th}^2}{4R_{th}}$ (efficiency 50%)." },
+  { tag: "Ohm's law", front: "State Ohm's law, with units.", back: "$V = IR$: volts = amperes × ohms, for ohmic conductors at constant temperature." },
+  { tag: "Kirchhoff's laws", front: "Kirchhoff's current law follows from conservation of ___.", back: "charge" },
+  { tag: "Kirchhoff's laws", front: "Kirchhoff's voltage law follows from conservation of ___.", back: "energy" },
+  { tag: "Series and parallel", front: "Equivalent of two resistors in parallel?", back: "$R_{eq} = \\dfrac{R_1 R_2}{R_1 + R_2}$, always smaller than the smaller resistor." },
+  { tag: "Power", front: "Three forms of the power in a resistor?", back: "$P = VI = I^2 R = \\dfrac{V^2}{R}$" },
+  { tag: "Thevenin's theorem", front: "How do you find $R_{th}$?", back: "Turn off independent sources (short voltage sources, open current sources), then find the resistance seen from the terminals." },
+  { tag: "Maximum power transfer", front: "Condition for maximum power transfer, and the maximum power?", back: "$R_L = R_{th}$, and $P_{max} = \\dfrac{V_{th}^2}{4R_{th}}$ (efficiency 50%)." },
 ];
 
 export function createDemoSet(db: DatabaseSync): string {
@@ -60,7 +60,7 @@ export function createDemoSet(db: DatabaseSync): string {
   insertCards(
     db,
     set.id,
-    CARDS.map((c) => ({ kind: "basic" as const, front: c.front, back: c.back, tag: "demo", origin: "manual" as const, status: "active" as const })),
+    CARDS.map((c) => ({ kind: "basic" as const, front: c.front, back: c.back, tag: c.tag, origin: "manual" as const, status: "active" as const })),
   );
   return set.id;
 }

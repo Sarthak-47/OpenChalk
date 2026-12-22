@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Icon } from "./Icon";
 
 /** Pick or snap a photo; returns a downscaled JPEG data URL. */
 export function PhotoInput({ onChange, label = "Add a photo" }: { onChange: (dataUrl: string | null) => void; label?: string }) {
@@ -19,8 +20,8 @@ export function PhotoInput({ onChange, label = "Add a photo" }: { onChange: (dat
 
   return (
     <div className="row">
-      <label className="btn" style={{ fontWeight: 400, margin: 0 }}>
-        📷 {label}
+      <label className="btn">
+        <Icon name="camera" /> {label}
         <input type="file" accept="image/*" capture="environment" hidden onChange={(e) => pick(e.target.files?.[0])} />
       </label>
       {preview && (

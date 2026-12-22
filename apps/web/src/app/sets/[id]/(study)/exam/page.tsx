@@ -1,0 +1,26 @@
+import { listCards } from "@/lib/cards";
+import { getArtifact, getDb, listSources } from "@/lib/db";
+import { daysUntil } from "@/lib/exam";
+import type { MockPaper } from "@/lib/generate";
+import { planFor } from "@/lib/today";
+import { ExamView } from "./ExamView";
+
+export const dynamic = "force-dynamic";
+
+export default async function ExamPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const db = getDb();
+  const today = new Date();
+  const { info, plan } = planFor(db, id, today);
+  return (
+    <ExamView
+      setId={id}
+      info={info}
+      daysLeft={info ? daysUntil(info.date, today) : null}
+      plan={plan}
+      mock={getArtifact<MockPaper>(db, id, "mock")}
+      hasSources={listSources(db, id).length > 0}
+      hasCards={listCards(db, id, "active").length > 0}
+    />
+  );
+}

@@ -5,7 +5,7 @@ export function Cite({ c }: { c: Citation | null | undefined }) {
   if (!c) return <span className="cite weak" title="No source given">no source</span>;
   return (
     <span className={`cite${c.verified ? "" : " weak"}`} tabIndex={0}>
-      {c.source} · {c.locator}
+      <span className="where">{c.source}, {c.locator}</span>
       <span className="pop">
         {c.quote ? <>“{c.quote}”</> : "No quote given."}
         <br />

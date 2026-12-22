@@ -6,7 +6,7 @@ import { useSyncExternalStore } from "react";
 
 const EVENT = "openchalk-local";
 
-function subscribe(cb: () => void) {
+export function subscribe(cb: () => void) {
   window.addEventListener("storage", cb);
   window.addEventListener(EVENT, cb);
   return () => {
@@ -15,12 +15,13 @@ function subscribe(cb: () => void) {
   };
 }
 
+export function writeLocal(key: string, value: unknown) {
+  localStorage.setItem(key, JSON.stringify(value));
+  window.dispatchEvent(new Event(EVENT));
+}
+
 export function useLocal<T>(key: string, fallback: T): [T, (v: T) => void] {
   const raw = useSyncExternalStore(subscribe, () => localStorage.getItem(key), () => null);
   const value = raw === null ? fallback : (JSON.parse(raw) as T);
-  const set = (v: T) => {
-    localStorage.setItem(key, JSON.stringify(v));
-    window.dispatchEvent(new Event(EVENT));
-  };
-  return [value, set];
+  return [value, (v) => writeLocal(key, v)];
 }

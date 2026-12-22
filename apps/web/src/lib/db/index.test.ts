@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   addSource,
+  addTutorMessage,
   calibration,
   createStudySet,
   deleteSource,
@@ -11,6 +12,7 @@ import {
   recordAttempt,
   saveArtifact,
   searchChunks,
+  tutorThread,
 } from "./index";
 
 describe("local database", () => {
@@ -42,6 +44,13 @@ describe("local database", () => {
     deleteSource(db, src.id);
     expect(listSources(db, s.id)).toHaveLength(0);
     expect(searchChunks(db, s.id, "Norton")).toHaveLength(0);
+  });
+
+  it("returns chat history as plain objects, which pages can pass to the browser", () => {
+    const db = openDb(":memory:");
+    const set = createStudySet(db, "A");
+    addTutorMessage(db, set.id, "main", "user", "Hi");
+    expect(Object.getPrototypeOf(tutorThread(db, set.id, "main")[0])).toBe(Object.prototype);
   });
 
   it("saves artifacts and computes calibration", () => {

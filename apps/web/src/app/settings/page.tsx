@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
+import { Icon } from "@/components/Icon";
 import { postJson } from "@/lib/client";
 
 const PROVIDERS = {
@@ -59,14 +61,15 @@ export default function SettingsPage() {
   if (!data) return <main className="page"><span className="spinner" /></main>;
 
   return (
-    <main className="page stack" style={{ maxWidth: 720 }}>
-      <h1>Settings</h1>
+    <main className="page">
+      <Link className="btn ghost" style={{ marginLeft: -12 }} href="/"><Icon name="back" /> Home</Link>
+      <h1 style={{ marginTop: 18 }}>Settings</h1>
       <p className="muted">
-        OpenChalk is free. It runs on a model on your own computer, or on your own API key. Your study sets stay on this machine; keys are
+        OpenChalk is free. It runs on a model on your own computer, or with your own API key. Your study sets stay on this machine; keys are
         stored only in your local database.
       </p>
 
-      <section className="card stack">
+      <section className="section stack">
         <h2>AI model</h2>
         <div className="field">
           <label htmlFor="provider">Provider</label>
@@ -126,7 +129,7 @@ export default function SettingsPage() {
         {p.needsKey && (
           <div className="field">
             <label htmlFor="key">API key</label>
-            <input id="key" type="password" autoComplete="off" value={form.apiKey} onChange={(e) => setForm({ ...form, apiKey: e.target.value })} placeholder={data.config.hasKey && data.config.provider === form.provider ? "Saved — leave empty to keep" : "Paste your key"} />
+            <input id="key" type="password" autoComplete="off" value={form.apiKey} onChange={(e) => setForm({ ...form, apiKey: e.target.value })} placeholder={data.config.hasKey && data.config.provider === form.provider ? "Saved. Leave empty to keep it" : "Paste your key"} />
           </div>
         )}
         <details>
@@ -143,19 +146,19 @@ export default function SettingsPage() {
         {status && <p className={`notice ${status.kind === "bad" ? "bad" : status.kind === "info" ? "warn" : ""}`}>{status.text}</p>}
       </section>
 
-      <section className="card stack">
+      <section className="section stack">
         <h2>Local engine (voice and algebra checks)</h2>
         <p className="muted">
           The optional OpenChalk engine adds private, on-device speech for the live tutor and SymPy checks for algebra. Without it, the live
           tutor uses your browser&apos;s built-in voices.
         </p>
-        <div className="row small">
-          <span className={`badge ${data.engine.ok ? "" : "warn"}`}>Engine: {data.engine.ok ? "running" : "not running"}</span>
-          <span className={`badge ${data.engine.stt ? "" : "warn"}`}>Speech-to-text: {data.engine.stt ? "local" : "browser"}</span>
-          <span className={`badge ${data.engine.tts ? "" : "warn"}`}>Voice: {data.engine.tts ? "local (Kokoro)" : "browser"}</span>
-          <span className={`badge ${data.engine.sympy ? "" : "warn"}`}>SymPy: {data.engine.sympy ? "on" : "off"}</span>
+        <div className="row">
+          <span className={`badge ${data.engine.ok ? "ok" : "warn"}`}>Engine: {data.engine.ok ? "running" : "not running"}</span>
+          <span className={`badge ${data.engine.stt ? "ok" : "warn"}`}>Speech-to-text: {data.engine.stt ? "local" : "browser"}</span>
+          <span className={`badge ${data.engine.tts ? "ok" : "warn"}`}>Voice: {data.engine.tts ? "local (Kokoro)" : "browser"}</span>
+          <span className={`badge ${data.engine.sympy ? "ok" : "warn"}`}>SymPy: {data.engine.sympy ? "on" : "off"}</span>
         </div>
-        {!data.engine.ok && <p className="small muted">Start it from <code>services/engine</code> — see the README.</p>}
+        {!data.engine.ok && <p className="small muted">Start it from <code>services/engine</code>. The README shows how.</p>}
       </section>
     </main>
   );

@@ -18,7 +18,7 @@ export function DemoButton({ primary = false }: { primary?: boolean }) {
           setBusy(true);
           try {
             const { id } = await postJson<{ id: string }>("/api/demo", {});
-            router.push(`/sets/${id}/cards`);
+            router.push(`/sets/${id}`);
           } catch (e) {
             setError((e as Error).message);
             setBusy(false);
@@ -27,7 +27,7 @@ export function DemoButton({ primary = false }: { primary?: boolean }) {
       >
         {busy && <span className="spinner" />} Try a demo set
       </button>
-      {error && <span className="small bad">{error}</span>}
+      {error && <span className="small bad-text">{error}</span>}
     </>
   );
 }
