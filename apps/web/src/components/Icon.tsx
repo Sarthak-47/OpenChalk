@@ -12,6 +12,8 @@ const PATHS = {
   solve: "M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3",
   test: "M6 3h12v18H6zM9 8h6M9 12h6M9 16h3",
   exam: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4",
+  mindmap: "M9 12a3 3 0 1 1 6 0 3 3 0 1 1-6 0M9.500 10L5 6M14.500 10L19 6M9.500 14L5 18M14.500 14L19 18",
+  teach: "M7 8a3 3 0 1 1 .1 0M2 20v-3a5 5 0 0 1 10 0v3M14 4h7v7h-4l-3 3z",
   map: "M4 6h16M4 12h10M4 18h6",
   progress: "M4 20V4M4 20h16M8 16l4-5 3 3 5-7",
   play: "M7 4l13 8-13 8z",

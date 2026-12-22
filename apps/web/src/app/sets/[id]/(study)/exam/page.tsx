@@ -11,13 +11,14 @@ export default async function ExamPage({ params }: { params: Promise<{ id: strin
   const { id } = await params;
   const db = getDb();
   const today = new Date();
-  const { info, plan } = planFor(db, id, today);
+  const { info, plan, triage } = planFor(db, id, today);
   return (
     <ExamView
       setId={id}
       info={info}
       daysLeft={info ? daysUntil(info.date, today) : null}
       plan={plan}
+      triage={triage}
       mock={getArtifact<MockPaper>(db, id, "mock")}
       hasSources={listSources(db, id).length > 0}
       hasCards={listCards(db, id, "active").length > 0}

@@ -6,6 +6,7 @@ import { useGenerate } from "@/components/Generate";
 import { Icon } from "@/components/Icon";
 import { Md } from "@/components/Md";
 import { PageHead } from "@/components/PageHead";
+import { postJson } from "@/lib/client";
 import { gain, OTHER, type MapRow } from "@/lib/exam-map";
 
 interface Props {
@@ -17,6 +18,7 @@ interface Props {
   hasSources: boolean;
 }
 
+const NEW_TOPIC = "+new";
 const pct = (n: number) => `${Math.max(1, Math.round(n * 100))}%`;
 
 function knows(r: MapRow): string {
@@ -29,6 +31,12 @@ export function MapView({ setId, rows, papers, unread, hasSources }: Props) {
   const base = `/sets/${setId}`;
   const build = async () => {
     if (await gen.run({ kind: "exammap" })) router.refresh();
+  };
+  const move = async (q: MapRow["questions"][number], to: string) => {
+    const topic = to === NEW_TOPIC ? prompt("Name the topic")?.trim() : to;
+    if (!topic) return;
+    await postJson(`/api/sets/${setId}/map`, { sourceId: q.sourceId, index: q.index, topic }, "PATCH");
+    router.refresh();
   };
   const top = rows.filter((r) => r.topic !== OTHER && gain(r) > 0).sort((a, b) => gain(b) - gain(a))[0];
   const max = Math.max(...rows.map((r) => r.share), 0.01);
@@ -83,6 +91,7 @@ export function MapView({ setId, rows, papers, unread, hasSources }: Props) {
                         {papers.length > 1 && `In ${r.papers} of ${papers.length} papers. `}{r.topic !== OTHER && `${knows(r)}.`}
                       </span>
                     </summary>
+                    <p className="small muted" style={{ marginTop: 14 }}>If a question is under the wrong topic, pick the right one below it.</p>
                     <ol className="map-questions">
                       {r.questions.map((q, i) => (
                         <li key={i}>
@@ -90,6 +99,10 @@ export function MapView({ setId, rows, papers, unread, hasSources }: Props) {
                           <p className="small muted">
                             {q.paper}, question {q.number}{q.marks !== null && `, ${q.marks} mark${q.marks === 1 ? "" : "s"}`}
                           </p>
+                          <select className="small" value={r.topic} onChange={(e) => move(q, e.target.value)} aria-label={`Topic of question ${q.number}`}>
+                            {rows.map((o) => <option key={o.topic} value={o.topic}>{o.topic}</option>)}
+                            <option value={NEW_TOPIC}>A new topic…</option>
+                          </select>
                         </li>
                       ))}
                     </ol>

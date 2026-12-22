@@ -185,12 +185,24 @@ export async function generateExamMap(db: DatabaseSync, cfg: ProviderConfig, set
   if (all.length === 0) throw new Error("No questions found in these papers. If they are scans, check that the text was read properly.");
   progress(`Sorting ${all.length} questions into topics…`);
   const known = topicStats(listCards(db, setId, "active")).map((t) => t.topic).filter((t) => t !== "General" && t !== "missed").slice(0, 30);
-  const topics = await sortIntoTopics(cfg, all.map((q) => q.text));
+  const sorted = await sortIntoTopics(cfg, all.map((q) => q.text));
+  const topics = all.map((q, i) => (q.moved ? q.topic : sorted[i]));
   const cardTopics = await placeCardTopics(cfg, known, [...new Set(topics)].filter((t) => t !== OTHER));
   let n = 0;
   const map: ExamMap = { generatedAt: new Date().toISOString(), papers: papers.map((p) => ({ ...p, questions: p.questions.map((q) => ({ ...q, topic: topics[n++] })) })), cardTopics };
   saveArtifact(db, setId, "exammap", map);
   return map;
+}
+
+/** Move one question to another topic. False when there is no such question. */
+export function moveQuestion(db: DatabaseSync, setId: string, to: { sourceId: string; index: number; topic: string }): boolean {
+  const map = getArtifact<ExamMap>(db, setId, "exammap");
+  const q = map?.papers.find((p) => p.sourceId === to.sourceId)?.questions[to.index];
+  if (!map || !q) return false;
+  q.topic = to.topic;
+  q.moved = true;
+  saveArtifact(db, setId, "exammap", map);
+  return true;
 }
 
 /** The saved map as it stands now: removed or unmarked papers drop out, and card progress is current. */

@@ -4,7 +4,7 @@ import { addSource, createStudySet, listSources, openDb, setSourcePaper } from "
 import { buildPlan } from "./exam";
 import { gain, looksLikePaper, mapRows, OTHER, topicKey, weightTopics, type MappedPaper } from "./exam-map";
 import { contextWindows } from "./generate";
-import { examMapFor, findInPaper, generateExamMap, printedMarks, splitMarks } from "./papers";
+import { examMapFor, findInPaper, generateExamMap, moveQuestion, printedMarks, splitMarks } from "./papers";
 
 const q = (topic: string, marks: number | null) => ({ number: "1", text: topic, marks, locator: "p. 1", topic });
 const paper = (id: string, ...questions: ReturnType<typeof q>[]): MappedPaper => ({ sourceId: id, name: id, questions });
@@ -98,6 +98,14 @@ describe("reading past papers", () => {
     expect(rows[1].questions[0].marks).toBeNull(); // the model said 9, the paper says 8
     await generateExamMap(db, cfg, set.id);
     expect(spy).toHaveBeenCalledTimes(5); // read, sort and place cards, then only sort and place
+
+    // A question the student moves stays put when topics are sorted again.
+    const paperId = listSources(db, set.id)[1].id;
+    expect(moveQuestion(db, set.id, { sourceId: paperId, index: 1, topic: "Nodal analysis" })).toBe(true);
+    expect(moveQuestion(db, set.id, { sourceId: paperId, index: 7, topic: "Nodal analysis" })).toBe(false);
+    fakeModel(sorted, placed);
+    await generateExamMap(db, cfg, set.id);
+    expect(examMapFor(db, set.id).rows.map((r) => r.topic)).toContain("Nodal analysis");
 
     // Papers do not leak into notes and cards, and an unmarked one leaves the map.
     expect(contextWindows(db, set.id).flatMap((c) => c.chunks).map((c) => c.source_name)).toEqual(["Notes"]);

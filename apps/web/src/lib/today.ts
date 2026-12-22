@@ -4,6 +4,7 @@ import { getArtifact, listSources, type StudySet } from "./db";
 import { buildPlan, daysUntil, duePerDay, everydayTasks, isoDay, MAX_PLAN_DAYS, topicStats, type ExamInfo, type PlanDay, type PlanTask, type TopicStat } from "./exam";
 import { weightTopics } from "./exam-map";
 import type { Formula } from "./generate";
+import { keepForPlan, studyMinutes, triage, type Triage } from "./triage";
 import { examMapFor } from "./papers";
 
 /** What to do today, for one study set and across all of them. */
@@ -29,18 +30,20 @@ function mapWeighted(db: DatabaseSync, setId: string, topics: TopicStat[]): Topi
 }
 
 /** The exam info and the day-by-day plan, or an empty plan when no date is set. */
-export function planFor(db: DatabaseSync, setId: string, today = new Date()): { info: ExamInfo | null; plan: PlanDay[] } {
+export function planFor(db: DatabaseSync, setId: string, today = new Date()): { info: ExamInfo | null; plan: PlanDay[]; triage: Triage | null } {
   const info = getArtifact<ExamInfo>(db, setId, "exam");
-  if (!info) return { info, plan: [] };
+  if (!info) return { info, plan: [], triage: null };
   const cards = listCards(db, setId, "active");
-  const plan = buildPlan(info, {
+  const input = {
     today,
     duePerDay: duePerDay(cards.filter((c) => c.mastery !== "unfamiliar"), today, MAX_PLAN_DAYS),
     newCards: cards.filter((c) => c.mastery === "unfamiliar").length,
     topics: mapWeighted(db, setId, topicStats(cards)),
     hasFormulas: Boolean(getArtifact(db, setId, "formulas")),
-  });
-  return { info, plan };
+  };
+  const plan = buildPlan(info, input);
+  const t = triage(input.topics, studyMinutes(plan, info.minutesPerDay), info.triage?.known);
+  return { info, triage: t, plan: info.triage?.follow ? buildPlan(info, { ...input, topics: keepForPlan(input.topics, t) }) : plan };
 }
 
 export function todayFor(db: DatabaseSync, set: StudySet, today = new Date()): SetToday {

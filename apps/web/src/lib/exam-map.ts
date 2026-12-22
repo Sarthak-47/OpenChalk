@@ -14,6 +14,8 @@ export interface PaperQuestion {
   marks: number | null;
   locator: string;
   topic: string;
+  /** The student chose this topic; sorting again leaves it alone. */
+  moved?: boolean;
 }
 
 export interface MappedPaper {
@@ -38,7 +40,7 @@ export interface MapRow {
   cards: number;
   /** Cards not solid yet. */
   weak: number;
-  questions: (PaperQuestion & { paper: string })[];
+  questions: (PaperQuestion & { paper: string; sourceId: string; index: number })[];
 }
 
 const GENERIC = new Set(["a", "an", "and", "the", "of", "in", "for", "to", "on", "by", "with", "law", "theorem", "method", "analysis", "problem", "principle", "concept", "basic"]);
@@ -96,7 +98,7 @@ export function mapRows(papers: MappedPaper[], stats: TopicStat[], cardTopics: R
       const row = by.get(key) ?? { topic: q.topic, share: 0, papers: 0, cards: 0, weak: 0, questions: [], seen: new Set<string>() };
       row.share += w[i] / total / used.length;
       row.seen.add(p.sourceId);
-      row.questions.push({ ...q, paper: p.name });
+      row.questions.push({ ...q, paper: p.name, sourceId: p.sourceId, index: i });
       by.set(key, row);
     });
   }

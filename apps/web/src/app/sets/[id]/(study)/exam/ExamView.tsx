@@ -11,7 +11,9 @@ import { TaskList } from "@/components/TaskList";
 import { postJson } from "@/lib/client";
 import { mockQuestionCount, type ExamInfo, type PlanDay } from "@/lib/exam";
 import type { Grade, MockPaper, TestQuestion } from "@/lib/generate";
+import type { Triage } from "@/lib/triage";
 import { useLocal } from "@/lib/useLocal";
+import { ShortOfTime } from "./ShortOfTime";
 
 /* ---------- exam date form ---------- */
 
@@ -232,11 +234,12 @@ function MockResult({ mock, result, totalMarks, startedAt, answers }: { mock: Mo
 
 /* ---------- page ---------- */
 
-export function ExamView({ setId, info, daysLeft, plan, mock, hasSources, hasCards }: {
+export function ExamView({ setId, info, daysLeft, plan, triage, mock, hasSources, hasCards }: {
   setId: string;
   info: ExamInfo | null;
   daysLeft: number | null;
   plan: PlanDay[];
+  triage: Triage | null;
   mock: MockPaper | null;
   hasSources: boolean;
   hasCards: boolean;
@@ -276,6 +279,8 @@ export function ExamView({ setId, info, daysLeft, plan, mock, hasSources, hasCar
             <TaskList tasks={asTasks(today)} />
           </section>
         )}
+
+        {info && triage && triage.rows.length > 1 && (daysLeft ?? 0) >= 2 && <ShortOfTime setId={setId} info={info} triage={triage} />}
 
         {info && <MockExam setId={setId} mock={mock} minutes={info.mockMinutes} hasSources={hasSources} />}
 

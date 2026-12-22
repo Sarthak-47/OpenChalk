@@ -6,8 +6,8 @@ import { useState } from "react";
 import { Icon, type IconName } from "@/components/Icon";
 
 const GROUPS: [string, [string, IconName, string][]][] = [
-  ["Material", [["/sources", "sources", "Sources"], ["/notes", "notes", "Notes"], ["/formulas", "formula", "Formula sheet"]]],
-  ["Learn", [["/live", "live", "Live tutor"], ["/tutor", "chat", "Ask the tutor"], ["/podcast", "podcast", "Podcast"]]],
+  ["Material", [["/sources", "sources", "Sources"], ["/notes", "notes", "Notes"], ["/mindmap", "mindmap", "Mind map"], ["/formulas", "formula", "Formula sheet"]]],
+  ["Learn", [["/live", "live", "Live tutor"], ["/tutor", "chat", "Ask the tutor"], ["/teach", "teach", "Teach it back"], ["/podcast", "podcast", "Podcast"]]],
   ["Practise", [["/cards", "cards", "Flashcards"], ["/quiz", "quiz", "Quiz"], ["/solve", "solve", "Solve"], ["/test", "test", "Written test"]]],
   ["Exam", [["/exam", "exam", "Exam plan"], ["/map", "map", "Exam map"], ["/progress", "progress", "Progress"]]],
 ];

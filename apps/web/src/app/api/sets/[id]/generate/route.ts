@@ -4,11 +4,12 @@ import { generateCards, generateFormulas, generateNotes, generateQuiz, generateT
 import { jsonError, ndjson } from "@/lib/http";
 import { mockQuestionCount } from "@/lib/exam";
 import { addRecalls, generatePodcast, type Podcast } from "@/lib/podcast";
+import { generateMindMap } from "@/lib/mindmap";
 import { generateExamMap } from "@/lib/papers";
 import { getProviderConfig } from "@/lib/settings";
 
 const Body = z.object({
-  kind: z.enum(["notes", "cards", "quiz", "formulas", "test", "mock", "podcast", "recalls", "exammap"]),
+  kind: z.enum(["notes", "cards", "quiz", "formulas", "test", "mock", "podcast", "recalls", "exammap", "mindmap"]),
   level: z.enum(Object.keys(NOTE_LEVELS) as [keyof typeof NOTE_LEVELS]).optional(),
   count: z.number().int().min(1).max(30).optional(),
   minutes: z.number().int().min(2).max(240).optional(),
@@ -46,6 +47,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         return generatePodcast(db, cfg, id, { minutes: Math.min(30, body.data.minutes ?? 5), focus: body.data.focus }, p);
       case "exammap":
         return generateExamMap(db, cfg, id, p);
+      case "mindmap":
+        return generateMindMap(db, cfg, id, p);
       case "recalls": {
         const episode = getArtifact<Podcast>(db, id, "podcast");
         if (!episode) throw new Error("Make an episode first.");

@@ -12,6 +12,8 @@ export interface ExamInfo {
   minutesPerDay: number;
   /** Length of a mock paper, minutes. */
   mockMinutes: number;
+  /** Short of time: leave out topics not worth it, and those the student says they know. */
+  triage?: { follow: boolean; known: string[] };
 }
 
 export interface TopicStat {
