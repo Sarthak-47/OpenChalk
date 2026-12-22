@@ -19,7 +19,7 @@ Legend: **[S]** = Studley has it · **[+]** = OpenChalk addition · **[E]** = en
 | Whiteboard draws engineering diagrams **[E]** | Free-body diagrams, circuits, beams and supports, block diagrams, flowcharts, graphs and function plots | 2 |
 | Formula sheet per study set, auto-built from notes **[E]** | Each formula links to where it was derived | 2 |
 | Handwritten derivations and numericals read from photos **[E]** | Find the exact line where the student's working went wrong | 2 |
-| Previous-year question papers (PYQs) → exam map **[E]** | Upload university papers; topics ranked by marks and frequency | 4 |
+| Previous-year question papers (PYQs) → exam map **[E]** | ✅ Papers are recognised on upload (or tick "Past paper"); topics ranked by share of marks, with how many papers asked and the questions themselves | 4 |
 | Semester exam, GATE and university-syllabus modes **[E]** | Map a set to a syllabus; long-answer (5/10-mark) practice with marking schemes | 4 |
 | Programming courses: run and explain code **[E]** | Sandboxed code runner; trace execution step by step; DSA practice | 4 |
 | Lab and viva prep **[E]** | Viva-style oral questioning by the live tutor | 3 |
@@ -96,7 +96,7 @@ Legend: **[S]** = Studley has it · **[+]** = OpenChalk addition · **[E]** = en
 
 | Feature | Notes | Phase |
 |---|---|---|
-| Exam map: topics ranked by likelihood with % weight **[S]** | From past papers and syllabus | 4 |
+| Exam map: topics ranked by likelihood with % weight **[S]** | 🚧 From past papers, next to how well you know each topic, and it steers the daily plan. Shows what has been asked, not a prediction. Syllabus still to do | 4 |
 | Day-by-day plan to the exam date (15 min – 2 h/day) **[S]** | ✅ Built from due cards, new cards and weakest topics; rebuilt from your progress every time you open it **[+]** | 4 |
 | Timed mock exam with partial-credit marking **[S]** | ✅ Paper from across all material, clock survives reloads, marked against a scheme | 4 |
 | Citations back to source files **[S]** | | 4 |
@@ -152,6 +152,6 @@ Legend: **[S]** = Studley has it · **[+]** = OpenChalk addition · **[E]** = en
 1. ✅ **Core** (built) — study sets, PDF/slides/Word/images/text input, cited notes, FSRS flashcards, quizzes, fill-in-the-blank, text tutor (attempt-first), provider switch, Anki/CSV export, web app + Docker, progress.
 2. ✅ **Live tutor** (built; local Kokoro/Moonshine voice needs model files, browser voice otherwise) — voice tutor with barge-in, whiteboard pen in sync, Solve, tutor lessons, written tests with grading, calibration, mistakes → cards, "first 5 minutes".
 3. 🚧 **More inputs + podcast + launch** — ✅ the Blackboard redesign (today's board across subjects, a Today page per subject, grouped navigation, full-screen live tutor, phone layout), web pages, YouTube captions, audio/video files, card imports, podcast with voice Q&A, recall pauses and saved position, one-click demo set, recording a lecture in the app. **Public launch here.**
-4. 🚧 **Exam prep + depth** — ✅ daily plan, timed mock exams. Still to do: exam map, backlog triage, two-way board, teach-back, image occlusion, mind maps, focus mode, sharing.
+4. 🚧 **Exam prep + depth** — ✅ daily plan, timed mock exams, exam map from past papers. Still to do: backlog triage, two-way board, teach-back, image occlusion, mind maps, focus mode, sharing.
 5. **Languages + desktop** — Hindi/Hinglish/regional, multilingual sets, NCERT/JEE/NEET mapping, body doubling, Tauri desktop app.
 6. **Ecosystem** — 3D simulations, community library, mobile apps, sync, MCP server, classrooms, plugins.

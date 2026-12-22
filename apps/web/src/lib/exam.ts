@@ -19,6 +19,8 @@ export interface TopicStat {
   cards: number;
   /** Cards still new or being learned. */
   weak: number;
+  /** Share of the marks in past papers, 0 to 1. Only set once there is an exam map. */
+  share?: number;
 }
 
 export type TaskKind = "review" | "new" | "quiz" | "solve" | "tutor" | "test" | "mock" | "debrief" | "formulas" | "notes" | "podcast" | "rest" | "setup" | "pick";
@@ -75,13 +77,22 @@ export function topicStats(cards: Pick<CardRow, "tag" | "mastery">[]): TopicStat
   return [...by.values()].sort((a, b) => b.weak - a.weak || a.cards - b.cards);
 }
 
-/** Topics in the order to study them: weakest first, weak ones twice as often. */
+/** How much a topic deserves today: its marks in past papers, less what is already known. */
+function worth(t: TopicStat): number {
+  // Topics the papers never asked about still get a little time.
+  return Math.max(t.share ?? 0, 0.02) * (t.cards === 0 ? 1 : Math.max(0.1, t.weak / t.cards));
+}
+
+/** Topics in the order to study them: most marks to gain first, or weakest first without past papers. Those at the top come up twice as often. */
 function focusRotation(topics: TopicStat[]): string[] {
+  const mapped = topics.some((t) => t.share !== undefined);
   const named = topics.filter((t) => t.topic !== "General" || topics.length === 1);
+  if (mapped) named.sort((a, b) => worth(b) - worth(a));
+  const average = named.reduce((n, t) => n + worth(t), 0) / Math.max(1, named.length);
   const out: string[] = [];
   for (const t of named) {
     out.push(t.topic);
-    if (t.cards > 0 && t.weak / t.cards > 0.5) out.push(t.topic);
+    if (mapped ? worth(t) > average : t.cards > 0 && t.weak / t.cards > 0.5) out.push(t.topic);
   }
   // Spread repeats apart: weak, other, weak, other…
   const half = Math.ceil(out.length / 2);

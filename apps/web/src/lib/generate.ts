@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
-import { allChunks, getStudySet, saveArtifact } from "./db";
+import { allChunks, getStudySet, listSources, saveArtifact } from "./db";
 import { insertCards, type CardInput } from "./cards";
 import { chatJson, type ProviderConfig } from "./llm/providers";
 import { CITE_RULES, labelChunks, resolveCitation, windows, type Citation, type Context } from "./rag";
@@ -19,7 +19,11 @@ const ENGINEERING = `The student is most likely an engineering student. Use LaTe
 const cite = { ref: z.string().describe("Passage label, e.g. C2"), quote: z.string().describe("Exact phrase from that passage") };
 
 export function contextWindows(db: DatabaseSync, setId: string, maxChars?: number): Context[] {
-  const chunks = allChunks(db, setId);
+  const all = allChunks(db, setId);
+  // Past papers ask questions rather than teach, so use them as material only when there is nothing else.
+  const papers = new Set(listSources(db, setId).filter((s) => s.is_paper).map((s) => s.id));
+  const teaching = all.filter((c) => !papers.has(c.source_id));
+  const chunks = teaching.length ? teaching : all;
   if (chunks.length === 0) throw new Error("Add some material to this study set first.");
   return windows(chunks, maxChars).map(labelChunks);
 }

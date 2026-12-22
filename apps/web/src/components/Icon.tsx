@@ -12,6 +12,7 @@ const PATHS = {
   solve: "M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3",
   test: "M6 3h12v18H6zM9 8h6M9 12h6M9 16h3",
   exam: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4",
+  map: "M4 6h16M4 12h10M4 18h6",
   progress: "M4 20V4M4 20h16M8 16l4-5 3 3 5-7",
   play: "M7 4l13 8-13 8z",
   pause: "M8 5v14M16 5v14",

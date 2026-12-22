@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { looksLikePaper } from "../exam-map";
 
 /**
  * Local-first storage: one SQLite file holds a student's whole library.
@@ -22,6 +23,7 @@ CREATE TABLE IF NOT EXISTS sources (
   name TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'ready',
   error TEXT,
+  is_paper INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE TABLE IF NOT EXISTS chunks (
@@ -89,6 +91,9 @@ export function openDb(file?: string): DatabaseSync {
   const db = new DatabaseSync(target);
   db.exec("PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;");
   db.exec(SCHEMA);
+  // Libraries made before past papers were told apart from other sources.
+  const cols = db.prepare("PRAGMA table_info(sources)").all() as { name: string }[];
+  if (!cols.some((c) => c.name === "is_paper")) db.exec("ALTER TABLE sources ADD COLUMN is_paper INTEGER NOT NULL DEFAULT 0");
   return db;
 }
 
@@ -151,6 +156,8 @@ export interface Source {
   name: string;
   status: string;
   error: string | null;
+  /** 1 for a past exam paper. */
+  is_paper: number;
 }
 
 export interface ChunkRow {
@@ -171,7 +178,13 @@ export function addSource(
   const srcId = id();
   db.exec("BEGIN");
   try {
-    db.prepare("INSERT INTO sources (id, study_set_id, kind, name) VALUES (?, ?, ?, ?)").run(srcId, setId, kind, name);
+    db.prepare("INSERT INTO sources (id, study_set_id, kind, name, is_paper) VALUES (?, ?, ?, ?, ?)").run(
+      srcId,
+      setId,
+      kind,
+      name,
+      looksLikePaper(name, chunks.slice(0, 3).map((c) => c.text).join("\n")) ? 1 : 0,
+    );
     const insChunk = db.prepare("INSERT INTO chunks (id, source_id, study_set_id, ord, locator, text) VALUES (?, ?, ?, ?, ?, ?)");
     const insFts = db.prepare("INSERT INTO chunks_fts (text, chunk_id, study_set_id) VALUES (?, ?, ?)");
     chunks.forEach((c, i) => {
@@ -198,6 +211,14 @@ export function listSources(db: DatabaseSync, setId: string): (Source & { chunks
 export function deleteSource(db: DatabaseSync, srcId: string): void {
   db.prepare("DELETE FROM chunks_fts WHERE chunk_id IN (SELECT id FROM chunks WHERE source_id = ?)").run(srcId);
   db.prepare("DELETE FROM sources WHERE id = ?").run(srcId);
+}
+
+export function setSourcePaper(db: DatabaseSync, srcId: string, paper: boolean): void {
+  db.prepare("UPDATE sources SET is_paper = ? WHERE id = ?").run(paper ? 1 : 0, srcId);
+}
+
+export function sourceChunks(db: DatabaseSync, srcId: string): ChunkRow[] {
+  return db.prepare("SELECT id, source_id, locator, text FROM chunks WHERE source_id = ? ORDER BY ord").all(srcId) as unknown as ChunkRow[];
 }
 
 export function allChunks(db: DatabaseSync, setId: string): ChunkRow[] {

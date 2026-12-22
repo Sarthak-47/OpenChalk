@@ -9,7 +9,7 @@ const GROUPS: [string, [string, IconName, string][]][] = [
   ["Material", [["/sources", "sources", "Sources"], ["/notes", "notes", "Notes"], ["/formulas", "formula", "Formula sheet"]]],
   ["Learn", [["/live", "live", "Live tutor"], ["/tutor", "chat", "Ask the tutor"], ["/podcast", "podcast", "Podcast"]]],
   ["Practise", [["/cards", "cards", "Flashcards"], ["/quiz", "quiz", "Quiz"], ["/solve", "solve", "Solve"], ["/test", "test", "Written test"]]],
-  ["Exam", [["/exam", "exam", "Exam plan"], ["/progress", "progress", "Progress"]]],
+  ["Exam", [["/exam", "exam", "Exam plan"], ["/map", "map", "Exam map"], ["/progress", "progress", "Progress"]]],
 ];
 
 export function SetNav({ id, title }: { id: string; title: string }) {

@@ -8,7 +8,7 @@ export default async function SourcesPage({ params }: { params: Promise<{ id: st
   return (
     <>
       <PageHead title="Sources" sub="Your own material. Notes, cards, quizzes and the tutor are all built from it and cite it." />
-      <Sources setId={id} initial={sources.map((s) => ({ id: s.id, name: s.name, kind: s.kind, chunks: s.chunks }))} />
+      <Sources setId={id} initial={sources.map((s) => ({ id: s.id, name: s.name, kind: s.kind, chunks: s.chunks, paper: Boolean(s.is_paper) }))} />
     </>
   );
 }

@@ -354,6 +354,17 @@ button.box[aria-checked="true"] .icon { stroke-dashoffset: 0; transition: stroke
 .bars.labels { text-align: center; font-size: 0.9rem; color: var(--ink-3); }
 .bars.labels b { display: block; color: var(--ink); font-weight: 600; }
 
+/* ---------- exam map ---------- */
+.exam-map summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 16px; align-items: baseline; list-style: none; }
+.exam-map summary::-webkit-details-marker { display: none; }
+.exam-map summary:hover .map-name { color: var(--accent); }
+.map-name { font-weight: 600; font-size: 1.08rem; }
+.map-share { font: 700 1.35rem/1 var(--hand); color: var(--accent); }
+.map-bar { grid-column: 1 / -1; height: 9px; border-radius: 5px; background: var(--deep); overflow: hidden; }
+.map-bar span { display: block; height: 100%; border-radius: 5px; background: #a3d2ee; }
+.exam-map summary .small { grid-column: 1 / -1; }
+.map-questions { margin: 16px 0; padding-left: 22px; display: grid; gap: 12px; }
+
 /* ---------- podcast ---------- */
 .badge.clock { background: var(--deep); position: fixed; right: 20px; top: 16px; z-index: 15; font-size: 1rem; padding: 8px 14px; box-shadow: 0 10px 22px -10px rgb(0 0 0 / 60%); }
 .player { position: sticky; top: 12px; z-index: 5; background: var(--deep); border-radius: 18px; padding: 18px 22px; box-shadow: 0 16px 30px -18px rgb(0 0 0 / 70%); }
@@ -371,6 +382,9 @@ button.box[aria-checked="true"] .icon { stroke-dashoffset: 0; transition: stroke
 @keyframes spin { to { transform: rotate(360deg); } }
 
 @media (max-width: 900px) {
+  .source-row { flex-wrap: wrap; }
+  .source-row .grow { flex: 1 1 calc(100% - 40px); }
+  .source-row .check { margin-left: 34px; margin-right: auto; }
   .home, .shell, .two, .next { grid-template-columns: minmax(0, 1fr); }
   .shell { align-content: start; }
   .home { min-height: 0; }

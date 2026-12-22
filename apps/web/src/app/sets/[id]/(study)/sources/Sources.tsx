@@ -1,9 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { Icon, type IconName } from "@/components/Icon";
-import { readNdjson } from "@/lib/client";
+import { postJson, readNdjson } from "@/lib/client";
 import { Recorder } from "./Recorder";
 
 interface Src {
@@ -11,6 +12,7 @@ interface Src {
   name: string;
   kind: string;
   chunks: number;
+  paper: boolean;
 }
 
 const KIND: Record<string, string> = { pdf: "PDF", pptx: "Slides", docx: "Word", image: "Image", text: "Text", web: "Web", youtube: "YouTube", audio: "Recording" };
@@ -63,18 +65,32 @@ export function Sources({ setId, initial }: { setId: string; initial: Src[] }) {
     router.refresh();
   }
 
+  async function markPaper(id: string, paper: boolean) {
+    await postJson(`/api/sources/${id}`, { paper }, "PATCH");
+    router.refresh();
+  }
+
   return (
     <div className="read">
       {initial.length > 0 && (
         <ul className="lines" style={{ marginBottom: 34 }}>
           {initial.map((s) => (
-            <li key={s.id} className="row">
+            <li key={s.id} className="row source-row">
               <Icon name={ICON[s.kind] ?? "notes"} />
               <span className="grow">{s.name} <span className="muted small">{KIND[s.kind] ?? s.kind}, {s.chunks} passage{s.chunks === 1 ? "" : "s"}</span></span>
+              <label className="check small">
+                <input type="checkbox" checked={s.paper} onChange={(e) => markPaper(s.id, e.target.checked)} /> Past paper
+              </label>
               <button className="ghost danger small" onClick={() => remove(s.id)} aria-label={`Remove ${s.name}`}>Remove</button>
             </li>
           ))}
         </ul>
+      )}
+
+      {initial.some((s) => s.paper) && (
+        <p className="notice small" style={{ marginBottom: 34 }}>
+          Past papers feed your <Link href={`/sets/${setId}/map`}>exam map</Link>. Notes and flashcards come from your other sources.
+        </p>
       )}
 
       <section className="stack">
