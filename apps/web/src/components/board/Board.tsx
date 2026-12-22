@@ -4,6 +4,7 @@ import katex from "katex";
 import rough from "roughjs";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Annotate, Draw } from "@/lib/whiteboard/events";
+import { describeDraw, type InkStroke, type OnBoard, type Pt } from "@/lib/whiteboard/ink";
 import { BOARD_H, BOARD_W, BoardLayout, type Rect } from "@/lib/whiteboard/layout";
 import { arrow, CHALK, connector, geometry, PINK, YELLOW, type Label, type Stroke } from "@/lib/whiteboard/shapes";
 
@@ -72,11 +73,29 @@ export interface BoardApi {
   busyFor: () => number;
 }
 
+/** What the student has drawn over the board. It goes when the board is wiped. */
+export interface InkApi {
+  add: (pts: Pt[]) => void;
+  /** Take back the last stroke the tutor has not seen. */
+  undo: () => void;
+  markSent: () => void;
+  /** Strokes the tutor has not seen yet. */
+  pending: () => Pt[][];
+  /** What is on the board to circle or underline. */
+  items: () => OnBoard[];
+}
+
 export function useBoard() {
   const layout = useRef(new BoardLayout());
   const penFree = useRef(0);
   const [items, setItems] = useState<Item[]>([]);
   const [marks, setMarks] = useState<Mark[]>([]);
+  const [ink, setInkState] = useState<InkStroke[]>([]);
+  const inkRef = useRef<InkStroke[]>([]);
+  const setInk = useCallback((next: InkStroke[]) => {
+    inkRef.current = next;
+    setInkState(next);
+  }, []);
   // Synchronous record of what is on the board, so an annotation that
   // arrives in the same tick as its target still finds it.
   const placed = useRef(new Map<string, Item>());
@@ -116,6 +135,7 @@ export function useBoard() {
         if (newPage) {
           placed.current = new Map([[item.id, item]]);
           setMarks([]);
+          setInk([]);
           setItems([item]);
         } else {
           placed.current.set(item.id, item);
@@ -138,15 +158,30 @@ export function useBoard() {
         penFree.current = performance.now();
         setItems([]);
         setMarks([]);
+        setInk([]);
       },
       busyFor() {
         return Math.max(0, penFree.current - performance.now());
       },
     }),
-    [],
+    [setInk],
   );
 
-  return { api, items, marks };
+  const inkApi: InkApi = useMemo(
+    () => ({
+      add: (pts) => setInk([...inkRef.current, { pts }]),
+      undo: () => {
+        const last = inkRef.current.findLastIndex((s) => !s.sent);
+        if (last >= 0) setInk(inkRef.current.filter((_, i) => i !== last));
+      },
+      markSent: () => setInk(inkRef.current.map((s) => ({ ...s, sent: true }))),
+      pending: () => inkRef.current.filter((s) => !s.sent).map((s) => s.pts),
+      items: () => [...placed.current.values()].filter((i) => i.draw.shape !== "arrow").map((i) => ({ id: i.id, what: describeDraw(i.draw), rect: i.rect })),
+    }),
+    [setInk],
+  );
+
+  return { api, items, marks, ink, inkApi };
 }
 
 /* ---------------- rendering ---------------- */

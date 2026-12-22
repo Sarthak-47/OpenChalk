@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { Board, useBoard } from "@/components/board/Board";
+import { InkLayer, inkToPng } from "@/components/board/InkLayer";
 import { Icon } from "@/components/Icon";
+import { Md } from "@/components/Md";
 import { SummaryCard } from "@/components/Summary";
 import { postJson } from "@/lib/client";
 import { DEMO } from "@/lib/live/demo";
@@ -12,6 +14,7 @@ import { LivePlayer } from "@/lib/live/player";
 import { BrowserSpeaker, EngineSpeaker, listVoices, SilentSpeaker, splitWords, type Speaker } from "@/lib/live/speaker";
 import type { SessionSummary } from "@/lib/tutor/session";
 import type { BoardEvent } from "@/lib/whiteboard/events";
+import { inkMessage, readInk } from "@/lib/whiteboard/ink";
 
 const noSubscribe = () => () => {};
 
@@ -36,7 +39,9 @@ interface Props {
 }
 
 export function LiveTutor({ setId, title, topics, initialTopic, hasSources, engine }: Props) {
-  const { api, items, marks } = useBoard();
+  const { api, items, marks, ink, inkApi } = useBoard();
+  const [pen, setPen] = useState(false);
+  const [read, setRead] = useState("");
   const [phase, setPhaseState] = useState<Phase>("idle");
   const [caption, setCaption] = useState<{ text: string; word: number }>({ text: "", word: -1 });
   const [heard, setHeard] = useState("");
@@ -57,6 +62,8 @@ export function LiveTutor({ setId, title, topics, initialTopic, hasSources, engi
   const browserStt = useSyncExternalStore(noSubscribe, browserSttAvailable, () => false);
   const sttMode = engine.stt ? "local" : browserStt ? "browser" : "none";
 
+  /** Each lesson is its own conversation, so old topics stay out of it and of its summary. */
+  const thread = useRef("live");
   const phaseRef = useRef<Phase>("idle");
   const player = useRef<LivePlayer | null>(null);
   const fetchAbort = useRef<AbortController | null>(null);
@@ -126,14 +133,33 @@ export function LiveTutor({ setId, title, topics, initialTopic, hasSources, engi
       },
     });
 
-  async function ask(message: string) {
+  /** Turn new chalk marks into words. The tutor gets one ordinary message. */
+  async function withInk(said: string, signal: AbortSignal): Promise<string> {
+    const strokes = inkApi.pending();
+    if (strokes.length === 0) return said;
+    const seen = readInk(strokes, inkApi.items());
+    let written = "";
+    if (seen.writing.length) {
+      const res = await fetch(`/api/sets/${setId}/ink`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ image: inkToPng(seen.writing) }), signal });
+      const out = (await res.json().catch(() => ({}))) as { text?: string; error?: string };
+      if (!res.ok) throw new Error(out.error ?? "Could not read your handwriting. Type it instead.");
+      written = out.text ?? "";
+    }
+    inkApi.markSent();
+    const message = inkMessage(seen, written, said);
+    setRead([...seen.marks.map((m) => `You ${m}.`), written && `You wrote: ${written}`].filter(Boolean).join(" "));
+    return message;
+  }
+
+  async function ask(said: string) {
     stopListening();
     player.current?.stop();
     fetchAbort.current?.abort();
+    const asked = prompt;
     setError("");
     setPrompt("");
     setHeard("");
-    setTurns((t) => [...t, message]);
+    setRead("");
     const p = newPlayer();
     player.current = p;
     const ctl = new AbortController();
@@ -142,10 +168,12 @@ export function LiveTutor({ setId, title, topics, initialTopic, hasSources, engi
     const cut = interrupted.current;
     interrupted.current = "";
     try {
+      const message = await withInk(said, ctl.signal);
+      setTurns((t) => [...t, message]);
       const res = await fetch(`/api/sets/${setId}/live`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ thread: "live", message, interrupted: cut || undefined }),
+        body: JSON.stringify({ thread: thread.current, message, interrupted: cut || undefined, asked: asked || undefined, board: inkApi.items().map((i) => `${i.id} = ${i.what}`) }),
         signal: ctl.signal,
       });
       if (!res.ok || !res.body) throw new Error((await res.json().catch(() => ({}))).error ?? "The tutor could not start.");
@@ -171,6 +199,7 @@ export function LiveTutor({ setId, title, topics, initialTopic, hasSources, engi
       if ((e as Error).name !== "AbortError") {
         setError((e as Error).message);
         setPhase("idle");
+        if (inkApi.pending().length && said) setTyped(said);
       }
     }
   }
@@ -210,6 +239,7 @@ export function LiveTutor({ setId, title, topics, initialTopic, hasSources, engi
   }
 
   async function start(demo = false) {
+    thread.current = `live:${Date.now()}`;
     setStarted(true);
     await startMic();
     if (demo) return playDemo();
@@ -248,7 +278,7 @@ export function LiveTutor({ setId, title, topics, initialTopic, hasSources, engi
   async function wrapUp() {
     setSummarizing(true);
     try {
-      setSummary(await postJson<SessionSummary>(`/api/sets/${setId}/summary`, { thread: "live" }));
+      setSummary(await postJson<SessionSummary>(`/api/sets/${setId}/summary`, { thread: thread.current }));
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -257,6 +287,7 @@ export function LiveTutor({ setId, title, topics, initialTopic, hasSources, engi
   }
 
   const words = splitWords(caption.text);
+  const inkWaiting = ink.some((s) => !s.sent);
   const busyTurn = phase === "speaking" || phase === "thinking";
 
   return (
@@ -292,7 +323,10 @@ export function LiveTutor({ setId, title, topics, initialTopic, hasSources, engi
 
       <div className="live-stage">
         {started ? (
-          <Board items={items} marks={marks} />
+          <>
+            <Board items={items} marks={marks} />
+            <InkLayer strokes={ink} active={pen} onStart={interrupt} onStroke={inkApi.add} />
+          </>
         ) : (
           <form className="live-start stack" onSubmit={(e) => { e.preventDefault(); if (hasSources) void start(false); }}>
             <h1>What shall we work through?</h1>
@@ -318,14 +352,17 @@ export function LiveTutor({ setId, title, topics, initialTopic, hasSources, engi
             {phase === "thinking" && !caption.text ? <span className="muted"><span className="spinner" /> Thinking about where to start…</span> : null}
             {words.map((w, i) => <span key={i} className={i <= caption.word ? "" : "later"}>{w} </span>)}
           </p>
-          {prompt && <p className="turn">Your turn: {prompt}</p>}
+          {prompt && <p className="turn">Your turn: <Md text={prompt} inline /></p>}
+          {read && <p className="small ink-text">{read}</p>}
+          {/* Always there while drawing: a line that comes and goes would move the board under the chalk. */}
+          {pen && <p className="small muted">Circle or underline what you mean, or write your answer on the board.</p>}
           {error && <p className="notice bad small">{error}</p>}
           {micOk === false && <p className="small muted">The microphone is blocked, so type your answers. Allow it in the browser&apos;s address bar to talk.</p>}
           <form
             className="row"
             onSubmit={(e) => {
               e.preventDefault();
-              if (typed.trim()) {
+              if (typed.trim() || inkWaiting) {
                 if (phaseRef.current === "speaking") interrupted.current = player.current?.stop() ?? "";
                 void ask(typed.trim());
                 setTyped("");
@@ -340,8 +377,10 @@ export function LiveTutor({ setId, title, topics, initialTopic, hasSources, engi
             >
               <Icon name={busyTurn ? "hand" : "mic"} /> {PHASE_BUTTON[phase]}
             </button>
+            <button type="button" className="pen" aria-pressed={pen} onClick={() => setPen(!pen)}><Icon name="solve" /> {pen ? "Chalk down" : "Use the chalk"}</button>
+            {inkWaiting && <button type="button" className="ghost" onClick={inkApi.undo}>Undo</button>}
             <input ref={inputRef} className="grow" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={heard || "Or type your answer or question"} aria-label="Your answer or question" />
-            <button className="primary" disabled={!typed.trim()}>Send</button>
+            <button className="primary" disabled={!typed.trim() && !inkWaiting}>{inkWaiting ? "Show the tutor" : "Send"}</button>
             {turns.length === 0 && phase === "idle" && <button type="button" onClick={() => playDemo()}>Watch again</button>}
           </form>
         </div>
