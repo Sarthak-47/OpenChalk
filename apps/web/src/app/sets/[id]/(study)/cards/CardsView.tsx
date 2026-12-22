@@ -1,10 +1,12 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Cite } from "@/components/Cite";
 import { useGenerate } from "@/components/Generate";
 import { Icon } from "@/components/Icon";
+import { Occluded } from "@/components/Occluded";
 import { Md } from "@/components/Md";
 import { NeedSources, PageHead } from "@/components/PageHead";
 import { Tally } from "@/components/Tally";
@@ -27,7 +29,15 @@ function Back({ c }: { c: C }) {
   return <Md text={c.back} />;
 }
 
-function Front({ c, big = false }: { c: C; big?: boolean }) {
+function Front({ c, big = false, open = false }: { c: C; big?: boolean; open?: boolean }) {
+  if (c.occlusion) {
+    return (
+      <div className="stack tight">
+        <p className="muted">{c.front}. What is under the yellow cover?</p>
+        <Occluded o={c.occlusion} title={c.front} open={open} />
+      </div>
+    );
+  }
   const label = c.kind === "cloze" ? "Fill in the blank" : c.kind === "derivation" ? "Derive, step by step" : null;
   return (
     <div>
@@ -138,7 +148,7 @@ export function CardsView({ setId, suggested, active, due, hasSources }: { setId
         {card ? (
           <>
             <div className="flash" key={`${card.id}-${done}`}>
-              <Front c={card} big />
+              <Front c={card} big open={shown} />
               {shown && (
                 <div className="answer">
                   <Back c={card} />
@@ -232,12 +242,16 @@ export function CardsView({ setId, suggested, active, due, hasSources }: { setId
 
       <section className="section read stack">
         <h2>Bring cards in, take them out</h2>
+        <div className="row">
+          <Link className="btn" href={`/sets/${setId}/cards/picture`}><Icon name="picture" /> Make cards from a diagram</Link>
+        </div>
         {active.length > 0 && (
           <div className="row">
             <span>Export to</span>
             <a className="btn" href={`/api/sets/${setId}/export?what=cards&format=anki`} title="Import in Anki with File, then Import">Anki</a>
             <a className="btn" href={`/api/sets/${setId}/export?what=cards&format=csv`}>CSV</a>
             <a className="btn" href={`/api/sets/${setId}/export?what=cards&format=json`}>JSON</a>
+            {active.some((c) => c.occlusion) && <span className="small muted">Picture cards stay out of Anki and CSV files.</span>}
           </div>
         )}
         <ImportCards setId={setId} onDone={() => router.refresh()} />

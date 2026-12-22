@@ -1,5 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { Card } from "ts-fsrs";
+import type { Occlusion } from "./occlusion-shared";
 import type { Citation } from "./rag";
 import { GRADES, masteryOf, newCard, review, type Mastery } from "./srs/scheduler";
 
@@ -8,7 +9,7 @@ import { GRADES, masteryOf, newCard, review, type Mastery } from "./srs/schedule
  * rejects each one, so the deck stays small and theirs (no card dumps).
  */
 
-export type CardKind = "basic" | "cloze" | "derivation";
+export type CardKind = "basic" | "cloze" | "derivation" | "occlusion";
 export type CardStatus = "suggested" | "active" | "rejected";
 
 export interface CardInput {
@@ -18,6 +19,8 @@ export interface CardInput {
   steps?: string[];
   tag?: string;
   citation?: Citation | null;
+  /** Picture cards only: the picture and its covers. */
+  occlusion?: Occlusion | null;
   origin?: "generated" | "mistake" | "manual";
   status?: CardStatus;
 }
@@ -31,6 +34,7 @@ export interface CardRow {
   steps: string[] | null;
   tag: string | null;
   citation: Citation | null;
+  occlusion: Occlusion | null;
   status: CardStatus;
   origin: string;
   fsrs: Card;
@@ -47,6 +51,7 @@ interface RawCard {
   steps: string | null;
   tag: string | null;
   citation: string | null;
+  occlusion: string | null;
   status: CardStatus;
   origin: string;
   fsrs: string;
@@ -64,6 +69,7 @@ function hydrate(r: RawCard): CardRow {
     ...r,
     steps: r.steps ? JSON.parse(r.steps) : null,
     citation: r.citation ? JSON.parse(r.citation) : null,
+    occlusion: r.occlusion ? JSON.parse(r.occlusion) : null,
     fsrs,
     mastery: masteryOf(fsrs),
   };
@@ -71,12 +77,13 @@ function hydrate(r: RawCard): CardRow {
 
 export function insertCards(db: DatabaseSync, setId: string, cards: CardInput[], now = new Date()): number {
   const ins = db.prepare(
-    "INSERT INTO cards (id, study_set_id, kind, front, back, steps, tag, citation, status, origin, fsrs, due) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    "INSERT INTO cards (id, study_set_id, kind, front, back, steps, tag, citation, status, origin, fsrs, due, occlusion) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
   );
   const exists = db.prepare("SELECT 1 FROM cards WHERE study_set_id = ? AND lower(front) = lower(?) AND status != 'rejected'");
   let n = 0;
   for (const c of cards) {
-    if (exists.get(setId, c.front)) continue;
+    // Picture cards share a front: the covers tell them apart.
+    if (!c.occlusion && exists.get(setId, c.front)) continue;
     const fsrs = newCard(now);
     ins.run(
       crypto.randomUUID(),
@@ -91,6 +98,7 @@ export function insertCards(db: DatabaseSync, setId: string, cards: CardInput[],
       c.origin ?? "generated",
       JSON.stringify(fsrs),
       fsrs.due.toISOString(),
+      c.occlusion ? JSON.stringify(c.occlusion) : null,
     );
     n++;
   }
@@ -141,9 +149,12 @@ function csvCell(s: string): string {
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
+/** Text formats cannot hold pictures. */
+const textOnly = (cards: CardRow[]) => cards.filter((c) => c.kind !== "occlusion");
+
 export function toCsv(cards: CardRow[]): string {
   const lines = ["front,back,tag,source"];
-  for (const c of cards) {
+  for (const c of textOnly(cards)) {
     const back = c.steps?.length ? c.steps.map((s, i) => `${i + 1}. ${s}`).join("\n") : c.back;
     const src = c.citation ? `${c.citation.source} ${c.citation.locator}` : "";
     lines.push([c.front, back, c.tag ?? "", src].map(csvCell).join(","));
@@ -163,7 +174,7 @@ function ankiField(s: string): string {
 /** Anki's plain-text import format (File → Import), with headers. */
 export function toAnkiText(cards: CardRow[], deck: string): string {
   const head = ["#separator:tab", "#html:true", `#deck:${deck.replace(/[\t\n]/g, " ")}`, "#tags column:3"];
-  const rows = cards.map((c) => {
+  const rows = textOnly(cards).map((c) => {
     const back = c.steps?.length ? c.steps.map((s, i) => `${i + 1}. ${s}`).join("\n") : c.back;
     const tag = (c.tag ?? "openchalk").replace(/\s+/g, "_");
     return [ankiField(c.front), ankiField(back), tag].join("\t");

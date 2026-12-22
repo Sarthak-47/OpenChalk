@@ -55,7 +55,14 @@ CREATE TABLE IF NOT EXISTS cards (
   origin TEXT NOT NULL DEFAULT 'generated',
   fsrs TEXT NOT NULL,
   due TEXT NOT NULL,
+  occlusion TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS images (
+  id TEXT PRIMARY KEY,
+  study_set_id TEXT NOT NULL REFERENCES study_sets(id) ON DELETE CASCADE,
+  mime TEXT NOT NULL,
+  data BLOB NOT NULL
 );
 CREATE TABLE IF NOT EXISTS reviews (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -91,10 +98,15 @@ export function openDb(file?: string): DatabaseSync {
   const db = new DatabaseSync(target);
   db.exec("PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;");
   db.exec(SCHEMA);
-  // Libraries made before past papers were told apart from other sources.
-  const cols = db.prepare("PRAGMA table_info(sources)").all() as { name: string }[];
-  if (!cols.some((c) => c.name === "is_paper")) db.exec("ALTER TABLE sources ADD COLUMN is_paper INTEGER NOT NULL DEFAULT 0");
+  // Columns added since the first version, for libraries made before them.
+  addColumn(db, "sources", "is_paper", "INTEGER NOT NULL DEFAULT 0");
+  addColumn(db, "cards", "occlusion", "TEXT");
   return db;
+}
+
+function addColumn(db: DatabaseSync, table: string, name: string, type: string): void {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
+  if (!cols.some((c) => c.name === name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
 }
 
 /** One connection per server process. */

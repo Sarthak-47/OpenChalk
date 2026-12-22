@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Icon } from "./Icon";
 
 /** Pick or snap a photo; returns a downscaled JPEG data URL. */
-export function PhotoInput({ onChange, label = "Add a photo" }: { onChange: (dataUrl: string | null) => void; label?: string }) {
+export function PhotoInput({ onChange, label = "Add a photo", camera = true }: { onChange: (dataUrl: string | null) => void; label?: string; /** Open the camera first on phones. */ camera?: boolean }) {
   const [preview, setPreview] = useState<string | null>(null);
 
   async function pick(file: File | undefined) {
@@ -22,7 +22,7 @@ export function PhotoInput({ onChange, label = "Add a photo" }: { onChange: (dat
     <div className="row">
       <label className="btn">
         <Icon name="camera" /> {label}
-        <input type="file" accept="image/*" capture="environment" hidden onChange={(e) => pick(e.target.files?.[0])} />
+        <input type="file" accept="image/*" capture={camera ? "environment" : undefined} hidden onChange={(e) => pick(e.target.files?.[0])} />
       </label>
       {preview && (
         <>

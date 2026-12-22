@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { listCards } from "./cards";
+import { listCards, toCsv } from "./cards";
 import { addSource, addTutorMessage, createStudySet, openDb } from "./db";
 import { generateMindMap, mergeBranches } from "./mindmap";
+import { addOcclusionCards, getImage } from "./occlusion";
+import { boxFrom, tooSmall } from "./occlusion-shared";
 import { layoutMindMap, MAP_W } from "./mindmap-shared";
 import { devMessages, reportTeach, startTeach, toYou } from "./tutor/teach";
 
@@ -74,5 +76,32 @@ describe("teach-back", () => {
     const r = await reportTeach(db, cfg, id);
     expect(r.cardsAdded).toBe(1);
     expect(listCards(db, id, "active").map((c) => [c.front, c.tag])).toEqual([["When does it hold?", "Ohm's law"]]);
+  });
+});
+
+describe("picture cards", () => {
+  const png = "data:image/png;base64,iVBORw0KGgo=";
+  const box = (x: number) => ({ x, y: 0.1, w: 0.2, h: 0.1 });
+
+  it("makes one card per cover, all sharing the picture", () => {
+    const { db, id } = setUp();
+    expect(addOcclusionCards(db, id, "Pump", png, [{ ...box(0.1), label: "Impeller" }, { ...box(0.5), label: "Volute" }])).toBe(2);
+    const cards = listCards(db, id, "active");
+    expect(cards.map((c) => [c.kind, c.back, c.occlusion?.target])).toEqual([["occlusion", "Impeller", 0], ["occlusion", "Volute", 1]]);
+    expect(cards[0].occlusion).toMatchObject({ image: cards[1].occlusion!.image, boxes: [box(0.1), box(0.5)] });
+    expect(getImage(db, cards[0].occlusion!.image)?.mime).toBe("image/png");
+    expect(toCsv(cards)).toBe("front,back,tag,source\n");
+  });
+
+  it("refuses files that could run in the browser, and leaves nothing behind", () => {
+    const { db, id } = setUp();
+    expect(() => addOcclusionCards(db, id, "X", "data:image/svg+xml;base64,PHN2Zz4=", [{ ...box(0), label: "a" }])).toThrow("JPEG");
+    expect(listCards(db, id)).toEqual([]);
+  });
+
+  it("reads a drag in any direction and keeps it inside the picture", () => {
+    const b = boxFrom({ x: 0.5, y: 0.75 }, { x: -0.2, y: 0.25 });
+    expect(b).toEqual({ x: 0, y: 0.25, w: 0.5, h: 0.5 });
+    expect(tooSmall(boxFrom({ x: 0.5, y: 0.5 }, { x: 0.505, y: 0.9 }))).toBe(true);
   });
 });

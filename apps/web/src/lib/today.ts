@@ -92,6 +92,6 @@ export function peekFor(db: DatabaseSync, setId: string, topic?: string): Peek {
   const words = (topic ?? "").toLowerCase().split(/[^\p{L}]+/u).filter((w) => w.length > 3);
   const match = formulas.find((f) => words.some((w) => f.name.toLowerCase().includes(w))) ?? formulas[0];
   if (match) return { kind: "formula", latex: match.latex, name: match.name };
-  const card = dueCards(db, setId).find((c) => c.kind !== "derivation" && c.front.length < 140);
+  const card = dueCards(db, setId).find((c) => c.kind !== "derivation" && c.kind !== "occlusion" && c.front.length < 140);
   return card ? { kind: "card", front: card.front } : null;
 }
