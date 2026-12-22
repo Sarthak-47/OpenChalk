@@ -15,7 +15,7 @@
 
 | | |
 |---|---|
-| **Study sets** | Add PDFs (scanned ones too, read by a vision model), slides with speaker notes, Word files, photos, pasted text, web pages and PDF links, YouTube captions, and lecture recordings (audio or video, transcribed on your computer). |
+| **Study sets** | Add PDFs (scanned ones too, read by a vision model), slides with speaker notes, Word files, photos, pasted text, web pages and PDF links, YouTube captions, and lecture recordings (audio or video, transcribed on your computer). Or record the lecture in the app: it is saved every few seconds, so a crash does not lose it. |
 | **Cited notes** | Three depths (just what I missed, standard, exam cram). Every claim links to a quote, and each quote is checked against your file. |
 | **Flashcards** | FSRS scheduling, mastery levels, small suggested batches you keep or skip, derivation cards. Import from Anki, Quizlet, CSV or JSON; export to Anki, CSV or JSON. |
 | **Quizzes** | Multiple choice and fill in the blank. You rate your confidence first, so the Progress tab can show calibration. Misses become cards. |

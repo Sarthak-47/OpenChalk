@@ -2,34 +2,14 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Cite } from "@/components/Cite";
 import { useGenerate } from "@/components/Generate";
 import { Md } from "@/components/Md";
 import { postJson } from "@/lib/client";
 import { mockQuestionCount, type ExamInfo, type PlanDay } from "@/lib/exam";
 import type { Grade, MockPaper, TestQuestion } from "@/lib/generate";
-
-/* ---------- small localStorage store (per device, survives reloads) ---------- */
-
-const EVENT = "openchalk-local";
-function subscribe(cb: () => void) {
-  window.addEventListener("storage", cb);
-  window.addEventListener(EVENT, cb);
-  return () => {
-    window.removeEventListener("storage", cb);
-    window.removeEventListener(EVENT, cb);
-  };
-}
-function useLocal<T>(key: string, fallback: T): [T, (v: T) => void] {
-  const raw = useSyncExternalStore(subscribe, () => localStorage.getItem(key), () => null);
-  const value = raw === null ? fallback : (JSON.parse(raw) as T);
-  const set = (v: T) => {
-    localStorage.setItem(key, JSON.stringify(v));
-    window.dispatchEvent(new Event(EVENT));
-  };
-  return [value, set];
-}
+import { useLocal } from "@/lib/useLocal";
 
 /* ---------- exam date form ---------- */
 

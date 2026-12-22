@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { readNdjson } from "@/lib/client";
+import { Recorder } from "./Recorder";
 
 interface Src {
   id: string;
@@ -23,8 +24,8 @@ export function Sources({ setId, initial }: { setId: string; initial: Src[] }) {
   const [url, setUrl] = useState("");
   const [drag, setDrag] = useState(false);
 
-  async function upload(files: File[], pasted?: { text: string; title: string }, link?: string) {
-    if (!files.length && !pasted?.text && !link) return;
+  async function upload(files: File[], pasted?: { text: string; title: string }, link?: string): Promise<boolean> {
+    if (!files.length && !pasted?.text && !link) return false;
     setBusy(true);
     setLog([]);
     const form = new FormData();
@@ -44,8 +45,10 @@ export function Sources({ setId, initial }: { setId: string; initial: Src[] }) {
       setTitle("");
       setUrl("");
       router.refresh();
+      return result.failed.length === 0;
     } catch (e) {
       setLog((l) => [...l, `Error: ${(e as Error).message}`]);
+      return false;
     } finally {
       setBusy(false);
       if (fileRef.current) fileRef.current.value = "";
@@ -101,6 +104,7 @@ export function Sources({ setId, initial }: { setId: string; initial: Src[] }) {
           <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Or add a link: a web page, a PDF link, or a YouTube lecture" style={{ flex: 1 }} disabled={busy} aria-label="Link to add" />
           <button disabled={busy || !url.trim()}>Add link</button>
         </form>
+        <Recorder setId={setId} busy={busy} onAdd={(f) => upload([f])} />
         <details>
           <summary className="small">Paste text instead</summary>
           <div className="stack" style={{ marginTop: 8 }}>
