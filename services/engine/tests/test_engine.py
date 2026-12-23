@@ -13,7 +13,7 @@ from openchalk_engine import lecture, mathcheck
 from openchalk_engine.main import app
 from openchalk_engine.speech import read_wav, to_wav_b64, word_timings
 
-client = TestClient(app)
+client = TestClient(app, base_url="http://localhost:8765")
 
 
 def test_health_reports_components():

@@ -31,15 +31,20 @@ function renderMath(tex: string, display: boolean): string {
 
 /** Swap math out before Markdown runs (so _ and * inside it survive), then back in. */
 export function renderMarkdown(src: string): string {
-  const slots: string[] = [];
-  const hold = (html: string) => `\u0000${slots.push(html) - 1}\u0000`;
+  const slots: { source: string; html: string }[] = [];
+  const hold = (source: string, tex: string, display: boolean) => `\uE000${slots.push({ source, html: renderMath(tex, display) }) - 1}\uE000`;
   const text = src
-    .replace(/\$\$([\s\S]+?)\$\$/g, (_, m) => hold(renderMath(m, true)))
-    .replace(/\\\[([\s\S]+?)\\\]/g, (_, m) => hold(renderMath(m, true)))
-    .replace(/\\\(([\s\S]+?)\\\)/g, (_, m) => hold(renderMath(m, false)))
-    .replace(/(^|[^\\$])\$([^$\n]+?)\$(?!\d)/g, (_, pre, m) => pre + hold(renderMath(m, false)));
+    .replace(/\uE000/g, "")
+    .replace(/\$\$([\s\S]+?)\$\$/g, (all, m) => hold(all, m, true))
+    .replace(/\\\[([\s\S]+?)\\\]/g, (all, m) => hold(all, m, true))
+    .replace(/\\\(([\s\S]+?)\\\)/g, (all, m) => hold(all, m, false))
+    .replace(/(^|[^\\$])\$([^$\n]+?)\$(?!\d)/g, (_, pre, m) => pre + hold(`$${m}$`, m, false));
   const html = marked.parse(text, { async: false }) as string;
-  return html.replace(/\u0000(\d+)\u0000/g, (_, i) => slots[Number(i)]);
+  // Inside a tag (a link's address, a code block's language) only the escaped source may go back.
+  // Text and attributes are escaped by now, so every < starts a tag and every > ends one.
+  return html
+    .replace(/<[^>]*>/g, (tag) => tag.replace(/\uE000(\d+)\uE000/g, (_, i) => escapeHtml(slots[Number(i)].source)))
+    .replace(/\uE000(\d+)\uE000/g, (_, i) => slots[Number(i)].html);
 }
 
 export function renderInline(src: string): string {

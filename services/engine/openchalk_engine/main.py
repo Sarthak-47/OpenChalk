@@ -20,11 +20,13 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from . import mathcheck
+from .guard import LocalOnly
 from .lecture import RATE, AudioError, decode, transcribe_lecture
 from .speech import Stt, Tts, read_wav
 from .worker import TooSlow, Worker
 
 app = FastAPI(title="OpenChalk engine", version="0.3.0")
+app.add_middleware(LocalOnly)
 tts = Tts()
 stt = Stt()
 worker = Worker()

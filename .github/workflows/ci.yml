@@ -54,3 +54,10 @@ jobs:
           curl --fail --silent -o /dev/null http://localhost:3000/pcm-worklet.js
           test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: evil.example' http://localhost:3000/)" = 403
       - run: docker build -t openchalk-engine services/engine
+      - name: The engine starts, and answers only the app
+        run: |
+          docker run -d --name engine -p 127.0.0.1:8765:8765 -e OPENCHALK_ALLOWED_HOSTS=engine openchalk-engine
+          curl --fail --silent --retry 20 --retry-delay 1 --retry-all-errors -o /dev/null http://localhost:8765/health
+          curl --fail --silent -o /dev/null -H 'Host: engine:8765' http://localhost:8765/health
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: evil.example' http://localhost:8765/health)" = 403
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Origin: https://evil.example' http://localhost:8765/transcribe)" = 403

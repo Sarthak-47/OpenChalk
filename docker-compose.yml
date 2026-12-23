@@ -19,5 +19,8 @@ services:
   # SymPy answer checks, and local speech when models are in services/engine/models.
   engine:
     build: services/engine
+    environment:
+      # The name the web container calls it by.
+      OPENCHALK_ALLOWED_HOSTS: engine
     volumes:
       - ./services/engine/models:/models:ro
