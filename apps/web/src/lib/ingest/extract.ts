@@ -23,7 +23,7 @@ export function detectKind(name: string, mime = ""): SourceKind | null {
 
 export async function extractPdf(data: Uint8Array): Promise<Segment[]> {
   const { extractText, getDocumentProxy } = await import("unpdf");
-  const pdf = await getDocumentProxy(data);
+  const pdf = await getDocumentProxy(data.slice()); // the reader takes its buffer over, and scans need it again
   const { text } = await extractText(pdf, { mergePages: false });
   return (text as string[]).map((t, i) => ({ locator: `p. ${i + 1}`, text: t }));
 }

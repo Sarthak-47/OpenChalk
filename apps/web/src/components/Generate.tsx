@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { readNdjson } from "@/lib/client";
 
@@ -38,7 +39,7 @@ export function useGenerate<T>(setId: string) {
           <span className="spinner" /> {progress}
         </p>
       )}
-      {error && <p className="notice bad small">{error}</p>}
+      {error && <p className="notice bad small" role="alert">{error} {/reach|model|key|provider/i.test(error) && <Link href="/settings">Open Settings</Link>}</p>}
     </>
   );
   return { run, busy, status };

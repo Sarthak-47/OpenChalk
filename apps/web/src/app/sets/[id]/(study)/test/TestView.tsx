@@ -6,11 +6,13 @@ import { useGenerate } from "@/components/Generate";
 import { Md } from "@/components/Md";
 import { NeedSources, PageHead } from "@/components/PageHead";
 import { postJson } from "@/lib/client";
+import { readLocal, useLocal } from "@/lib/useLocal";
 import type { Grade, TestQuestion } from "@/lib/generate";
 
 function QuestionCard({ setId, q, n }: { setId: string; q: TestQuestion; n: number }) {
-  const [answer, setAnswer] = useState("");
-  const [grade, setGrade] = useState<Grade | null>(null);
+  // Kept on this device, so a reload loses nothing.
+  const [answer, setAnswer] = useLocal(`openchalk:test:${q.id}`, "");
+  const [grade, setGrade] = useLocal<Grade | null>(`openchalk:test:${q.id}:grade`, null);
   const [appeal, setAppeal] = useState("");
   const [appealing, setAppealing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -42,7 +44,7 @@ function QuestionCard({ setId, q, n }: { setId: string; q: TestQuestion; n: numb
         <Cite c={q.citation} />
         <button className="primary" onClick={() => submit()} disabled={busy || !answer.trim()}>{busy && <span className="spinner" />} {grade ? "Mark it again" : "Mark my answer"}</button>
       </div>
-      {error && <p className="notice bad small">{error}</p>}
+      {error && <p className="notice bad small" role="alert">{error}</p>}
       {grade && (
         <div className="stack">
           <div className="row">
@@ -83,10 +85,20 @@ function QuestionCard({ setId, q, n }: { setId: string; q: TestQuestion; n: numb
 export function TestView({ setId, initial, hasSources }: { setId: string; initial: TestQuestion[]; hasSources: boolean }) {
   const [questions, setQuestions] = useState(initial);
   const gen = useGenerate<TestQuestion[]>(setId);
+
+  async function newPaper() {
+    const written = questions.some((q) => readLocal(`openchalk:test:${q.id}`, "").trim());
+    if (written && !confirm("Set a new paper? This one and your answers to it will be replaced.")) return;
+    const t = await gen.run({ kind: "test", count: 4 });
+    if (!t) return;
+    for (const q of questions) for (const k of ["", ":grade"]) localStorage.removeItem(`openchalk:test:${q.id}${k}`);
+    setQuestions(t);
+  }
+
   return (
     <>
       <PageHead title="Written test" sub="Semester-style questions, marked against a scheme. Paraphrases and other valid methods get credit.">
-        <button className={questions.length ? "" : "primary"} disabled={gen.busy || !hasSources} onClick={async () => { const t = await gen.run({ kind: "test", count: 4 }); if (t) setQuestions(t); }}>
+        <button className={questions.length ? "" : "primary"} disabled={gen.busy || !hasSources} onClick={newPaper}>
           {questions.length ? "New paper" : "Set me a paper"}
         </button>
       </PageHead>

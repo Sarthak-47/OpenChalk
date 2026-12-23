@@ -1,4 +1,5 @@
 import { getDb, getStudySet } from "@/lib/db";
+import { refuse } from "@/lib/guard";
 import { jsonError, ndjson } from "@/lib/http";
 import { ingestFile, ingestSegments, ingestText } from "@/lib/ingest";
 import { fetchSource } from "@/lib/ingest/web";
@@ -10,6 +11,8 @@ const MAX_BYTES = 200 * 1024 * 1024;
 
 /** Upload files and/or pasted text. Streams progress as NDJSON. */
 export async function POST(req: Request, { params }: Ctx) {
+  const no = refuse(req);
+  if (no) return no;
   const { id } = await params;
   const db = getDb();
   if (!getStudySet(db, id)) return jsonError("Study set not found", 404);

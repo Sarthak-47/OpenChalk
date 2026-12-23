@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Icon } from "@/components/Icon";
+import { studentNow } from "@/lib/clock";
 import { getDb, listStudySets } from "@/lib/db";
 import { PROVIDERS } from "@/lib/llm/providers";
 import { getProviderConfig } from "@/lib/settings";
@@ -18,10 +19,10 @@ function lead(first: SetToday, many: boolean): string {
   return many ? `${first.title} comes first: its exam is ${inDays(first.daysLeft)}.` : `Your exam is ${inDays(first.daysLeft)}.`;
 }
 
-export default function Home() {
+export default async function Home() {
   const db = getDb();
   const cfg = getProviderConfig(db);
-  const now = new Date();
+  const now = await studentNow();
   const sets = byUrgency(listStudySets(db).map((s) => todayFor(db, s, now)));
   const tasks = homeTasks(sets).map(({ set, task }) => ({ setId: set.id, date: set.date, task, note: sets.length > 1 ? set.title : undefined }));
 

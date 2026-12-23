@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { getArtifact, getDb, getStudySet, saveArtifact } from "@/lib/db";
-import type { ExamInfo } from "@/lib/exam";
+import { studentNow } from "@/lib/clock";
+import { isoDay, type ExamInfo } from "@/lib/exam";
 import { jsonError } from "@/lib/http";
 
 const Body = z.object({
@@ -17,6 +18,8 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   if (!getStudySet(db, id)) return jsonError("Study set not found", 404);
   const body = Body.safeParse(await req.json().catch(() => null));
   if (!body.success) return jsonError("Give the exam date and minutes per day.");
-  saveArtifact(db, id, "exam", { ...body.data, triage: body.data.triage ?? getArtifact<ExamInfo>(db, id, "exam")?.triage } satisfies ExamInfo);
+  const before = getArtifact<ExamInfo>(db, id, "exam");
+  const startedOn = (before?.date === body.data.date && before.startedOn) || isoDay(await studentNow());
+  saveArtifact(db, id, "exam", { ...body.data, startedOn, triage: body.data.triage ?? before?.triage } satisfies ExamInfo);
   return Response.json({ ok: true });
 }

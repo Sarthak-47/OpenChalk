@@ -12,7 +12,7 @@ import type { Solution, WorkCheck } from "@/lib/solve";
  * Learn the method, not just the answer: the solution is computed and
  * checked first, then revealed one rung at a time while the student works.
  */
-export function SolveView({ setId }: { setId: string }) {
+export function SolveView({ setId, topic }: { setId: string; /** From the study plan. */ topic?: string }) {
   const [problem, setProblem] = useState("");
   const [photo, setPhoto] = useState<string | null>(null);
   const [sol, setSol] = useState<Solution | null>(null);
@@ -26,8 +26,22 @@ export function SolveView({ setId }: { setId: string }) {
   const [workPhoto, setWorkPhoto] = useState<string | null>(null);
   const [check, setCheck] = useState<(WorkCheck & { working: string }) | null>(null);
 
+  async function newProblem() {
+    if (!topic) return;
+    setBusy("Writing a problem…");
+    setError("");
+    try {
+      setProblem((await postJson<{ problem: string }>(`/api/sets/${setId}/solve`, { action: "problem", topic })).problem);
+      setSol(null);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy("");
+    }
+  }
+
   async function solve() {
-    setBusy("Solving and checking every number…");
+    setBusy("Setting it up and running the calculator…");
     setError("");
     setSol(null);
     setVerdict(null);
@@ -81,8 +95,9 @@ export function SolveView({ setId }: { setId: string }) {
 
   return (
     <>
-      <PageHead title="Solve" sub="Learn the method, not just the answer. Every number is worked out and checked before you see it, then revealed one step at a time." />
+      <PageHead title="Solve" sub="Learn the method, not just the answer. The numbers come from a calculator, not from the AI, and the steps are revealed one at a time." />
       <div className="read stack">
+        {topic && <button disabled={!!busy} onClick={newProblem} style={{ alignSelf: "flex-start" }}>Give me a problem on {topic}</button>}
         <div>
           <label htmlFor="problem">Your problem</label>
           <textarea id="problem" value={problem} onChange={(e) => setProblem(e.target.value)} placeholder="e.g. A 12 V battery drives 2 kΩ and 4 kΩ in series. Find the current and the power in the 4 kΩ resistor." />
@@ -100,7 +115,7 @@ export function SolveView({ setId }: { setId: string }) {
           <section className="section">
             <div className="row between">
               <h2 style={{ margin: 0 }}>What you are given</h2>
-              {sol.verified ? <span className="badge ok"><Icon name="check" /> every number re-computed</span> : <span className="badge warn">some steps could not be checked</span>}
+              {sol.verified ? <span className="badge ok"><Icon name="check" /> numbers from the calculator</span> : <span className="badge warn">{sol.answerCheck ? "some steps not checked" : "answer not checked: compare with your notes"}</span>}
             </div>
             <table className="table" style={{ margin: "10px 0 14px" }}>
               <tbody>
@@ -123,10 +138,10 @@ export function SolveView({ setId }: { setId: string }) {
               <li key={i} className="stack tight">
                 <div className="row between">
                   <h3>Step {i + 1}: {s.title}</h3>
-                  {s.check && <span className={`badge ${s.check.ok ? "ok" : "bad"}`}><Icon name={s.check.ok ? "check" : "cross"} /> {s.check.ok ? "checked" : "check failed"}</span>}
+                  {s.check && !s.check.ok && <span className="badge bad"><Icon name="cross" /> check failed</span>}
                 </div>
                 <Md text={s.explain} />
-                {s.result && <p><strong>= {s.result}</strong></p>}
+                {s.result && <p><strong>= <Md text={s.result} inline /></strong></p>}
                 {s.check && !s.check.ok && <p className="small notice bad">{s.check.reason}</p>}
               </li>
             ))}
@@ -145,7 +160,7 @@ export function SolveView({ setId }: { setId: string }) {
             </form>
             {verdict && (
               <p className={`notice ${verdict.ok ? "" : "bad"}`} aria-live="polite">
-                {verdict.ok ? "Correct, with the right units." : `Not yet. ${verdict.reason ?? ""} Try again, or check your working below.`}
+                {verdict.ok ? "Correct." : `Not yet. ${verdict.reason ?? ""} Try again, or check your working below.`}
               </p>
             )}
           </div>

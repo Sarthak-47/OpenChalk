@@ -37,7 +37,7 @@ async function fillScannedPages(cfg: ProviderConfig, data: Uint8Array, segs: Seg
   const empty = segs.map((s, i) => ({ s, i })).filter(({ s }) => s.text.replace(/\s/g, "").length < MIN_PAGE_TEXT);
   if (empty.length === 0) return segs;
   const { getDocumentProxy, extractImages } = await import("unpdf");
-  const pdf = await getDocumentProxy(new Uint8Array(data));
+  const pdf = await getDocumentProxy(data.slice());
   const out = [...segs];
   let done = 0;
   for (const { i } of empty) {

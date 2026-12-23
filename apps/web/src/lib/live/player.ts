@@ -7,7 +7,7 @@ import { anchorIndex, type Speaker } from "./speaker";
  * in order between sentences. Stop() supports barge-in.
  */
 
-type Visual = Exclude<BoardEvent, { t: "say" } | { t: "await_student" } | { t: "clear" }>;
+type Visual = Exclude<BoardEvent, { t: "say" } | { t: "await_student" } | { t: "clear" } | { t: "plan" }>;
 
 export interface BoardSink {
   draw(e: Extract<BoardEvent, { t: "draw" }>): void;

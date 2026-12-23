@@ -3,7 +3,7 @@ import { z } from "zod";
 import { chat, chatJson, chatStream, extractJson, resolveBaseUrl } from "./providers";
 
 const reply = (content: string) =>
-  new Response(JSON.stringify({ choices: [{ message: { content } }] }), { status: 200 });
+  new Response([...content].map((c) => JSON.stringify({ message: { content: c } })).join("\n") + '\n{"done":true,"done_reason":"stop"}\n', { status: 200 });
 
 describe("provider layer", () => {
   it("uses the provider's default base URL", () => {
@@ -14,14 +14,15 @@ describe("provider layer", () => {
     await expect(chat({ provider: "groq", model: "x" }, [])).rejects.toThrow(/API key/);
   });
 
-  it("sends an OpenAI-compatible request and strips thinking", async () => {
+  it("asks Ollama for enough context and strips thinking", async () => {
     const fetchImpl = vi.fn(async () => reply("<think>hmm</think>V = IR"));
     const out = await chat({ provider: "ollama", model: "qwen3:8b" }, [{ role: "user", content: "Ohm?" }], {
       fetchImpl: fetchImpl as unknown as typeof fetch,
     });
     expect(out).toBe("V = IR");
-    const [url] = fetchImpl.mock.calls[0] as unknown as [string];
-    expect(url).toBe("http://localhost:11434/v1/chat/completions");
+    const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("http://localhost:11434/api/chat");
+    expect(JSON.parse(String(init.body)).options.num_ctx).toBeGreaterThanOrEqual(8192);
   });
 
   it("extracts JSON wrapped in prose or fences", () => {
@@ -44,7 +45,12 @@ describe("provider layer", () => {
       .join("") + "data: [DONE]\n";
     const fetchImpl = vi.fn(async () => new Response(sse, { status: 200 }));
     let text = "";
-    for await (const d of chatStream({ provider: "ollama", model: "m" }, [], { fetchImpl: fetchImpl as unknown as typeof fetch })) text += d;
+    for await (const d of chatStream({ provider: "groq", model: "m", apiKey: "k" }, [], { fetchImpl: fetchImpl as unknown as typeof fetch })) text += d;
     expect(text).toBe("Hello");
+  });
+
+  it("says so when a reply was cut off, instead of using half of it", async () => {
+    const cut = vi.fn(async () => new Response('{"message":{"content":"{\\"n\\":"}}\n{"done":true,"done_reason":"length"}\n'));
+    await expect(chat({ provider: "ollama", model: "m" }, [], { fetchImpl: cut as unknown as typeof fetch })).rejects.toThrow(/ran out of room/);
   });
 });

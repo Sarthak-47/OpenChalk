@@ -1,6 +1,7 @@
 """OpenChalk engine: a small local service the web app calls for
 
 - SymPy checks of symbolic answers (/math/equivalent)
+- exact working for matrices, calculus, statistics and ML (/math/compute)
 - on-device speech for the live tutor (/tts, /stt), when models are present
 - lecture recordings as study sources (/transcribe), with the same speech model
 
@@ -12,6 +13,7 @@ from __future__ import annotations
 import json
 import queue
 import threading
+from typing import Annotated
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import StreamingResponse
@@ -20,17 +22,19 @@ from pydantic import BaseModel, Field
 from . import mathcheck
 from .lecture import RATE, AudioError, decode, transcribe_lecture
 from .speech import Stt, Tts, read_wav
+from .worker import TooSlow, Worker
 
-app = FastAPI(title="OpenChalk engine", version="0.2.0")
+app = FastAPI(title="OpenChalk engine", version="0.3.0")
 tts = Tts()
 stt = Stt()
+worker = Worker()
 
 VOICES = ["af_heart", "af_bella", "am_michael", "bf_emma", "bm_george"]
 
 
 @app.get("/health")
 def health() -> dict:
-    return {"status": "ok", "sympy": True, "tts": tts.available, "stt": stt.available}
+    return {"status": "ok", "sympy": True, "compute": True, "tts": tts.available, "stt": stt.available}
 
 
 class Pair(BaseModel):
@@ -41,11 +45,24 @@ class Pair(BaseModel):
 @app.post("/math/equivalent")
 def math_equivalent(p: Pair) -> dict:
     try:
-        return {"equivalent": mathcheck.equivalent(p.a, p.b)}
+        return {"equivalent": worker.call("equivalent", p.a, p.b, timeout=4)}
     except mathcheck.UnsafeExpression as e:
         raise HTTPException(422, str(e)) from e
-    except (SyntaxError, TypeError, ValueError):
+    except (TooSlow, ValueError):
         return {"equivalent": None}
+
+
+class Steps(BaseModel):
+    steps: list[Annotated[str, Field(max_length=2000)]] = Field(min_length=1, max_length=24)
+
+
+@app.post("/math/compute")
+def math_compute(p: Steps) -> dict:
+    """Work out each step exactly; names set in one step can be used in the next."""
+    try:
+        return {"results": worker.call("compute", p.steps)}
+    except TooSlow as e:
+        return {"results": [{"ok": False, "error": str(e)} for _ in p.steps]}
 
 
 class SpeakIn(BaseModel):

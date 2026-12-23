@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import { listCards } from "./cards";
 import { addSource, createStudySet, getArtifact, openDb } from "./db";
-import { blankCorrect, generateCards, generateNotes, gradeAnswer } from "./generate";
+import { balance, blankCorrect, generateCards, generateNotes, gradeAnswer } from "./generate";
 
 /** A fake OpenAI-compatible model that returns canned JSON in order. */
 function fakeModel(...replies: unknown[]) {
   const queue = [...replies];
   return vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
-    new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(queue.shift()) } }] }), { status: 200 }),
+    new Response(JSON.stringify({ message: { content: JSON.stringify(queue.shift()) } }), { status: 200 }),
   );
 }
 
@@ -54,15 +54,22 @@ describe("generation", () => {
     vi.restoreAllMocks();
   });
 
+  it("makes a marking scheme add up to the marks of the question", () => {
+    const sum = (s: { marks: number }[]) => s.reduce((a, x) => a + x.marks, 0);
+    expect(balance([{ point: "a", marks: 1 }, { point: "b", marks: 1 }], 2).map((x) => x.marks)).toEqual([1, 1]);
+    expect(sum(balance([{ point: "a", marks: 3 }, { point: "b", marks: 5 }, { point: "c", marks: 1 }], 5))).toBe(5);
+    expect(sum(balance([{ point: "a", marks: 0 }, { point: "b", marks: 0 }, { point: "c", marks: 0 }], 10))).toBe(10);
+  });
+
   it("caps awarded marks at the scheme", async () => {
-    fakeModel({ awarded: [{ point: "States V = IR", marks: 5, comment: "ok" }], missing: [], feedback: "Good." });
+    fakeModel({ awarded: [{ point: 1, marks: 5, comment: "ok" }, { point: 1, marks: 2, comment: "again" }, { point: 9, marks: 2, comment: "ok" }], missing: [], feedback: "Good." });
     const g = await gradeAnswer(cfg, { id: "q", question: "State Ohm's law", marks: 2, scheme: [{ point: "States V = IR", marks: 2 }], citation: null }, "V = IR");
     expect(g.score).toBe(2);
     vi.restoreAllMocks();
   });
 
   it("grades with the grading model when one is set", async () => {
-    const spy = fakeModel({ awarded: [{ point: "States V = IR", marks: 2, comment: "ok" }], missing: [], feedback: "Good." });
+    const spy = fakeModel({ awarded: [{ point: 1, marks: 2, comment: "ok" }], missing: [], feedback: "Good." });
     await gradeAnswer({ ...cfg, gradingModel: "grader" }, { id: "q", question: "State Ohm's law", marks: 2, scheme: [{ point: "States V = IR", marks: 2 }], citation: null }, "V = IR");
     const sent = JSON.parse(String((spy.mock.calls[0][1] as RequestInit).body));
     expect(sent.model).toBe("grader");

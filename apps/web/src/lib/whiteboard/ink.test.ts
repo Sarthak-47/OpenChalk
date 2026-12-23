@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classify } from "../tutor/session";
+import { readPlainly } from "../tutor/policy";
 import { inkMessage, readInk, type Pt } from "./ink";
 
 const eq = { what: "V = I R", rect: { x: 100, y: 100, w: 200, h: 76 } };
@@ -35,9 +35,10 @@ describe("the student's chalk", () => {
 
   it("writes a message the help ladder reads correctly", () => {
     const circled = inkMessage({ marks: ['circled "V = I R"'], near: null }, "", "");
-    expect(classify(circled).kind).toBe("ask_for_help");
+    const open = { tries: 0, step: 0, asked: "What is I?" };
+    expect(readPlainly(circled, open)).toBe("confused");
     const tried = inkMessage({ marks: [], near: "V = I R" }, "I = 3 mA", "");
     expect(tried).toBe('On the board, I (the student) wrote next to "V = I R": I = 3 mA.');
-    expect(classify(tried).kind).toBe("attempt");
+    expect(readPlainly(tried, open)).toBeNull();
   });
 });

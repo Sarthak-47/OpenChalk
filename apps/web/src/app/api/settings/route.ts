@@ -18,14 +18,17 @@ export async function PUT(req: Request) {
   const body = (await req.json().catch(() => null)) as (ProviderConfig & { keepKey?: boolean }) | null;
   if (!body) return jsonError("Missing settings.");
   const current = getProviderConfig(db);
-  // An empty key field means "keep the saved key" for the same provider.
-  const apiKey = body.apiKey?.trim() || (body.provider === current.provider ? current.apiKey : undefined);
+  const baseUrl = body.baseUrl?.trim() || undefined;
+  // An empty key field means "keep the saved key", but only for the same
+  // provider at the same address: a key never follows a changed URL.
+  const same = body.provider === current.provider && baseUrl === (current.baseUrl || undefined);
+  const apiKey = body.apiKey?.trim() || (same ? current.apiKey : undefined);
   const next = ProviderConfig.safeParse({
     provider: body.provider,
     model: body.model?.trim(),
     visionModel: body.visionModel?.trim() || undefined,
     gradingModel: body.gradingModel?.trim() || undefined,
-    baseUrl: body.baseUrl?.trim() || undefined,
+    baseUrl,
     apiKey,
     thinkEffort: body.thinkEffort || undefined,
   });

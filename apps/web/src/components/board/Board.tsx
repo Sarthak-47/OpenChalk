@@ -1,23 +1,25 @@
 "use client";
 
-import katex from "katex";
 import rough from "roughjs";
+import { fontsReady, labelStrokes, pathOf, warmFonts, writingStrokes, type PenStroke } from "./writing";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { Annotate, Draw } from "@/lib/whiteboard/events";
+import type { Annotate } from "@/lib/whiteboard/events";
 import { describeDraw, type InkStroke, type OnBoard, type Pt } from "@/lib/whiteboard/ink";
-import { BOARD_H, BOARD_W, BoardLayout, type Rect } from "@/lib/whiteboard/layout";
-import { arrow, CHALK, connector, geometry, PINK, YELLOW, type Label, type Stroke } from "@/lib/whiteboard/shapes";
+import { BOARD_H, BOARD_W, BoardLayout, COL_W, type Rect } from "@/lib/whiteboard/layout";
+import { arrow, CHALK, connector, geometry, PINK, YELLOW, type BoardDraw, type Label, type Stroke } from "@/lib/whiteboard/shapes";
+import { writtenHtml } from "@/lib/whiteboard/written";
 
 /**
  * The chalkboard. Items are drawn one at a time, like a real pen: strokes
- * trace along their paths, text and maths are written left to right, and a
- * chalk stick follows the point being drawn.
+ * trace along their paths, words and maths are written letter by letter, and
+ * the chalk stick stays on the point being drawn.
  */
 
-export type BoardDraw = Draw & { points?: { x: number; y: number | null }[] };
+export type { BoardDraw };
 
 interface Item {
   id: string;
+  page: number;
   draw: BoardDraw;
   rect: Rect;
   start: number;
@@ -29,6 +31,7 @@ interface Item {
 
 interface Mark {
   id: string;
+  page: number;
   target: string;
   op: Annotate["op"];
   rect: Rect;
@@ -42,25 +45,58 @@ function hash(s: string): number {
   return Math.abs(h) % 2 ** 31;
 }
 
-function durationOf(d: BoardDraw): number {
+/** How long the pen takes: about as fast as a quick lecturer writes. */
+function durationOf(d: BoardDraw, symbols: number): number {
   if (d.dur_ms) return d.dur_ms;
   switch (d.shape) {
-    case "text":
-      return Math.min(4000, 500 + d.text.length * 45);
     case "math":
-      return Math.min(4500, 700 + d.latex.length * 55);
+    case "matrix":
+    case "table":
+      return Math.min(7000, 400 + symbols * 95);
+    case "answer":
+      return Math.min(7000, 1000 + symbols * 95);
+    case "text":
+    case "list":
+    case "step":
+      return Math.min(7000, 350 + symbols * 62);
+    case "heading":
+      return Math.min(4500, 700 + symbols * 70);
     case "box":
     case "circle":
-      return 900 + d.label.length * 30;
+      return 900 + d.label.length * 60;
     case "arrow":
-      return 600;
-    case "plot":
-      return 2600;
+      return 600 + (d.label?.length ?? 0) * 60;
     case "circuit":
-      return 1500 + d.elements.length * 450;
+      return 1800 + d.elements.length * 600;
+    case "network":
+      return 4500;
+    case "bars":
+      return 1200 + d.labels.length * 600;
+    case "tree":
+      return 1800 + d.branches.length * 900;
     default:
-      return 2600;
+      return 3400;
   }
+}
+
+/** The size of written items as they will really look, from an off-screen copy. */
+let ruler: HTMLDivElement | null = null;
+function measure(d: BoardDraw): { size?: { w: number; h: number }; symbols: number } {
+  const html = writtenHtml(d);
+  if (html === null) return { symbols: 0 };
+  if (!ruler) {
+    ruler = document.createElement("div");
+    ruler.className = "written ruler";
+    ruler.setAttribute("aria-hidden", "true");
+    document.body.append(ruler);
+  }
+  const wide = d.shape === "heading" ? BOARD_W - 64 : COL_W;
+  ruler.style.maxWidth = `${wide}px`;
+  ruler.innerHTML = html;
+  const symbols = (ruler.textContent ?? "").replace(/[\s\u200b]/g, "").length;
+  let [w, h] = [Math.ceil(ruler.scrollWidth) + 2, Math.ceil(ruler.offsetHeight)];
+  if (w > wide) [w, h] = [wide, Math.max(44, Math.ceil(h * (wide / w)))];
+  return { size: { w, h: Math.min(h, BOARD_H - 64) }, symbols };
 }
 
 /* ---------------- controller ---------------- */
@@ -68,12 +104,13 @@ function durationOf(d: BoardDraw): number {
 export interface BoardApi {
   draw: (d: BoardDraw) => void;
   annotate: (a: Annotate) => void;
+  /** Start a clean board. The old one is kept to look back at. */
   clear: () => void;
   /** Milliseconds until the pen finishes everything queued. */
   busyFor: () => number;
 }
 
-/** What the student has drawn over the board. It goes when the board is wiped. */
+/** What the student has drawn over the board. It stays with its page. */
 export interface InkApi {
   add: (pts: Pt[]) => void;
   /** Take back the last stroke the tutor has not seen. */
@@ -85,20 +122,33 @@ export interface InkApi {
   items: () => OnBoard[];
 }
 
+type PageInk = InkStroke & { page: number };
+
 export function useBoard() {
   const layout = useRef(new BoardLayout());
   const penFree = useRef(0);
-  const [items, setItems] = useState<Item[]>([]);
-  const [marks, setMarks] = useState<Mark[]>([]);
-  const [ink, setInkState] = useState<InkStroke[]>([]);
-  const inkRef = useRef<InkStroke[]>([]);
-  const setInk = useCallback((next: InkStroke[]) => {
+  const [allItems, setItems] = useState<Item[]>([]);
+  const [allMarks, setMarks] = useState<Mark[]>([]);
+  const [allInk, setInkState] = useState<PageInk[]>([]);
+  /** The page the pen has reached, and the one being looked back at. */
+  const [penPage, setPenPage] = useState(0);
+  const [back, setBack] = useState<number | null>(null);
+  const shown = useRef(0);
+  const inkRef = useRef<PageInk[]>([]);
+  const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
+  const setInk = useCallback((next: PageInk[]) => {
     inkRef.current = next;
     setInkState(next);
   }, []);
   // Synchronous record of what is on the board, so an annotation that
   // arrives in the same tick as its target still finds it.
   const placed = useRef(new Map<string, Item>());
+
+  useEffect(() => {
+    warmFonts();
+    const all = timers.current;
+    return () => all.forEach(clearTimeout);
+  }, []);
 
   const schedule = (dur: number) => {
     const now = performance.now();
@@ -107,10 +157,27 @@ export function useBoard() {
     return start;
   };
 
+  /** Turn to a page when the pen gets there, not before it has finished the last one. */
+  const turnTo = useCallback((page: number, at: number) => {
+    const go = () => {
+      shown.current = page;
+      setPenPage(page);
+      setBack(null);
+    };
+    const wait = at - performance.now();
+    if (wait <= 0) return go();
+    const t = setTimeout(() => {
+      timers.current.delete(t);
+      go();
+    }, wait);
+    timers.current.add(t);
+  }, []);
+
   const api: BoardApi = useMemo(
     () => ({
       draw(d) {
         if (placed.current.has(d.id)) return;
+        const page = () => layout.current.page;
         if (d.shape === "arrow") {
           const a = placed.current.get(d.from);
           const b = placed.current.get(d.to);
@@ -122,66 +189,90 @@ export function useBoard() {
             w: Math.abs(ends[0][0] - ends[1][0]),
             h: Math.abs(ends[0][1] - ends[1][1]),
           };
-          const dur = durationOf(d);
-          const item: Item = { id: d.id, draw: d, rect, start: schedule(dur), dur, ends };
+          const dur = durationOf(d, 0);
+          const item: Item = { id: d.id, page: page(), draw: d, rect, start: schedule(dur), dur, ends };
           placed.current.set(item.id, item);
           setItems((xs) => [...xs, item]);
           return;
         }
-        const { rect, newPage } = layout.current.place(d);
-        const dur = durationOf(d);
+        const { size, symbols } = measure(d);
+        const title = [...placed.current.values()].find((i) => i.draw.shape === "heading");
+        let { rect, newPage } = layout.current.place(d, size);
+        const dur = durationOf(d, symbols);
         const start = schedule(dur);
-        const item: Item = { id: d.id, draw: d, rect, start, dur };
+        const added: Item[] = [];
         if (newPage) {
-          placed.current = new Map([[item.id, item]]);
-          setMarks([]);
-          setInk([]);
-          setItems([item]);
-        } else {
-          placed.current.set(item.id, item);
-          setItems((xs) => [...xs, item]);
+          placed.current = new Map();
+          if (title && d.shape !== "heading") {
+            // The title comes along to the new page, already written.
+            layout.current.reset();
+            const again: Item = { ...title, id: `${title.draw.id}~${page()}`, page: page(), start: 0, dur: 1, rect: layout.current.place(title.draw, { w: title.rect.w, h: title.rect.h }).rect };
+            placed.current.set(again.id, again);
+            added.push(again);
+            rect = layout.current.place(d, size).rect;
+          }
+          newPage = false;
+          turnTo(page(), start);
         }
+        const item: Item = { id: d.id, page: page(), draw: d, rect, start, dur };
+        placed.current.set(item.id, item);
+        setItems((xs) => [...xs, ...added, item]);
       },
       annotate(a) {
         const target = placed.current.get(a.target);
         if (!target) return;
         if (a.op === "erase") {
-          setItems((xs) => xs.map((x) => (x.id === a.target ? { ...x, erased: true } : x)));
+          setItems((xs) => xs.map((x) => (x.id === target.id && x.page === target.page ? { ...x, erased: true } : x)));
           return;
         }
         const dur = 700;
-        setMarks((ms) => [...ms, { id: a.id ?? `${a.target}-${a.op}-${ms.length}`, target: a.target, op: a.op, rect: target.rect, start: schedule(dur), dur }]);
+        const start = schedule(dur);
+        setMarks((ms) => [...ms, { id: `${a.target}-${a.op}-${ms.length}`, page: target.page, target: a.target, op: a.op, rect: target.rect, start, dur }]);
       },
       clear() {
+        // Nothing written since the last clean board: keep it.
+        if (placed.current.size === 0) return;
         layout.current.reset();
         placed.current = new Map();
-        penFree.current = performance.now();
-        setItems([]);
-        setMarks([]);
-        setInk([]);
+        turnTo(layout.current.page, penFree.current);
       },
       busyFor() {
         return Math.max(0, penFree.current - performance.now());
       },
     }),
-    [setInk],
+    [turnTo],
   );
 
   const inkApi: InkApi = useMemo(
     () => ({
-      add: (pts) => setInk([...inkRef.current, { pts }]),
+      add: (pts) => setInk([...inkRef.current, { pts, page: shown.current }]),
       undo: () => {
         const last = inkRef.current.findLastIndex((s) => !s.sent);
         if (last >= 0) setInk(inkRef.current.filter((_, i) => i !== last));
       },
       markSent: () => setInk(inkRef.current.map((s) => ({ ...s, sent: true }))),
       pending: () => inkRef.current.filter((s) => !s.sent).map((s) => s.pts),
-      items: () => [...placed.current.values()].filter((i) => i.draw.shape !== "arrow").map((i) => ({ id: i.id, what: describeDraw(i.draw), rect: i.rect })),
+      items: () => [...placed.current.values()].filter((i) => i.draw.shape !== "arrow").map((i) => ({ id: i.draw.id, what: describeDraw(i.draw), rect: i.rect })),
     }),
     [setInk],
   );
 
-  return { api, items, marks, ink, inkApi };
+  // Pages with something on them, so blank ones are never stepped through.
+  const pages = useMemo(() => [...new Set(allItems.map((i) => i.page))].filter((p) => p <= penPage), [allItems, penPage]);
+  const view = back ?? penPage;
+  return {
+    api,
+    inkApi,
+    items: useMemo(() => allItems.filter((i) => i.page === view), [allItems, view]),
+    marks: useMemo(() => allMarks.filter((m) => m.page === view), [allMarks, view]),
+    ink: useMemo(() => allInk.filter((s) => s.page === view), [allInk, view]),
+    pages: {
+      count: pages.length,
+      at: Math.max(0, pages.indexOf(view)),
+      live: view === penPage,
+      go: (to: number) => setBack(pages[to] === undefined || pages[to] === penPage ? null : pages[to]),
+    },
+  };
 }
 
 /* ---------------- rendering ---------------- */
@@ -189,10 +280,11 @@ export function useBoard() {
 const gen = rough.generator();
 
 function roughPaths(s: Stroke, seed: number) {
-  const opts = { roughness: 1.1, bowing: 0.8, stroke: s.color ?? CHALK, strokeWidth: ("width" in s && s.width) || 2.6, seed };
+  // One pass per line, so the chalk goes over each line once.
+  const opts = { disableMultiStroke: true, roughness: 1.1, bowing: 0.8, stroke: s.color ?? CHALK, strokeWidth: ("width" in s && s.width) || 2.6, seed };
   switch (s.kind) {
     case "line":
-      return gen.toPaths(gen.linearPath(s.pts, opts));
+      return s.smooth ? [{ d: pathOf(s.pts), stroke: opts.stroke, strokeWidth: opts.strokeWidth }] : gen.toPaths(gen.linearPath(s.pts, { ...opts, roughness: opts.strokeWidth < 2 ? 0.4 : 1.1 }));
     case "circle":
       return gen.toPaths(gen.circle(s.c[0], s.c[1], s.d, opts));
     case "ellipse":
@@ -204,70 +296,85 @@ function roughPaths(s: Stroke, seed: number) {
 
 type PenFn = (x: number, y: number) => void;
 
-/** Animate a set of path elements in order, then reveal labels. */
-function useTrace(start: number, dur: number, pathCount: number, onPen: PenFn, reveal?: (t: number) => [number, number] | null) {
-  const paths = useRef<(SVGPathElement | null)[]>([]);
-  const [labelT, setLabelT] = useState(0);
-  useLayoutEffect(() => {
-    const els = paths.current.slice(0, pathCount).filter((p): p is SVGPathElement => !!p);
-    const lens = els.map((p) => p.getTotalLength());
-    const total = lens.reduce((a, b) => a + b, 0) || 1;
-    els.forEach((p, i) => {
-      p.style.strokeDasharray = `${lens[i]} ${lens[i]}`;
-      p.style.strokeDashoffset = String(lens[i]);
-    });
-    const strokeShare = reveal ? (els.length ? 0.75 : 0) : 1;
-    let raf = 0;
-    const tick = () => {
-      const now = performance.now();
-      const t = Math.min(1, Math.max(0, (now - start) / dur));
-      if (now >= start) {
-        const st = strokeShare ? Math.min(1, t / strokeShare) : 1;
-        let left = st * total;
-        let pen: [number, number] | null = null;
-        els.forEach((p, i) => {
-          const done = Math.min(lens[i], Math.max(0, left));
-          p.style.strokeDashoffset = String(lens[i] - done);
-          if (left > 0 && left <= lens[i]) {
-            const pt = p.getPointAtLength(done);
-            pen = [pt.x, pt.y];
-          }
-          left -= lens[i];
-        });
-        if (reveal) {
-          const lt = strokeShare >= 1 ? 1 : Math.max(0, (t - strokeShare) / (1 - strokeShare));
-          setLabelT(lt);
-          if (lt > 0 && lt < 1) pen = reveal(lt);
-        }
-        if (pen && t < 1) onPen(pen[0], pen[1]);
+/** How much slower the pen goes over letters than over long lines. */
+const WRITING = 1.7;
+
+/**
+ * Draw path elements one after another between `start` and `start + dur`. The
+ * chalk stays on the point being drawn, and lifts across the gaps in between.
+ */
+function traceAll(els: SVGPathElement[], start: number, dur: number, onPen: PenFn, onDone?: () => void): () => void {
+  const parts = els.map((p) => {
+    const len = Math.max(0.5, p.getTotalLength());
+    p.style.strokeDasharray = `${len} ${len + 20}`;
+    // Fully hidden: a round cap would otherwise leave a dot at the start.
+    p.style.strokeDashoffset = String(len + 10);
+    const a = p.getPointAtLength(0);
+    const b = p.getPointAtLength(len);
+    return { p, len, a, b, cost: len * (p.dataset.writing ? WRITING : 1), lift: 0 };
+  });
+  let total = 0;
+  parts.forEach((s, i) => {
+    const prev = parts[i - 1];
+    if (prev) s.lift = Math.hypot(s.a.x - prev.b.x, s.a.y - prev.b.y) * 0.3;
+    total += s.lift + s.cost;
+  });
+  // Less motion asked for: each item appears whole when its turn comes.
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let raf = 0;
+  let at = 0;
+  let before = 0;
+  const tick = () => {
+    const now = performance.now();
+    const t = still ? Number(now >= start) : Math.min(1, Math.max(0, (now - start) / dur));
+    if (now >= start && parts.length) {
+      const pos = t * total;
+      while (at < parts.length && before + parts[at].lift + parts[at].cost <= pos) {
+        parts[at].p.style.strokeDashoffset = "0";
+        before += parts[at].lift + parts[at].cost;
+        at++;
       }
-      if (t < 1) raf = requestAnimationFrame(tick);
-      else setLabelT(1);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [start, dur, pathCount, onPen, reveal]);
-  return { paths, labelT };
+      const s = parts[at];
+      if (s && t < 1) {
+        const into = pos - before;
+        if (into < s.lift) {
+          const u = into / s.lift;
+          const from = parts[at - 1].b;
+          onPen(from.x + (s.a.x - from.x) * u, from.y + (s.a.y - from.y) * u - Math.sin(u * Math.PI) * Math.min(12, s.lift * 0.5));
+        } else {
+          const done = ((into - s.lift) / s.cost) * s.len;
+          s.p.style.strokeDashoffset = String(s.len - done);
+          const pt = s.p.getPointAtLength(done);
+          onPen(pt.x, pt.y);
+        }
+      }
+    }
+    if (t < 1) raf = requestAnimationFrame(tick);
+    else {
+      parts.forEach((x) => (x.p.style.strokeDashoffset = "0"));
+      onDone?.();
+    }
+  };
+  tick();
+  return () => cancelAnimationFrame(raf);
 }
 
-function Labels({ labels, t, clipId, rect }: { labels: Label[]; t: number; clipId: string; rect: Rect }) {
-  if (labels.length === 0) return null;
+/** The mask that uncovers writing where the chalk has been. */
+function Uncover({ id, rect, strokes, paths }: { id: string; rect: Rect; strokes: PenStroke[]; paths: React.RefObject<SVGGElement | null> }) {
   return (
-    <g clipPath={t < 1 ? `url(#${clipId})` : undefined}>
-      <defs>
-        <clipPath id={clipId}>
-          <rect x={rect.x - 120} y={rect.y - 120} width={(rect.w + 240) * t} height={rect.h + 240} />
-        </clipPath>
-      </defs>
-      {labels.map((l, i) => (
-        <text key={i} x={l.x} y={l.y} textAnchor={l.anchor ?? "start"} className="chalk-text" style={{ fontSize: (l.size ?? 24) * 1.1, fill: l.color ?? CHALK }}>
-          {l.text}
-        </text>
-      ))}
-    </g>
+    <mask id={id} maskUnits="userSpaceOnUse" x={rect.x - 200} y={rect.y - 200} width={rect.w + 400} height={rect.h + 400}>
+      <g ref={paths}>
+        {strokes.map((s, i) => (
+          <path key={i} data-writing="1" d={pathOf(s.pts)} stroke="#fff" strokeWidth={s.width} fill="none" strokeLinecap="round" strokeLinejoin="round" style={{ strokeDasharray: "0 99999" }} />
+        ))}
+      </g>
+    </mask>
   );
 }
 
+const pathsIn = (g: SVGGElement | null) => [...(g?.querySelectorAll("path") ?? [])];
+
+/** Diagrams: the lines first, then each label written letter by letter. */
 const ShapeItem = memo(function ShapeItem({ item, onPen }: { item: Item; onPen: PenFn }) {
   const seed = hash(item.id);
   const { strokes, labels } = useMemo(() => {
@@ -279,85 +386,102 @@ const ShapeItem = memo(function ShapeItem({ item, onPen }: { item: Item; onPen: 
     return geometry(item.draw, item.rect);
   }, [item]);
   const pathInfos = useMemo(() => strokes.flatMap((s, i) => roughPaths(s, seed + i)), [strokes, seed]);
-  const reveal = useCallback(
-    (t: number): [number, number] => [item.rect.x - 120 + (item.rect.w + 240) * t, item.rect.y + item.rect.h / 2 + Math.sin(t * 60) * 6],
-    [item.rect],
-  );
-  const { paths, labelT } = useTrace(item.start, item.dur, pathInfos.length, onPen, labels.length ? reveal : undefined);
+  const lines = useRef<SVGGElement>(null);
+  const words = useRef<SVGGElement>(null);
+  const mask = useRef<SVGGElement>(null);
+  const [writing, setWriting] = useState<PenStroke[] | null>(null);
+  const [done, setDone] = useState(false);
+
+  useLayoutEffect(() => {
+    let live = true;
+    const read = () => live && setWriting(labelStrokes([...(words.current?.querySelectorAll("text") ?? [])]));
+    if (!words.current?.childElementCount) read();
+    else void fontsReady(words.current).then(read);
+    return () => {
+      live = false;
+    };
+  }, [labels]);
+
+  useLayoutEffect(() => {
+    if (!writing) return;
+    return traceAll([...pathsIn(lines.current), ...pathsIn(mask.current)], item.start, item.dur, onPen, () => setDone(true));
+  }, [writing, item, onPen]);
+
+  const id = `mask-${item.id}`;
   return (
     <g style={{ opacity: item.erased ? 0.06 : 1, transition: "opacity 0.6s" }}>
-      {pathInfos.map((p, i) => (
-        <path key={i} ref={(el) => { paths.current[i] = el; }} d={p.d} stroke={p.stroke} strokeWidth={p.strokeWidth} fill="none" strokeLinecap="round" />
-      ))}
-      <Labels labels={labels} t={labelT} clipId={`clip-${item.id}`} rect={item.rect} />
+      <g ref={lines}>
+        {pathInfos.map((p, i) => (
+          <path key={i} d={p.d} stroke={p.stroke} strokeWidth={p.strokeWidth} fill="none" strokeLinecap="round" style={{ strokeDasharray: "0 99999" }} />
+        ))}
+      </g>
+      {!done && writing && <Uncover id={id} rect={item.rect} strokes={writing} paths={mask} />}
+      <g ref={words} mask={done ? undefined : `url(#${id})`} style={{ visibility: writing ? undefined : "hidden" }}>
+        {labels.map((l, i) => (
+          <text key={i} x={l.x} y={l.y} textAnchor={l.anchor ?? "start"} className="chalk-text" style={{ fontSize: (l.size ?? 24) * 1.1, fill: l.color ?? CHALK }}>
+            {l.text}
+          </text>
+        ))}
+      </g>
     </g>
   );
 });
 
-/** Text and maths: written left to right inside a clip. */
-const WrittenItem = memo(function WrittenItem({ item, onPen }: { item: Item; onPen: PenFn }) {
+/** Lines the pen adds around writing: a title's underline, a box round an answer. */
+function around(item: Item): Stroke[] {
+  const { x, y, w, h } = item.rect;
+  if (item.draw.shape === "heading") return [{ kind: "line", pts: [[x, y + h - 6], [x + w, y + h - 9]], color: YELLOW, width: 3 }];
+  if (item.draw.shape === "answer") return [{ kind: "rect", x: x + 2, y: y + 3, w: w - 4, h: h - 6, color: YELLOW }];
+  return [];
+}
+
+/** Words and maths, written letter by letter. */
+const WrittenItem = memo(function WrittenItem({ item, html, onPen }: { item: Item; html: string; onPen: PenFn }) {
+  const frame = useRef<HTMLDivElement>(null);
   const inner = useRef<HTMLDivElement>(null);
-  const [t, setT] = useState(0);
-  const [scale, setScale] = useState(1);
-  const html = useMemo(() => {
-    if (item.draw.shape === "math") return katex.renderToString(item.draw.latex, { displayMode: false, throwOnError: false, strict: "ignore", output: "html" });
-    return null;
-  }, [item.draw]);
+  const mask = useRef<SVGGElement>(null);
+  const extra = useRef<SVGGElement>(null);
+  const [writing, setWriting] = useState<PenStroke[] | null>(null);
+  const [done, setDone] = useState(false);
+  const lines = useMemo(() => around(item).flatMap((s, i) => roughPaths(s, hash(item.id) + i)), [item]);
 
   useLayoutEffect(() => {
+    let live = true;
     const el = inner.current;
-    if (el && item.draw.shape === "math") {
+    if (!el) return;
+    void fontsReady(el).then(() => {
+      if (!live || !frame.current) return;
       const s = Math.min(1, item.rect.w / Math.max(1, el.scrollWidth), item.rect.h / Math.max(1, el.scrollHeight));
-      setScale(s);
-    }
+      el.style.transform = s < 0.995 ? `scale(${s})` : "";
+      setWriting(writingStrokes(el, frame.current, item.rect));
+    });
+    return () => {
+      live = false;
+    };
   }, [item, html]);
 
-  useEffect(() => {
-    let raf = 0;
-    const { x, y, w, h } = item.rect;
-    const tick = () => {
-      const now = performance.now();
-      const p = Math.min(1, Math.max(0, (now - item.start) / item.dur));
-      setT(p);
-      if (now >= item.start && p < 1) {
-        // Pen moves along each line of writing.
-        const lines = Math.max(1, Math.round(h / 50));
-        const li = Math.min(lines - 1, Math.floor(p * lines));
-        const lp = p * lines - li;
-        onPen(x + w * lp, y + (li + 0.75) * (h / lines) + Math.sin(p * 90) * 5);
-      }
-      if (p < 1) raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [item, onPen]);
+  useLayoutEffect(() => {
+    if (!writing) return;
+    return traceAll([...pathsIn(mask.current), ...pathsIn(extra.current)], item.start, item.dur, onPen, () => setDone(true));
+  }, [writing, item, onPen]);
 
   const { x, y, w, h } = item.rect;
-  const lines = Math.max(1, Math.round(h / 50));
-  const clipId = `w-${item.id}`;
-  // Reveal line by line for multi-line text.
-  const li = Math.min(lines - 1, Math.floor(t * lines));
-  const lp = t >= 1 ? 1 : t * lines - li;
+  const id = `mask-${item.id}`;
   return (
     <g style={{ opacity: item.erased ? 0.06 : 1, transition: "opacity 0.6s" }}>
-      <defs>
-        <clipPath id={clipId}>
-          {Array.from({ length: lines }, (_, k) => (
-            <rect key={k} x={x - 4} y={y + (k * h) / lines} height={h / lines + 2} width={k < li ? w + 8 : k === li ? (w + 8) * lp : 0} />
-          ))}
-        </clipPath>
-      </defs>
-      <foreignObject x={x} y={y} width={w + 40} height={h} clipPath={t < 1 ? `url(#${clipId})` : undefined}>
-        {html !== null ? (
-          <div className="math-box">
-            <div ref={inner} style={{ transform: `scale(${scale})`, transformOrigin: "left center", whiteSpace: "nowrap" }} dangerouslySetInnerHTML={{ __html: html }} />
+      {!done && writing && <Uncover id={id} rect={item.rect} strokes={writing} paths={mask} />}
+      <g mask={done ? undefined : `url(#${id})`} style={{ visibility: writing ? undefined : "hidden" }}>
+        <foreignObject x={x} y={y} width={w + 40} height={h}>
+          <div ref={frame} style={{ width: w, height: h }}>
+            <div ref={inner} className="written" style={{ transformOrigin: "left top", width: "max-content", maxWidth: item.draw.shape === "heading" ? undefined : COL_W }} dangerouslySetInnerHTML={{ __html: html }} />
           </div>
-        ) : (
-          <div style={{ fontFamily: "var(--hand)", color: CHALK, fontSize: 34, lineHeight: "50px", width: w }}>
-            {item.draw.shape === "text" ? item.draw.text : ""}
-          </div>
-        )}
-      </foreignObject>
+        </foreignObject>
+      </g>
+      <g ref={extra}>
+        {lines.map((p, i) => (
+          <path key={i} d={p.d} stroke={p.stroke} strokeWidth={p.strokeWidth} fill="none" strokeLinecap="round" style={{ strokeDasharray: "0 99999" }} />
+        ))}
+      </g>
     </g>
   );
 });
@@ -370,9 +494,12 @@ const MarkView = memo(function MarkView({ m, onPen }: { m: Mark; onPen: PenFn })
       ? [{ kind: "ellipse", c: [r.x + r.w / 2, r.y + r.h / 2], w: r.w * 1.12, h: r.h * 1.25, color: PINK }]
       : m.op === "underline"
         ? [{ kind: "line", pts: [[r.x, r.y + r.h], [r.x + r.w, r.y + r.h - 4]], color: PINK, width: 3 }]
-        : [];
+        : m.op === "box"
+          ? [{ kind: "rect", x: r.x, y: r.y, w: r.w, h: r.h, color: YELLOW }]
+          : [];
   const pathInfos = useMemo(() => strokes.flatMap((s, i) => roughPaths(s, hash(m.id) + i)), [m.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const { paths } = useTrace(m.start, m.dur, pathInfos.length, onPen);
+  const lines = useRef<SVGGElement>(null);
+  useLayoutEffect(() => traceAll(pathsIn(lines.current), m.start, m.dur, onPen), [m, onPen]);
   const [t, setT] = useState(0);
   useEffect(() => {
     if (m.op !== "highlight") return;
@@ -388,9 +515,9 @@ const MarkView = memo(function MarkView({ m, onPen }: { m: Mark; onPen: PenFn })
   }, [m, onPen]); // eslint-disable-line react-hooks/exhaustive-deps
   if (m.op === "highlight") return <rect x={r.x} y={r.y} width={r.w * t} height={r.h} fill={YELLOW} opacity={0.22} rx={6} />;
   return (
-    <g>
+    <g ref={lines}>
       {pathInfos.map((p, i) => (
-        <path key={i} ref={(el) => { paths.current[i] = el; }} d={p.d} stroke={p.stroke} strokeWidth={p.strokeWidth} fill="none" strokeLinecap="round" />
+        <path key={i} style={{ strokeDasharray: "0 99999" }} d={p.d} stroke={p.stroke} strokeWidth={p.strokeWidth} fill="none" strokeLinecap="round" />
       ))}
     </g>
   );
@@ -416,9 +543,10 @@ export function Board({ items, marks }: { items: Item[]; marks: Mark[] }) {
   return (
     <svg className="board" viewBox={`0 0 ${BOARD_W} ${BOARD_H}`} role="img" aria-label="Tutor whiteboard">
       {highlights.map((m) => <MarkView key={m.id} m={m} onPen={onPen} />)}
-      {items.map((it) =>
-        it.draw.shape === "math" || it.draw.shape === "text" ? <WrittenItem key={it.id} item={it} onPen={onPen} /> : <ShapeItem key={it.id} item={it} onPen={onPen} />,
-      )}
+      {items.map((it) => {
+        const html = writtenHtml(it.draw);
+        return html !== null ? <WrittenItem key={it.id} item={it} html={html} onPen={onPen} /> : <ShapeItem key={it.id} item={it} onPen={onPen} />;
+      })}
       {others.map((m) => <MarkView key={m.id} m={m} onPen={onPen} />)}
       <g ref={pen} style={{ opacity: 0, transition: "opacity 0.25s" }} pointerEvents="none">
         {/* chalk stick, tip at (0,0) */}

@@ -10,7 +10,7 @@ import { PageHead } from "@/components/PageHead";
 import { TaskList } from "@/components/TaskList";
 import { postJson } from "@/lib/client";
 import { mockQuestionCount, type ExamInfo, type PlanDay } from "@/lib/exam";
-import type { Grade, MockPaper, TestQuestion } from "@/lib/generate";
+import type { Grade, MockPaper } from "@/lib/generate";
 import type { Triage } from "@/lib/triage";
 import { useLocal } from "@/lib/useLocal";
 import { ShortOfTime } from "./ShortOfTime";
@@ -63,7 +63,7 @@ type Result = { grades: (Grade | null)[]; handedInAt: number };
 
 function MockExam({ setId, mock: initial, minutes, hasSources }: { setId: string; mock: MockPaper | null; minutes: number; hasSources: boolean }) {
   const [mock, setMock] = useState(initial);
-  const gen = useGenerate<TestQuestion[]>(setId);
+  const gen = useGenerate<MockPaper>(setId);
   const key = mock ? `openchalk:mock:${setId}:${mock.generatedAt}` : "openchalk:mock:none";
   const [startedAt, setStartedAt] = useLocal<number | null>(`${key}:start`, null);
   const [answers, setAnswers] = useLocal<Record<string, string>>(`${key}:answers`, {});
@@ -90,11 +90,17 @@ function MockExam({ setId, mock: initial, minutes, hasSources }: { setId: string
     return () => clearInterval(t);
   }, [running, deadline]);
 
-  async function handIn() {
-    if (!mock) return;
+  /** Mark the paper. After a failure only what was left unmarked is tried again. */
+  async function handIn(earlier?: Result) {
+    if (!mock || grading) return;
     const grades: (Grade | null)[] = [];
     for (let i = 0; i < mock.questions.length; i++) {
       const q = mock.questions[i];
+      const known = earlier?.grades[i];
+      if (known) {
+        grades.push(known);
+        continue;
+      }
       const a = (answers[q.id] ?? "").trim();
       setGrading(`Marking question ${i + 1} of ${mock.questions.length}…`);
       if (!a) {
@@ -108,7 +114,7 @@ function MockExam({ setId, mock: initial, minutes, hasSources }: { setId: string
       }
     }
     setGrading("");
-    setResult({ grades, handedInAt: Date.now() });
+    setResult({ grades, handedInAt: earlier?.handedInAt ?? Date.now() });
   }
 
   useEffect(() => {
@@ -135,8 +141,8 @@ function MockExam({ setId, mock: initial, minutes, hasSources }: { setId: string
           <button
             disabled={!hasSources}
             onClick={async () => {
-              const qs = await gen.run({ kind: "mock", minutes });
-              if (qs) setMock({ generatedAt: new Date().toISOString(), minutes, questions: qs });
+              const paper = await gen.run({ kind: "mock", minutes });
+              if (paper) setMock(paper);
             }}
           >
             {result ? "Set a new paper" : `Set a ${minutes}-minute paper`}
@@ -175,20 +181,20 @@ function MockExam({ setId, mock: initial, minutes, hasSources }: { setId: string
             </section>
           ))}
           <div className="row" style={{ marginTop: 28 }}>
-            <button className="primary" disabled={Boolean(grading)} onClick={handIn}>{grading && <span className="spinner" />} Hand in</button>
+            <button className="primary" disabled={Boolean(grading)} onClick={() => { const blank = mock.questions.filter((q) => !(answers[q.id] ?? "").trim()).length; if (confirm(blank ? `Hand in with ${blank} question${blank === 1 ? "" : "s"} unanswered? You cannot go back.` : "Hand in your paper? You cannot go back.")) void handIn(); }}>{grading && <span className="spinner" />} Hand in</button>
             {grading && <span className="muted small">{grading}</span>}
           </div>
         </article>
       )}
 
       {mock && result && (
-        <MockResult mock={mock} result={result} totalMarks={totalMarks} startedAt={startedAt} answers={answers} />
+        <MockResult mock={mock} result={result} totalMarks={totalMarks} startedAt={startedAt} answers={answers} grading={grading} onRetry={() => void handIn(result)} />
       )}
     </section>
   );
 }
 
-function MockResult({ mock, result, totalMarks, startedAt, answers }: { mock: MockPaper; result: Result; totalMarks: number; startedAt: number | null; answers: Record<string, string> }) {
+function MockResult({ mock, result, totalMarks, startedAt, answers, grading, onRetry }: { grading: string; onRetry: () => void; mock: MockPaper; result: Result; totalMarks: number; startedAt: number | null; answers: Record<string, string> }) {
   const score = result.grades.reduce((a, g) => a + (g?.score ?? 0), 0);
   const pct = totalMarks ? Math.round((score / totalMarks) * 100) : 0;
   const used = startedAt ? Math.round((result.handedInAt - startedAt) / 60_000) : null;
@@ -199,7 +205,7 @@ function MockResult({ mock, result, totalMarks, startedAt, answers }: { mock: Mo
         <span className="score red">{score}/{totalMarks}</span>
         <span>{pct}%{used !== null && `, in ${used} of ${mock.minutes} minutes`}</span>
       </div>
-      {unmarked > 0 && <p className="notice warn small">{unmarked} answer{unmarked === 1 ? "" : "s"} could not be marked because the model did not respond. Try {unmarked === 1 ? "it" : "them"} again in Written test.</p>}
+      {unmarked > 0 && <p className="notice warn small">{unmarked} answer{unmarked === 1 ? "" : "s"} could not be marked because the model did not respond, so the score is not final. <button disabled={Boolean(grading)} onClick={onRetry}>{grading || "Mark again"}</button></p>}
       <p>Next, go over this paper. Redo every question where you lost marks, and ask the tutor about anything under &ldquo;Marks you missed&rdquo;.</p>
       <ul className="lines">
         {mock.questions.map((q, i) => {

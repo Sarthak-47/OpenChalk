@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Cite } from "@/components/Cite";
 import { useGenerate } from "@/components/Generate";
 import { Icon } from "@/components/Icon";
 import { Md } from "@/components/Md";
 import { NeedSources, PageHead } from "@/components/PageHead";
 import { postJson } from "@/lib/client";
+import { useLocal } from "@/lib/useLocal";
 import type { QuizQuestion } from "@/lib/generate";
 
 const CONFIDENCE = ["Guessing", "Unsure", "50/50", "Fairly sure", "Certain"];
@@ -16,14 +17,18 @@ function normalize(s: string) {
   return s.toLowerCase().replace(/[^\p{L}\p{N}.]+/gu, "");
 }
 
-export function QuizView({ setId, initial, hasSources }: { setId: string; initial: QuizQuestion[]; hasSources: boolean }) {
+export function QuizView({ setId, topic, initial, hasSources }: { setId: string; /** From the study plan. */ topic?: string; initial: QuizQuestion[]; hasSources: boolean }) {
   const [questions, setQuestions] = useState(initial);
-  const [i, setI] = useState(0);
+  const [place, setPlace] = useLocal(`openchalk:quiz:${setId}`, { quiz: "", i: 0, right: 0, total: 0, cards: 0 });
+  // The place kept is for one quiz only.
+  const at = place.quiz === (questions[0]?.id ?? "") ? place : { quiz: questions[0]?.id ?? "", i: 0, right: 0, total: 0, cards: 0 };
+  const i = at.i;
+  const score = at;
   const [confidence, setConfidence] = useState<number | null>(null);
   const [picked, setPicked] = useState<number | null>(null);
   const [typed, setTyped] = useState("");
   const [checked, setChecked] = useState<boolean | null>(null);
-  const [score, setScore] = useState({ right: 0, total: 0, cards: 0 });
+  const counted = useRef<typeof place | null>(null);
   const gen = useGenerate<QuizQuestion[]>(setId);
 
   const q = questions[i];
@@ -36,6 +41,7 @@ export function QuizView({ setId, initial, hasSources }: { setId: string; initia
   }
 
   async function submit(correct: boolean) {
+    if (checked !== null) return;
     setChecked(correct);
     const mistake = q.type === "mcq"
       ? { front: q.question, back: `${q.options[q.answer]}\n\n${q.explanations[q.answer] ?? ""}` }
@@ -47,15 +53,20 @@ export function QuizView({ setId, initial, hasSources }: { setId: string; initia
       confidence: confidence === null ? null : confidence + 1,
       mistake,
     }).catch(() => ({ cardAdded: 0 }));
-    setScore((s) => ({ right: s.right + (correct ? 1 : 0), total: s.total + 1, cards: s.cards + r.cardAdded }));
+    counted.current = { ...at, i: i + 1, right: at.right + (correct ? 1 : 0), total: at.total + 1, cards: at.cards + r.cardAdded };
   }
 
-  async function newQuiz() {
-    const qs = await gen.run({ kind: "quiz", count: 8 });
+  function next() {
+    setPlace(counted.current ?? { ...at, i: i + 1, total: at.total + 1, right: at.right + (checked ? 1 : 0) });
+    counted.current = null;
+    reset();
+  }
+
+  async function newQuiz(on?: string) {
+    if (at.total > 0 && i < questions.length && !confirm("Leave this quiz and make a new one?")) return;
+    const qs = await gen.run({ kind: "quiz", count: 8, focus: on });
     if (qs) {
       setQuestions(qs);
-      setI(0);
-      setScore({ right: 0, total: 0, cards: 0 });
       reset();
     }
   }
@@ -65,7 +76,8 @@ export function QuizView({ setId, initial, hasSources }: { setId: string; initia
   return (
     <>
       <PageHead title="Quiz" sub={q ? `Question ${i + 1} of ${questions.length}. ${score.right} right so far.` : "Eight questions from your material. Misses become flashcards."}>
-        <button className={questions.length ? "" : "primary"} disabled={gen.busy || !hasSources} onClick={newQuiz}>{questions.length ? "New quiz" : "Make a quiz"}</button>
+        <button className={questions.length ? "" : "primary"} disabled={gen.busy || !hasSources} onClick={() => void newQuiz()}>{questions.length ? "New quiz" : "Make a quiz"}</button>
+        {topic && <button className="primary" disabled={gen.busy || !hasSources} onClick={() => void newQuiz(topic)}>Quiz me on {topic}</button>}
       </PageHead>
       <div className="stack read">
         {gen.status}
@@ -88,7 +100,7 @@ export function QuizView({ setId, initial, hasSources }: { setId: string; initia
                   return (
                     <button key={n} className={`choice ${cls}`} disabled={checked !== null} onClick={() => { setPicked(n); submit(n === q.answer); }}>
                       <span className="letter">{String.fromCharCode(65 + n)}</span> <Md text={o} inline />
-                      {cls && <Icon name={cls === "correct" ? "check" : "cross"} />}
+                      {cls && <><Icon name={cls === "correct" ? "check" : "cross"} /><span className="sr-only">{cls === "correct" ? "Correct answer" : "Your answer"}</span></>}
                     </button>
                   );
                 })}
@@ -113,7 +125,7 @@ export function QuizView({ setId, initial, hasSources }: { setId: string; initia
                 </div>
                 <div className="row between">
                   <Cite c={q.citation} />
-                  <button className="primary" autoFocus onClick={() => { setI(i + 1); reset(); }}>{i + 1 < questions.length ? "Next question" : "See your score"}</button>
+                  <button className="primary" autoFocus onClick={next}>{i + 1 < questions.length ? "Next question" : "See your score"}</button>
                 </div>
               </>
             )}
@@ -128,8 +140,8 @@ export function QuizView({ setId, initial, hasSources }: { setId: string; initia
               <Link href={`/sets/${setId}/progress`}>See how well your confidence matched your answers</Link>.
             </p>
             <div className="row">
-              <button className="primary" onClick={newQuiz} disabled={gen.busy}>New quiz</button>
-              <button onClick={() => { setI(0); reset(); setScore({ right: 0, total: 0, cards: 0 }); }}>Retry this one</button>
+              <button className="primary" onClick={() => void newQuiz()} disabled={gen.busy}>New quiz</button>
+              <button onClick={() => { reset(); setPlace({ quiz: at.quiz, i: 0, right: 0, total: 0, cards: 0 }); }}>Retry this one</button>
             </div>
           </div>
         )}

@@ -40,6 +40,7 @@ export function planFor(db: DatabaseSync, setId: string, today = new Date()): { 
     newCards: cards.filter((c) => c.mastery === "unfamiliar").length,
     topics: mapWeighted(db, setId, topicStats(cards)),
     hasFormulas: Boolean(getArtifact(db, setId, "formulas")),
+    hadMock: Boolean(getArtifact(db, setId, "mock")),
   };
   const plan = buildPlan(info, input);
   const t = triage(input.topics, studyMinutes(plan, info.minutesPerDay), info.triage?.known);

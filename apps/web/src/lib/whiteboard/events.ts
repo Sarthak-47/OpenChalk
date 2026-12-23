@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { repairLatexJson } from "../llm/json";
 
 /**
  * The live tutor's output stream: one JSON object per line.
@@ -24,6 +25,14 @@ const DrawBase = z.object({
   dur_ms: z.number().int().positive().max(10_000).optional(),
 });
 
+/*
+ * "calc" on written maths is calculator input that must give the number shown.
+ * The server runs it and corrects the line before the student sees it.
+ */
+
+/** Models write numbers and strings interchangeably. */
+const Cell = z.union([z.string(), z.number()]).transform(String);
+
 export const CircuitElement = z.object({
   kind: z.enum(["R", "C", "L", "V", "I", "SW", "wire"]),
   label: z.string().default(""),
@@ -34,8 +43,46 @@ export const Draw = z.discriminatedUnion("shape", [
   DrawBase.extend({ shape: z.literal("circle"), label: z.string() }),
   DrawBase.extend({ shape: z.literal("text"), text: z.string(), near: z.string().optional() }),
   DrawBase.extend({ shape: z.literal("arrow"), from: z.string(), to: z.string(), label: z.string().optional() }),
-  DrawBase.extend({ shape: z.literal("math"), latex: z.string() }),
-  DrawBase.extend({ shape: z.literal("plot"), fn: z.string(), domain: z.tuple([z.number(), z.number()]), label: z.string().optional() }),
+  DrawBase.extend({ shape: z.literal("math"), latex: z.string(), calc: z.string().optional() }),
+  // A lecturer's board: a title, what is given, numbered steps, a boxed answer.
+  DrawBase.extend({ shape: z.literal("heading"), text: z.string().min(1) }),
+  DrawBase.extend({ shape: z.literal("list"), title: z.string().optional(), items: z.array(Cell).min(1).max(8) }),
+  DrawBase.extend({ shape: z.literal("step"), n: z.coerce.number().int().optional(), text: z.string().default(""), latex: z.string().optional(), calc: z.string().optional() }),
+  DrawBase.extend({ shape: z.literal("answer"), latex: z.string().min(1), calc: z.string().optional() }),
+  DrawBase.extend({
+    shape: z.literal("plot"),
+    fn: z.string().optional(),
+    fns: z.array(z.object({ fn: z.string(), label: z.string().optional() })).max(4).optional(),
+    domain: z.tuple([z.coerce.number(), z.coerce.number()]).default([-5, 5]),
+    label: z.string().optional(),
+    /** Points marked on the curve, for example the steps of gradient descent. */
+    points: z.array(z.object({ x: z.coerce.number(), y: z.coerce.number().optional(), label: z.string().optional() })).max(12).optional(),
+    /** Raw data for a scatter plot: [x, y] or [x, y, class]. */
+    data: z.array(z.array(z.coerce.number()).min(2).max(3)).max(60).optional(),
+    tangent_at: z.coerce.number().optional(),
+    /** Shade under the curve between two x values. */
+    shade: z.tuple([z.coerce.number(), z.coerce.number()]).optional(),
+  }),
+  // Machine learning, statistics and linear algebra.
+  DrawBase.extend({
+    shape: z.literal("matrix"),
+    calc: z.string().optional(),
+    name: z.string().optional(),
+    rows: z.array(z.array(Cell).min(1).max(7)).min(1).max(6),
+    highlight: z.object({ row: z.number().int().optional(), col: z.number().int().optional() }).optional(),
+  }),
+  DrawBase.extend({ shape: z.literal("table"), headers: z.array(Cell).min(1).max(6), rows: z.array(z.array(Cell).max(6)).max(8) }),
+  DrawBase.extend({ shape: z.literal("network"), layers: z.array(z.coerce.number().int().min(1).max(50)).min(2).max(6), labels: z.array(z.string()).optional() }),
+  DrawBase.extend({ shape: z.literal("bars"), labels: z.array(Cell).min(1).max(10), values: z.array(z.coerce.number()).min(1).max(10), label: z.string().optional() }),
+  DrawBase.extend({
+    shape: z.literal("tree"),
+    root: z.string(),
+    branches: z
+      .array(z.object({ p: Cell.optional(), label: z.string(), children: z.array(z.object({ p: Cell.optional(), label: z.string() })).max(3).optional() }))
+      .min(1)
+      .max(4),
+  }),
+  DrawBase.extend({ shape: z.literal("vectors"), vectors: z.array(z.object({ x: z.coerce.number(), y: z.coerce.number(), label: z.string().optional() })).min(1).max(5) }),
   // Engineering diagrams, drawn by dedicated renderers.
   DrawBase.extend({
     shape: z.literal("circuit"),
@@ -70,7 +117,7 @@ export const Annotate = z.object({
   t: z.literal("annotate"),
   id: z.string().optional(),
   target: z.string(),
-  op: z.enum(["highlight", "circle", "underline", "erase"]),
+  op: z.enum(["highlight", "circle", "underline", "box", "erase"]),
   at: Anchor.optional(),
 });
 
@@ -79,11 +126,16 @@ export type Annotate = z.infer<typeof Annotate>;
 export const AwaitStudent = z.object({
   t: z.literal("await_student"),
   prompt: z.string(),
+  /** The expected answer. Kept on the server, never sent to the browser. */
+  answer: Cell.optional(),
 });
+
+/** The outline of a lesson. Kept on the server to steer the next turns. */
+export const Plan = z.object({ t: z.literal("plan"), goal: z.string(), steps: z.array(z.string()).min(1).max(8) });
 
 export const Clear = z.object({ t: z.literal("clear") });
 
-export const BoardEvent = z.union([Say, Draw, Annotate, AwaitStudent, Clear]);
+export const BoardEvent = z.union([Say, Draw, Annotate, AwaitStudent, Plan, Clear]);
 export type BoardEvent = z.infer<typeof BoardEvent>;
 
 /** Parse one streamed line. Invalid lines are dropped, never drawn. */
@@ -91,25 +143,45 @@ export function parseEventLine(line: string): BoardEvent | null {
   const trimmed = line.trim().replace(/^```(?:json)?|```$/g, "").trim().replace(/,$/, "");
   if (!trimmed.startsWith("{")) return null;
   try {
-    const result = BoardEvent.safeParse(JSON.parse(trimmed));
-    return result.success ? result.data : null;
+    const raw = JSON.parse(repairLatexJson(trimmed)) as Record<string, unknown>;
+    const result = BoardEvent.safeParse(raw);
+    if (result.success) return result.data;
+    // A shape we do not have still had something to say: write it as text.
+    const text = raw.latex ?? raw.text ?? raw.label ?? raw.title;
+    if (raw.t === "draw" && typeof text === "string" && text) {
+      const asText = BoardEvent.safeParse({ t: "draw", id: raw.id, at: raw.at, ...(raw.latex ? { shape: "math", latex: text } : { shape: "text", text }) });
+      if (asText.success) return asText.data;
+    }
+    return null;
   } catch {
     return null;
   }
 }
 
-/** Split a text stream into complete lines, keeping the unfinished tail. */
+/** Split a text stream into lines, joining JSON objects spread over several. */
 export class LineSplitter {
   private buf = "";
+  private open = "";
   push(chunk: string): string[] {
     this.buf += chunk;
     const lines = this.buf.split("\n");
     this.buf = lines.pop() ?? "";
-    return lines;
+    return lines.flatMap((l) => this.join(l));
+  }
+  private join(line: string): string[] {
+    if (!this.open && !line.trim().startsWith("{")) return [line];
+    this.open += (this.open ? " " : "") + line.trim();
+    // Balanced outside strings, or hopeless: pass it on.
+    const bare = this.open.replace(/"(?:[^"\\]|\\.)*"/g, "");
+    const depth = bare.split("{").length - bare.split("}").length;
+    if (depth > 0 && this.open.length < 4000 && !/^\{\s*"t".*\{\s*"t"/.test(this.open)) return [];
+    const done = this.open;
+    this.open = "";
+    return [done];
   }
   flush(): string[] {
-    const rest = this.buf;
-    this.buf = "";
-    return rest.trim() ? [rest] : [];
+    const rest = [this.open, this.buf].filter((x) => x.trim()).join(" ");
+    this.buf = this.open = "";
+    return rest ? [rest] : [];
   }
 }

@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import type { ReactNode } from "react";
+import { TimeZone } from "@/components/TimeZone";
 import { FocusBar } from "@/components/FocusBar";
 import "katex/dist/katex.min.css";
 import "./globals.css";
@@ -25,6 +26,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" className={`${sans.variable} ${hand.variable}`}>
       <body>
+        <TimeZone />
         <FocusBar />
         {children}
       </body>

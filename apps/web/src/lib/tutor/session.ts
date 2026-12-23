@@ -3,50 +3,47 @@ import { z } from "zod";
 import { insertCards } from "../cards";
 import { getArtifact, saveArtifact, tutorThread } from "../db";
 import { chatJson, type ProviderConfig } from "../llm/providers";
+import { FRESH, type TutorState } from "./policy";
 import type { LessonStage } from "./prompts";
-import { nextHelp, type HelpLevel, type ProblemState, type StudentAction } from "./policy";
 
-/** Per-thread tutor state: where the student is on the help ladder. */
+/** Per-thread tutor state: the lesson plan, the open question and tries at it. */
 
-export interface TutorState extends ProblemState {
-  lesson?: LessonStage;
-}
+export type ThreadState = TutorState & { lesson?: LessonStage };
 
 const key = (thread: string) => `tutor:${thread}`;
 
-export function loadState(db: DatabaseSync, setId: string, thread: string): TutorState {
-  return getArtifact<TutorState>(db, setId, key(thread)) ?? { attempts: 0, given: null };
+export function loadState(db: DatabaseSync, setId: string, thread: string): ThreadState {
+  // Older versions kept other fields here; start those threads afresh.
+  const s = getArtifact<Partial<ThreadState>>(db, setId, key(thread));
+  return { ...FRESH, ...(typeof s?.tries === "number" ? s : {}) };
 }
 
-export function saveState(db: DatabaseSync, setId: string, thread: string, s: TutorState): void {
+export function saveState(db: DatabaseSync, setId: string, thread: string, s: ThreadState): void {
   saveArtifact(db, setId, key(thread), s);
 }
 
-const SHOW_ME = /\b(show me|just tell me|give me the (answer|solution)|what('s| is) the answer|solve it)\b/i;
-const HELP = /\b(hint|help|stuck|no idea|don'?t know|dont know|idk|confused|lost|explain|what do i do|how do i)\b/i;
-const NEW_TOPIC = /\b(new (topic|question|problem)|next (topic|question|problem)|teach me|let'?s (do|start|learn))\b/i;
-
-/** Read the student's message as an attempt, a help request or "show me". */
-export function classify(message: string): StudentAction {
-  if (SHOW_ME.test(message)) return { kind: "show_me" };
-  if (HELP.test(message) && message.length < 160) return { kind: "ask_for_help" };
-  // Treat anything else as an attempt; the model decides if it is right.
-  return { kind: "attempt", correct: false };
+/** The last question in a written reply, if it ends on one. */
+export function questionIn(reply: string): string | undefined {
+  const tail = reply.replace(/\([^()]*[¶,][^()]*\)\s*$/g, "").trim().split(/\n+/).slice(-2).join(" ");
+  const m = /(?:^|[.!?]\s+)((?:(?![.!?]\s)[^\n])*\?)[*_\s]*$/.exec(tail) ?? /((?:Try|Find|Calculate|Compute|Work out|Fill in|Solve)\b[^\n]*)$/.exec(tail);
+  return m?.[1].trim().slice(-400);
 }
 
-export function isNewTopic(message: string): boolean {
-  return NEW_TOPIC.test(message);
-}
-
-/** Advance the ladder for this message and return the help allowed now. */
-export function stepState(state: TutorState, message: string): { help: HelpLevel; state: TutorState } {
-  const fresh = isNewTopic(message) ? { ...state, attempts: 0, given: null } : state;
-  const action = classify(message);
-  const help = nextHelp(fresh, action) ?? "question";
-  return {
-    help,
-    state: { ...fresh, attempts: fresh.attempts + (action.kind === "attempt" ? 1 : 0), given: help },
-  };
+/** What was said in a live turn, from the board events it is stored as. */
+export function readable(content: string): string {
+  if (!content.trimStart().startsWith("{")) return content;
+  return content
+    .split("\n")
+    .map((l) => {
+      try {
+        const e = JSON.parse(l) as { t: string; text?: string; prompt?: string; latex?: string };
+        return e.t === "say" ? e.text : e.t === "await_student" ? e.prompt : e.t === "draw" && e.latex ? `[board: ${e.latex}]` : "";
+      } catch {
+        return "";
+      }
+    })
+    .filter(Boolean)
+    .join(" ");
 }
 
 /* ---------- after a session: summary and mistakes → cards ---------- */
@@ -63,7 +60,7 @@ export type SessionSummary = z.infer<typeof SummaryOut> & { cardsAdded: number; 
 export async function summarizeSession(db: DatabaseSync, cfg: ProviderConfig, setId: string, thread: string): Promise<SessionSummary> {
   const msgs = tutorThread(db, setId, thread);
   if (msgs.length === 0) throw new Error("Nothing to summarise yet.");
-  const transcript = msgs.map((m) => `${m.role === "user" ? "Student" : "Tutor"}: ${m.content}`).join("\n").slice(-16_000);
+  const transcript = msgs.map((m) => `${m.role === "user" ? "Student" : "Tutor"}: ${readable(m.content)}`).join("\n").slice(-16_000);
   const out = await chatJson(cfg, [
     { role: "system", content: "Summarise this tutoring session for the student. List every concept they got wrong or needed help with as a review flashcard. Use LaTeX for maths." },
     { role: "user", content: transcript },

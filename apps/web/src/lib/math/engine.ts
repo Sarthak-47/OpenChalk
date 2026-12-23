@@ -1,3 +1,4 @@
+import { cancelSignal } from "../llm/cancel";
 import { engineUrl } from "../settings";
 
 /**
@@ -36,9 +37,10 @@ export async function transcribeRecording(
       method: "POST",
       headers: { "content-type": "application/octet-stream" },
       body: bytes as unknown as BodyInit,
-      signal,
+      signal: signal ?? cancelSignal(),
     });
-  } catch {
+  } catch (e) {
+    if ((e as Error).name === "AbortError") throw e;
     throw new Error(NO_LOCAL_STT);
   }
   // 503: no speech model. 404: an older engine without recording support.
@@ -65,6 +67,24 @@ export async function transcribeRecording(
     }
   }
   throw new Error("The engine stopped before finishing the transcript.");
+}
+
+export type Computed = { ok: true; latex: string; text: string; numbers: number[] } | { ok: false; error: string };
+
+/** Work out steps exactly with SymPy. Null when the engine is not running. */
+export async function compute(steps: string[]): Promise<Computed[] | null> {
+  try {
+    const res = await fetch(`${engineUrl()}/math/compute`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ steps }),
+      signal: AbortSignal.timeout(45_000),
+    });
+    if (!res.ok) return null;
+    return ((await res.json()) as { results: Computed[] }).results;
+  } catch {
+    return null;
+  }
 }
 
 /** True/false if SymPy could decide, null if the engine is unavailable or unsure. */

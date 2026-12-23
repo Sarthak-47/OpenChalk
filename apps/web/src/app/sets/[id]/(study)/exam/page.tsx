@@ -1,4 +1,5 @@
 import { listCards } from "@/lib/cards";
+import { studentNow } from "@/lib/clock";
 import { getArtifact, getDb, listSources } from "@/lib/db";
 import { daysUntil } from "@/lib/exam";
 import type { MockPaper } from "@/lib/generate";
@@ -10,7 +11,7 @@ export const dynamic = "force-dynamic";
 export default async function ExamPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const db = getDb();
-  const today = new Date();
+  const today = await studentNow();
   const { info, plan, triage } = planFor(db, id, today);
   return (
     <ExamView

@@ -34,6 +34,17 @@ export function describeDraw(d: Draw): string {
     : d.shape === "flow" ? d.nodes.join(" → ")
     : d.shape === "free_body" ? `free-body diagram of ${d.body}`
     : d.shape === "beam" ? "beam diagram"
+    : d.shape === "heading" ? d.text
+    : d.shape === "answer" ? d.latex
+    : d.shape === "step" ? [d.text, d.latex].filter(Boolean).join(": ")
+    : d.shape === "list" ? [d.title, ...d.items].filter(Boolean).join("; ")
+    : d.shape === "matrix" ? `${d.name ?? "matrix"} = [${d.rows.map((r) => `[${r.join(", ")}]`).join(", ")}]`
+    : d.shape === "table" ? `table of ${d.headers.join(", ")}`
+    : d.shape === "network" ? `neural network with layers of ${d.layers.join(", ")}`
+    : d.shape === "bars" ? `bar chart: ${d.labels.map((l, i) => `${l} ${d.values[i] ?? ""}`).join(", ")}`
+    : d.shape === "tree" ? `tree from ${d.root}: ${d.branches.map((b) => b.label).join(", ")}`
+    : d.shape === "vectors" ? `vectors ${d.vectors.map((v) => `${v.label ?? ""}(${v.x}, ${v.y})`).join(", ")}`
+    : d.shape === "plot" ? `plot of ${d.label ?? d.fn ?? d.fns?.map((f) => f.label ?? f.fn).join(", ") ?? "data"}`
     : (d.label ?? d.shape);
   return what.length > 80 ? `${what.slice(0, 79)}…` : what;
 }

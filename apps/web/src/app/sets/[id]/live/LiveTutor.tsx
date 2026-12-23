@@ -12,9 +12,11 @@ import { DEMO } from "@/lib/live/demo";
 import { browserSttAvailable, listenOnce, Mic } from "@/lib/live/mic";
 import { LivePlayer } from "@/lib/live/player";
 import { BrowserSpeaker, EngineSpeaker, listVoices, SilentSpeaker, splitWords, type Speaker } from "@/lib/live/speaker";
+import { useLocal } from "@/lib/useLocal";
+import type { Mode } from "@/lib/tutor/policy";
 import type { SessionSummary } from "@/lib/tutor/session";
 import type { BoardEvent } from "@/lib/whiteboard/events";
-import { inkMessage, readInk } from "@/lib/whiteboard/ink";
+import { describeDraw, inkMessage, readInk } from "@/lib/whiteboard/ink";
 
 const noSubscribe = () => () => {};
 
@@ -28,6 +30,15 @@ const PHASE_BUTTON: Record<Phase, string> = {
   listening: "Listening",
 };
 
+const MODE_NAMES: Record<Mode, string> = {
+  guided: "Teach me, with questions as we go",
+  explain: "Just explain it",
+  quiz: "Quiz me",
+};
+
+/** What the tutor made of the answer. Said in words, not only by colour. */
+const VERDICT_WORDS: Record<string, string> = { right: "That's right.", partly: "Partly right.", wrong: "Not quite." };
+
 interface Props {
   setId: string;
   title: string;
@@ -39,7 +50,10 @@ interface Props {
 }
 
 export function LiveTutor({ setId, title, topics, initialTopic, hasSources, engine }: Props) {
-  const { api, items, marks, ink, inkApi } = useBoard();
+  const { api, items, marks, ink, inkApi, pages } = useBoard();
+  const [mode, setMode] = useLocal<Mode>("openchalk:live:mode", "guided");
+  const [verdict, setVerdict] = useState("");
+  const [plan, setPlan] = useState<{ goal: string; steps: string[] } | null>(null);
   const [pen, setPen] = useState(false);
   const [read, setRead] = useState("");
   const [phase, setPhaseState] = useState<Phase>("idle");
@@ -155,7 +169,8 @@ export function LiveTutor({ setId, title, topics, initialTopic, hasSources, engi
     stopListening();
     player.current?.stop();
     fetchAbort.current?.abort();
-    const asked = prompt;
+    pages.go(pages.count - 1);
+    setVerdict("");
     setError("");
     setPrompt("");
     setHeard("");
@@ -173,7 +188,7 @@ export function LiveTutor({ setId, title, topics, initialTopic, hasSources, engi
       const res = await fetch(`/api/sets/${setId}/live`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ thread: thread.current, message, interrupted: cut || undefined, asked: asked || undefined, board: inkApi.items().map((i) => `${i.id} = ${i.what}`) }),
+        body: JSON.stringify({ thread: thread.current, message, interrupted: cut || undefined, topic: topic.trim() || undefined, mode, board: inkApi.items().map((i) => `${i.id} = ${i.what}`) }),
         signal: ctl.signal,
       });
       if (!res.ok || !res.body) throw new Error((await res.json().catch(() => ({}))).error ?? "The tutor could not start.");
@@ -187,11 +202,13 @@ export function LiveTutor({ setId, title, topics, initialTopic, hasSources, engi
         buf = lines.pop() ?? "";
         for (const line of lines) {
           if (!line.trim()) continue;
-          const msg = JSON.parse(line) as { type: string; event?: BoardEvent; error?: string };
+          const msg = JSON.parse(line) as { type: string; event?: BoardEvent; error?: string; verdict?: string; goal?: string; steps?: string[] };
           if (msg.type === "event" && msg.event) {
             if (phaseRef.current === "thinking") setPhase("speaking");
             p.push(msg.event);
-          } else if (msg.type === "error") throw new Error(msg.error);
+          } else if (msg.type === "verdict") setVerdict(msg.verdict ?? "");
+          else if (msg.type === "plan" && msg.steps) setPlan({ goal: msg.goal ?? "", steps: msg.steps });
+          else if (msg.type === "error") throw new Error(msg.error);
         }
       }
       p.end();
@@ -199,7 +216,7 @@ export function LiveTutor({ setId, title, topics, initialTopic, hasSources, engi
       if ((e as Error).name !== "AbortError") {
         setError((e as Error).message);
         setPhase("idle");
-        if (inkApi.pending().length && said) setTyped(said);
+        if (said && turns.length > 0) setTyped((t) => t || said);
       }
     }
   }
@@ -241,9 +258,10 @@ export function LiveTutor({ setId, title, topics, initialTopic, hasSources, engi
   async function start(demo = false) {
     thread.current = `live:${Date.now()}`;
     setStarted(true);
-    await startMic();
     if (demo) return playDemo();
-    void ask(topic.trim() ? `Teach me: ${topic.trim()}` : "Start the lesson: teach me the most important idea in my material, step by step.");
+    // The lesson starts while the browser is still asking about the microphone.
+    void startMic();
+    void ask(topic.trim() ? `${mode === "quiz" ? "Quiz me on" : "Teach me"}: ${topic.trim()}` : "Start the lesson: teach me the most important idea in my material, step by step.");
   }
 
   function playDemo() {
@@ -298,12 +316,25 @@ export function LiveTutor({ setId, title, topics, initialTopic, hasSources, engi
           {started && (
             <>
               <button className="ghost" onClick={() => api.clear()}>Wipe<span className="label"> the board</span></button>
+              {plan && (
+                <details className="menu">
+                  <summary className="btn ghost">Plan</summary>
+                  <div className="menu-body stack small">
+                    <p><strong>{plan.goal}</strong></p>
+                    <ol>{plan.steps.map((s, i) => <li key={i}><Md text={s} inline /></li>)}</ol>
+                  </div>
+                </details>
+              )}
               {turns.length > 0 && <button disabled={summarizing} onClick={wrapUp}>{summarizing && <span className="spinner" />} Wrap up</button>}
             </>
           )}
           <details className="menu">
-            <summary className="btn ghost" aria-label="Voice"><Icon name="voice" /> <span className="label">Voice</span></summary>
+            <summary className="btn ghost" aria-label="Lesson and voice settings"><Icon name="voice" /> <span className="label">Options</span></summary>
             <div className="menu-body stack small">
+              <label htmlFor="live-mode">How the tutor teaches</label>
+              <select id="live-mode" value={mode} onChange={(e) => setMode(e.target.value as Mode)}>
+                {(Object.keys(MODE_NAMES) as Mode[]).map((m) => <option key={m} value={m}>{MODE_NAMES[m]}</option>)}
+              </select>
               <label className="check"><input type="checkbox" checked={muted} onChange={(e) => setMuted(e.target.checked)} /> Mute, captions only</label>
               <label className="check"><input type="checkbox" checked={autoBarge} onChange={(e) => setAutoBarge(e.target.checked)} /> Interrupt by speaking (use headphones)</label>
               {!engine.tts && voices.length > 0 && (
@@ -325,7 +356,17 @@ export function LiveTutor({ setId, title, topics, initialTopic, hasSources, engi
         {started ? (
           <>
             <Board items={items} marks={marks} />
-            <InkLayer strokes={ink} active={pen} onStart={interrupt} onStroke={inkApi.add} />
+            <InkLayer strokes={ink} active={pen && pages.live} onStart={interrupt} onStroke={inkApi.add} />
+            <ol className="sr-only" aria-label="On the board">
+              {items.filter((i) => i.draw.shape !== "arrow").map((i) => <li key={i.id}>{describeDraw(i.draw)}</li>)}
+            </ol>
+            {pages.count > 1 && (
+              <nav className="pages" aria-label="Boards">
+                <button className="ghost" disabled={pages.at === 0} onClick={() => pages.go(pages.at - 1)}>Previous</button>
+                <span className="nums small">Board {pages.at + 1} of {pages.count}</span>
+                <button className="ghost" disabled={pages.at >= pages.count - 1} onClick={() => pages.go(pages.at + 1)}>Next</button>
+              </nav>
+            )}
           </>
         ) : (
           <form className="live-start stack" onSubmit={(e) => { e.preventDefault(); if (hasSources) void start(false); }}>
@@ -336,6 +377,11 @@ export function LiveTutor({ setId, title, topics, initialTopic, hasSources, engi
                 {topics.map((t) => <button key={t} type="button" className="chip" onClick={() => setTopic(t)}>{t}</button>)}
               </div>
             )}
+            <div className="row" role="radiogroup" aria-label="How the tutor teaches">
+              {(Object.keys(MODE_NAMES) as Mode[]).map((m) => (
+                <label key={m} className="check"><input type="radio" name="mode" checked={mode === m} onChange={() => setMode(m)} /> {MODE_NAMES[m]}</label>
+              ))}
+            </div>
             <div className="row">
               <button className="primary" disabled={!hasSources}><Icon name="play" /> Start the lesson</button>
               <button type="button" onClick={() => start(true)}>Watch a 30-second demo</button>
@@ -350,13 +396,14 @@ export function LiveTutor({ setId, title, topics, initialTopic, hasSources, engi
         <div className="tray">
           <p className="cap" aria-live="polite">
             {phase === "thinking" && !caption.text ? <span className="muted"><span className="spinner" /> Thinking about where to start…</span> : null}
+            {VERDICT_WORDS[verdict] && <strong className={`verdict ${verdict}`}>{VERDICT_WORDS[verdict]} </strong>}
             {words.map((w, i) => <span key={i} className={i <= caption.word ? "" : "later"}>{w} </span>)}
           </p>
           {prompt && <p className="turn">Your turn: <Md text={prompt} inline /></p>}
           {read && <p className="small ink-text">{read}</p>}
           {/* Always there while drawing: a line that comes and goes would move the board under the chalk. */}
           {pen && <p className="small muted">Circle or underline what you mean, or write your answer on the board.</p>}
-          {error && <p className="notice bad small">{error}</p>}
+          {error && <p className="notice bad small" role="alert">{error} {/reach|key|model/i.test(error) && <Link href="/settings">Open Settings</Link>}</p>}
           {micOk === false && <p className="small muted">The microphone is blocked, so type your answers. Allow it in the browser&apos;s address bar to talk.</p>}
           <form
             className="row"
@@ -381,6 +428,7 @@ export function LiveTutor({ setId, title, topics, initialTopic, hasSources, engi
             {inkWaiting && <button type="button" className="ghost" onClick={inkApi.undo}>Undo</button>}
             <input ref={inputRef} className="grow" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={heard || "Or type your answer or question"} aria-label="Your answer or question" />
             <button className="primary" disabled={!typed.trim() && !inkWaiting}>{inkWaiting ? "Show the tutor" : "Send"}</button>
+            {prompt && !typed.trim() && !inkWaiting && !busyTurn && turns.length > 0 && <button type="button" onClick={() => void ask("Go on")}>Go on</button>}
             {turns.length === 0 && phase === "idle" && <button type="button" onClick={() => playDemo()}>Watch again</button>}
           </form>
         </div>

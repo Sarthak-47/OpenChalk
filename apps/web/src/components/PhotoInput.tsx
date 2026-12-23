@@ -4,12 +4,15 @@ import { useState } from "react";
 import { Icon } from "./Icon";
 
 /** Pick or snap a photo; returns a downscaled JPEG data URL. */
-export function PhotoInput({ onChange, label = "Add a photo", camera = true }: { onChange: (dataUrl: string | null) => void; label?: string; /** Open the camera first on phones. */ camera?: boolean }) {
+export function PhotoInput({ onChange, label = "Add a photo" }: { onChange: (dataUrl: string | null) => void; label?: string }) {
   const [preview, setPreview] = useState<string | null>(null);
+  const [error, setError] = useState("");
 
   async function pick(file: File | undefined) {
     if (!file) return;
-    const img = await createImageBitmap(file);
+    setError("");
+    const img = await createImageBitmap(file).catch(() => null);
+    if (!img) return setError("This picture could not be opened. Save it as JPG or PNG and try again.");
     const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
     const canvas = Object.assign(document.createElement("canvas"), { width: Math.round(img.width * scale), height: Math.round(img.height * scale) });
     canvas.getContext("2d")!.drawImage(img, 0, 0, canvas.width, canvas.height);
@@ -20,10 +23,11 @@ export function PhotoInput({ onChange, label = "Add a photo", camera = true }: {
 
   return (
     <div className="row">
-      <label className="btn">
+      <label className="btn file-btn">
         <Icon name="camera" /> {label}
-        <input type="file" accept="image/*" capture={camera ? "environment" : undefined} hidden onChange={(e) => pick(e.target.files?.[0])} />
+        <input type="file" accept="image/*" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; void pick(f); }} />
       </label>
+      {error && <p className="small notice bad" role="alert">{error}</p>}
       {preview && (
         <>
           {/* eslint-disable-next-line @next/next/no-img-element */}

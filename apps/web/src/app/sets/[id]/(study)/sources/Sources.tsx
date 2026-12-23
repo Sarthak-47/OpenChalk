@@ -29,7 +29,12 @@ export function Sources({ setId, initial }: { setId: string; initial: Src[] }) {
   const [drag, setDrag] = useState(false);
 
   async function upload(files: File[], pasted?: { text: string; title: string }, link?: string): Promise<boolean> {
-    if (!files.length && !pasted?.text && !link) return false;
+    if (busy || (!files.length && !pasted?.text && !link)) return false;
+    const big = files.filter((f) => f.size > 200 * 1024 * 1024);
+    if (big.length) {
+      setLog([`${big.map((f) => f.name).join(", ")}: larger than 200 MB. Split it, or add the parts you need.`]);
+      return false;
+    }
     setBusy(true);
     setLog([]);
     const form = new FormData();
@@ -45,9 +50,12 @@ export function Sources({ setId, initial }: { setId: string; initial: Src[] }) {
         setLog((l) => [...l, String(o.message)]),
       );
       if (result.failed.length === 0) setLog((l) => [...l, "Done."]);
-      setText("");
-      setTitle("");
-      setUrl("");
+      else if (link) setLog((l) => [...l, "Your link is still in the box, so you can correct it."]);
+      if (pasted) {
+        setText("");
+        setTitle("");
+      }
+      if (link && result.failed.length === 0) setUrl("");
       router.refresh();
       return result.failed.length === 0;
     } catch (e) {

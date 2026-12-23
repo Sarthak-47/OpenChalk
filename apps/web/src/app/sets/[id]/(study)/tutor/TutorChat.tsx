@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Md } from "@/components/Md";
 import { NeedSources, PageHead } from "@/components/PageHead";
@@ -31,6 +32,7 @@ export function TutorChat({ setId, initial, hasSources }: { setId: string; initi
   async function send(text: string, stage = lesson) {
     if (!text.trim() || busy) return;
     setBusy(true);
+    setError("");
     setInput("");
     setMsgs((m) => [...m, { role: "user", content: text }, { role: "assistant", content: "" }]);
     abort.current = new AbortController();
@@ -49,7 +51,14 @@ export function TutorChat({ setId, initial, hasSources }: { setId: string; initi
         setMsgs((m) => [...m.slice(0, -1), { role: "assistant", content: m[m.length - 1].content + value }]);
       }
     } catch (e) {
-      if ((e as Error).name !== "AbortError") setMsgs((m) => [...m.slice(0, -1), { role: "assistant", content: `**That did not work.** ${(e as Error).message}` }]);
+      if ((e as Error).name === "AbortError") {
+        // Stopped before the first word: no empty reply left behind.
+        setMsgs((m) => (m.at(-1)?.content ? m : m.slice(0, -1)));
+      } else {
+        setError((e as Error).message);
+        setMsgs((m) => (m.at(-1)?.content ? m : m.slice(0, -2)));
+        setInput((v) => v || text);
+      }
     } finally {
       setBusy(false);
     }
@@ -79,7 +88,7 @@ export function TutorChat({ setId, initial, hasSources }: { setId: string; initi
 
   return (
     <>
-      <PageHead title="Ask the tutor" sub="It makes you try first, then gives a hint, then a step. That is what makes it stick.">
+      <PageHead title="Ask the tutor" sub="It explains, then has you try. When you are stuck it gives a hint, then a step.">
         <select value={level} onChange={(e) => setLevel(e.target.value)} aria-label="Explanation level">
           {LEVELS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
         </select>
@@ -98,7 +107,6 @@ export function TutorChat({ setId, initial, hasSources }: { setId: string; initi
           </div>
         )}
         {summary && <SummaryCard s={summary} onClose={() => setSummary(null)} />}
-        {error && <p className="notice bad small">{error}</p>}
         <div className="chat">
           {msgs.length === 0 && hasSources && (
             <p className="muted">
@@ -112,6 +120,7 @@ export function TutorChat({ setId, initial, hasSources }: { setId: string; initi
             </div>
           ))}
         </div>
+        {error && <p className="notice bad small" role="alert">{error} <Link href="/settings">Settings</Link></p>}
         <div className="composer">
           {msgs.length > 0 && (
             <div className="row small" style={{ marginBottom: 6 }}>

@@ -1,9 +1,10 @@
+import { checkKeys, shuffled } from "./quiz-key";
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { allChunks, getStudySet, listSources, saveArtifact } from "./db";
 import { insertCards, type CardInput } from "./cards";
 import { chatJson, type ProviderConfig } from "./llm/providers";
-import { CITE_RULES, labelChunks, resolveCitation, windows, type Citation, type Context } from "./rag";
+import { CITE_RULES, labelChunks, resolveCitation, retrieve, windows, type Citation, type Context } from "./rag";
 
 /**
  * Everything generated from a study set: notes, cards, quizzes, formula
@@ -162,8 +163,9 @@ const QuizOut = z.object({
         type: z.literal("mcq"),
         question: z.string(),
         options: z.array(z.string()).length(4),
-        answer: z.number().int().min(0).max(3),
-        explanations: z.array(z.string()).length(4).describe("Why each option is right or wrong"),
+        explanations: z.array(z.string()).length(4).describe("Why each option is right or wrong. Work it out here first"),
+        compute: z.string().optional().describe("Only when the answer is a number: the sum that gives it, from the numbers in the question, in base units, e.g. '12 / (2000 + 4000)'"),
+        answer: z.number().int().min(0).max(3).describe("Index of the option your explanations show to be right"),
         ...cite,
       }),
       z.object({
@@ -181,11 +183,13 @@ export type QuizQuestion =
   | { type: "mcq"; id: string; question: string; options: string[]; answer: number; explanations: string[]; citation: Citation | null }
   | { type: "blank"; id: string; sentence: string; answer: string; accept: string[]; citation: Citation | null };
 
-export async function generateQuiz(db: DatabaseSync, cfg: ProviderConfig, setId: string, count = 8, progress = noop): Promise<QuizQuestion[]> {
-  const wins = contextWindows(db, setId);
+export async function generateQuiz(db: DatabaseSync, cfg: ProviderConfig, setId: string, count = 8, progress = noop, focus?: string): Promise<QuizQuestion[]> {
+  const wins = focus ? [retrieve(db, setId, focus, 10)].filter((w) => w.text) : contextWindows(db, setId);
+  if (wins.length === 0) return generateQuiz(db, cfg, setId, count, progress);
   // Spread questions across the material.
   const picked = wins.length <= 3 ? wins : [0, Math.floor(wins.length / 2), wins.length - 1].map((i) => wins[i]);
-  const per = Math.max(2, Math.ceil(count / picked.length));
+  // One or two spare, as questions with a doubtful key are left out.
+  const per = Math.max(2, Math.ceil((count + 2) / picked.length));
   const out: QuizQuestion[] = [];
   for (let i = 0; i < picked.length; i++) {
     progress(`Writing questions: part ${i + 1} of ${picked.length}…`);
@@ -194,20 +198,28 @@ export async function generateQuiz(db: DatabaseSync, cfg: ProviderConfig, setId:
       [
         {
           role: "system",
-          content: `Write ${per} exam-style questions: mostly multiple choice ("mcq", 4 options, plausible distractors based on common mistakes, an explanation for every option) plus some fill-in-the-blank ("blank"). Include numerical questions where the material has numbers. ${ENGINEERING}\n${CITE_RULES}`,
+          content: `Write ${per} exam-style questions${focus ? ` on "${focus}"` : ""}: mostly multiple choice ("mcq", 4 options, plausible distractors based on common mistakes, an explanation for every option) plus some fill-in-the-blank ("blank"). Include numerical questions where the material has numbers. ${ENGINEERING}\n${CITE_RULES}`,
         },
         { role: "user", content: `${subjectLine(db, setId)}\n\nPassages:\n${picked[i].text}` },
       ],
       QuizOut,
     );
+    progress(`Checking the answers: part ${i + 1} of ${picked.length}…`);
+    const mcqs = res.questions.filter((q) => q.type === "mcq");
+    const sound = new Set(await checkKeys(cfg, mcqs, picked[i].text).catch(() => mcqs));
     for (const q of res.questions) {
       const citation = resolveCitation(picked[i], q.ref, q.quote);
       const id = crypto.randomUUID();
-      if (q.type === "mcq") out.push({ type: "mcq", id, question: q.question, options: q.options, answer: q.answer, explanations: q.explanations, citation });
+      if (q.type === "mcq") {
+        if (!sound.has(q)) continue;
+        const m = shuffled(q);
+        out.push({ type: "mcq", id, question: m.question, options: m.options, answer: m.answer, explanations: m.explanations, citation });
+      }
       else out.push({ type: "blank", id, sentence: q.sentence, answer: q.answer, accept: q.accept, citation });
     }
   }
   const quiz = out.slice(0, count);
+  if (quiz.length === 0) throw new Error("None of the questions passed the answer check. Try again.");
   saveArtifact(db, setId, "quiz", { generatedAt: new Date().toISOString(), questions: quiz });
   return quiz;
 }
@@ -332,7 +344,7 @@ export async function generateTest(
       TestOut,
     );
     for (const q of res.questions) {
-      out.push({ id: crypto.randomUUID(), question: q.question, marks: q.marks, scheme: q.scheme, citation: resolveCitation(picked[i], q.ref, q.quote) });
+      out.push({ id: crypto.randomUUID(), question: q.question, marks: q.marks, scheme: balance(q.scheme, q.marks), citation: resolveCitation(picked[i], q.ref, q.quote) });
     }
   }
   const test = out.slice(0, count);
@@ -344,8 +356,21 @@ export async function generateTest(
   return test;
 }
 
+/** Make a scheme add up to the question's marks, in half marks. */
+export function balance(scheme: TestQuestion["scheme"], marks: number): TestQuestion["scheme"] {
+  const sum = scheme.reduce((a, s) => a + Math.max(0, s.marks), 0);
+  if (Math.abs(sum - marks) < 1e-9 && scheme.every((s) => s.marks > 0)) return scheme;
+  const out = scheme.map((s) => ({ ...s, marks: Math.max(0.5, Math.round((sum > 0 ? (Math.max(0, s.marks) * marks) / sum : marks / scheme.length) * 2) / 2) }));
+  // What rounding left over goes to the biggest point.
+  const big = out.reduce((a, s) => (s.marks > a.marks ? s : a));
+  big.marks = Math.max(0.5, big.marks + marks - out.reduce((a, s) => a + s.marks, 0));
+  return out;
+}
+
 export const GradeOut = z.object({
-  awarded: z.array(z.object({ point: z.string(), marks: z.number(), comment: z.string() })),
+  awarded: z
+    .array(z.object({ point: z.number().int().describe("Number of the point in the marking scheme"), comment: z.string().describe("What in the answer earns it, or why only part"), marks: z.number() }))
+    .describe("One entry per scheme point the answer earns marks for"),
   missing: z.array(z.string()).describe("What the answer needed but did not have"),
   feedback: z.string().describe("Two or three sentences: what was good, what to fix"),
 });
@@ -364,6 +389,7 @@ export function gradingConfig(cfg: ProviderConfig): ProviderConfig {
 }
 
 export async function gradeAnswer(cfg: ProviderConfig, q: TestQuestion, answer: string, appeal?: string): Promise<Grade> {
+  const scheme = balance(q.scheme, q.marks);
   const res = await chatJson(
     gradingConfig(cfg),
     [
@@ -375,15 +401,18 @@ export async function gradeAnswer(cfg: ProviderConfig, q: TestQuestion, answer: 
       },
       {
         role: "user",
-        content: `Question (${q.marks} marks): ${q.question}\n\nMarking scheme:\n${q.scheme.map((s) => `- ${s.point} [${s.marks}]`).join("\n")}\n\nStudent answer:\n${answer || "(blank)"}${appeal ? `\n\nStudent's appeal:\n${appeal}` : ""}`,
+        content: `Question (${q.marks} marks): ${q.question}\n\nMarking scheme:\n${scheme.map((s, i) => `${i + 1}. ${s.point} [${s.marks}]`).join("\n")}\n\nStudent answer:\n${answer || "(blank)"}${appeal ? `\n\nStudent's appeal:\n${appeal}` : ""}`,
       },
     ],
     GradeOut,
     // The same answer must get the same mark every time.
     { think: true, temperature: 0 },
   );
-  const byPoint = new Map(q.scheme.map((s) => [s.point, s.marks]));
-  const awarded = res.awarded.map((a) => ({ ...a, marks: Math.max(0, Math.min(a.marks, byPoint.get(a.point) ?? a.marks)) }));
+  // Each point counts once, for no more than it is worth.
+  const awarded = scheme.flatMap((s, i) => {
+    const a = res.awarded.find((x) => x.point === i + 1);
+    return a && a.marks > 0 ? [{ point: s.point, comment: a.comment, marks: Math.min(a.marks, s.marks) }] : [];
+  });
   const score = Math.min(q.marks, Math.round(awarded.reduce((t, a) => t + a.marks, 0) * 2) / 2);
   return { score, outOf: q.marks, awarded, missing: res.missing, feedback: res.feedback };
 }

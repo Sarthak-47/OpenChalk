@@ -4,7 +4,7 @@ import type { BoardEvent } from "../whiteboard/events";
  * A scripted lesson that shows what the live tutor does, with no model
  * needed: voice, pen and diagrams in sync, ending on a question for you.
  */
-export const DEMO: (BoardEvent & { points?: { x: number; y: number | null }[] })[] = [
+export const DEMO: BoardEvent[] = [
   { t: "clear" },
   { t: "say", id: "s1", text: "Let's find the current in a simple series circuit." },
   { t: "draw", id: "c1", shape: "circuit", layout: "series", elements: [{ kind: "V", label: "12 V" }, { kind: "R", label: "R1 = 2 kΩ" }, { kind: "R", label: "R2 = 4 kΩ" }], at: { say: "s1", word: "series" } },

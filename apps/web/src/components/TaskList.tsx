@@ -42,7 +42,7 @@ export function useDone(tasks: DayTask[]) {
 }
 
 export function taskHref({ setId, task }: DayTask): string {
-  const topic = task.tab === "/live" && task.topic ? `?topic=${encodeURIComponent(task.topic)}` : "";
+  const topic = ["/live", "/quiz", "/solve"].includes(task.tab) && task.topic ? `?topic=${encodeURIComponent(task.topic)}` : "";
   return `/sets/${setId}${task.tab}${topic}`;
 }
 

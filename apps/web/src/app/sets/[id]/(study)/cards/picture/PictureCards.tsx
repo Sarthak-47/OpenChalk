@@ -56,7 +56,7 @@ export function PictureCards({ setId }: { setId: string }) {
         <Link className="btn ghost" href={`/sets/${setId}/cards`}><Icon name="back" /> Flashcards</Link>
       </PageHead>
       <div className="read stack">
-        <PhotoInput label={image ? "Use another picture" : "Choose a picture"} camera={false} onChange={(url) => { setImage(url); setBoxes([]); }} />
+        <PhotoInput label={image ? "Use another picture" : "Choose a picture"} onChange={(url) => { setImage(url); setBoxes([]); }} />
         {image && (
           <>
             <p>Drag across a label to cover it, then type what it says.</p>

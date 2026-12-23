@@ -322,8 +322,22 @@ button.box[aria-checked="true"] .icon { stroke-dashoffset: 0; transition: stroke
 .live-stage { position: relative; min-height: 0; display: grid; }
 .board { width: 100%; height: 100%; min-height: 0; display: block; }
 .board .chalk-text { font-family: var(--hand); fill: var(--ink); }
-.board foreignObject .katex { color: var(--ink); font-size: 40px; }
-.board foreignObject .math-box { display: flex; align-items: center; height: 100%; }
+/* Writing on the board. Sizes are board units, the same for the copy it is measured with. */
+.written { font: 400 32px/46px var(--hand); color: #f4f1e6; }
+.written .katex { font-size: 38px; line-height: 1.2; }
+.written .w-text .katex { font-size: 34px; }
+.written .katex-display { margin: 0; text-align: left; }
+.written .katex-display > .katex { text-align: left; white-space: nowrap; }
+/* Letters and digits in the chalk hand; symbols keep the maths font. */
+.written .katex, .written .katex .mathnormal, .written .katex .text { font-family: var(--hand), KaTeX_Main, KaTeX_Math; font-style: normal; }
+.written .katex .mathnormal { font-family: var(--font-hand), KaTeX_Math; }
+.w-head { font: 700 44px/54px var(--hand); white-space: nowrap; padding-bottom: 12px; }
+.w-title { color: #f6d565; }
+.w-step b { color: #f6d565; font-weight: 700; }
+.w-math { padding: 6px 0; width: max-content; }
+.w-in { padding-left: 34px; }
+.w-answer { padding: 14px 26px; }
+.ruler { position: fixed; left: -4000px; top: 0; width: max-content; visibility: hidden; pointer-events: none; }
 .live-stage > .board, .live-stage > .ink { grid-area: 1 / 1; }
 .ink { width: 100%; height: 100%; min-height: 0; pointer-events: none; }
 .ink.active { pointer-events: auto; cursor: crosshair; touch-action: none; }
@@ -338,7 +352,12 @@ button.box[aria-checked="true"] .icon { stroke-dashoffset: 0; transition: stroke
 .chip { font: 400 1.1rem/1.2 var(--hand); padding: 7px 15px; }
 .tray { background: var(--deep); border-radius: 18px; padding: 18px 22px; display: grid; gap: 14px; }
 .cap { font-size: 1.22rem; line-height: 1.45; min-height: 1.45em; max-width: 74ch; margin: 0; }
-.later { opacity: 0.45; }
+.later { opacity: 0.65; }
+.verdict { color: var(--accent); }
+.pages { position: absolute; right: 0; bottom: 0; display: flex; align-items: center; gap: 8px; background: var(--deep); border-radius: var(--radius); padding: 4px 8px; }
+.live-start .check { font-size: 1rem; }
+.live-start input[type="radio"] { width: auto; padding: 0; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; margin: 0; padding: 0; }
 .turn { color: var(--accent); font: 400 1.25rem/1.4 var(--hand); margin: 0; }
 .live-summary { position: absolute; inset: 0; overflow: auto; display: grid; place-items: center; background: color-mix(in srgb, var(--board) 88%, transparent); }
 .live-summary > * { width: min(640px, 100%); }

@@ -128,13 +128,27 @@ function checkUrl(raw: string): URL {
   return u;
 }
 
+/** Stop after 30 seconds of waiting, or when the student leaves. */
+const patience = (signal?: AbortSignal) => (signal ? AbortSignal.any([signal, AbortSignal.timeout(30_000)]) : AbortSignal.timeout(30_000));
+
+/** Read a reply, but no more than `max` bytes of it. */
+async function readUpTo(res: Response, max: number, message: string): Promise<Uint8Array> {
+  if (Number(res.headers.get("content-length") ?? 0) > max) throw new Error(message);
+  if (!res.body) return new Uint8Array(await res.arrayBuffer());
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for await (const part of res.body as unknown as AsyncIterable<Uint8Array>) {
+    size += part.byteLength;
+    if (size > max) throw new Error(message); // leaving the loop cancels the download
+    parts.push(part);
+  }
+  return new Uint8Array(Buffer.concat(parts));
+}
+
 async function fetchText(url: string, signal?: AbortSignal): Promise<{ text: string; type: string; finalUrl: string }> {
-  const res = await fetch(url, { headers: { "user-agent": UA, "accept-language": "en" }, signal: signal ?? AbortSignal.timeout(30_000), redirect: "follow" });
+  const res = await fetch(url, { headers: { "user-agent": UA, "accept-language": "en" }, signal: patience(signal), redirect: "follow" });
   if (!res.ok) throw new Error(`The page answered ${res.status}.`);
-  const len = Number(res.headers.get("content-length") ?? 0);
-  if (len > MAX_PAGE_BYTES) throw new Error("The page is too large.");
-  const buf = new Uint8Array(await res.arrayBuffer());
-  if (buf.byteLength > MAX_PAGE_BYTES) throw new Error("The page is too large.");
+  const buf = await readUpTo(res, MAX_PAGE_BYTES, "The page is too large.");
   return { text: new TextDecoder().decode(buf), type: res.headers.get("content-type") ?? "", finalUrl: res.url || url };
 }
 
@@ -151,11 +165,12 @@ export async function fetchSource(raw: string, signal?: AbortSignal): Promise<Fe
   const vid = youtubeId(u.href);
   if (vid) return fetchYoutube(vid, signal);
 
-  const res = await fetch(u.href, { headers: { "user-agent": UA, "accept-language": "en" }, signal: signal ?? AbortSignal.timeout(30_000) });
+  const res = await fetch(u.href, { headers: { "user-agent": UA, "accept-language": "en" }, signal: patience(signal) }).catch((e: Error) => {
+    throw e.name === "TimeoutError" ? new Error("The site did not answer in time.") : e;
+  });
   if (!res.ok) throw new Error(`The page answered ${res.status}.`);
   const type = res.headers.get("content-type") ?? "";
-  const bytes = new Uint8Array(await res.arrayBuffer());
-  if (bytes.byteLength > 200 * 1024 * 1024) throw new Error("The file is larger than 200 MB.");
+  const bytes = await readUpTo(res, 200 * 1024 * 1024, "The file is larger than 200 MB.");
   if (!/html|xml|text\/plain/i.test(type) && bytes.byteLength > 0) {
     const name = decodeURIComponent(u.pathname.split("/").pop() || "download") || "download";
     return { name, kind: "web", segments: [], file: { name, type, bytes } };

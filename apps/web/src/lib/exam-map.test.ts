@@ -12,7 +12,7 @@ const paper = (id: string, ...questions: ReturnType<typeof q>[]): MappedPaper =>
 function fakeModel(...replies: unknown[]) {
   const queue = [...replies];
   return vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
-    new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(queue.shift()) } }] }), { status: 200 }),
+    new Response(JSON.stringify({ message: { content: JSON.stringify(queue.shift()) } }), { status: 200 }),
   );
 }
 afterEach(() => vi.restoreAllMocks());

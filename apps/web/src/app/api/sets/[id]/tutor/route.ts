@@ -5,8 +5,10 @@ import { jsonError, textStream } from "@/lib/http";
 import { chatStream, type ChatMessage } from "@/lib/llm/providers";
 import { retrieve } from "@/lib/rag";
 import { getProviderConfig } from "@/lib/settings";
-import { helpReminder, LESSON_STAGES, tutorSystem } from "@/lib/tutor/prompts";
-import { loadState, saveState, stepState } from "@/lib/tutor/session";
+import { readStudent } from "@/lib/tutor/judge";
+import { advance, directive, FRESH } from "@/lib/tutor/policy";
+import { LESSON_STAGES, tutorSystem } from "@/lib/tutor/prompts";
+import { loadState, questionIn, saveState } from "@/lib/tutor/session";
 
 const Body = z.object({
   thread: z.string().min(1).max(80),
@@ -35,18 +37,24 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const ctx = retrieve(db, id, `${message} ${lastTutor.slice(0, 300)}`, 6);
 
   const prev = loadState(db, id, thread);
-  // Changing lesson stage starts a fresh problem on the ladder.
-  const base = lesson && prev.lesson !== lesson ? { attempts: 0, given: null, lesson } : { ...prev, lesson };
-  const { help, state } = stepState(base, message);
-  saveState(db, id, thread, state);
+  // Changing lesson stage starts a fresh problem.
+  const base = lesson && prev.lesson !== lesson ? { ...FRESH, lesson } : { ...prev, lesson };
+  const cfg = getProviderConfig(db);
+  const { verdict, note } = await readStudent(cfg, message, base, lastTutor, req.signal);
+  const state = { ...advance(base, verdict), lesson };
+  // A stage button brings its own instructions: the lesson text above has them.
+  const now = verdict === "teach" && lesson && lesson !== "worked" ? "Set the problem described in the lesson now." : directive(verdict, state, "guided");
 
   const messages: ChatMessage[] = [
-    { role: "system", content: tutorSystem({ help, context: ctx.text, lesson, level: level ? NOTE_LEVELS[level] : undefined }) },
+    { role: "system", content: tutorSystem({ context: ctx.text, lesson, level: level ? NOTE_LEVELS[level] : undefined }) },
     ...history.map((m) => ({ role: m.role as "user" | "assistant", content: m.content })),
     { role: "user", content: message },
-    { role: "system", content: helpReminder(help) },
+    { role: "system", content: [note && `What is wrong with the student's reply: ${note}`, now].filter(Boolean).join("\n") },
   ];
   addTutorMessage(db, id, thread, "user", message);
-  const cfg = getProviderConfig(db);
-  return textStream(chatStream(cfg, messages, { signal: req.signal }), (full) => addTutorMessage(db, id, thread, "assistant", full));
+  return textStream(chatStream(cfg, messages, { signal: req.signal }), (full) => {
+    addTutorMessage(db, id, thread, "assistant", full);
+    const asked = questionIn(full);
+    saveState(db, id, thread, { ...state, asked, expected: undefined, tries: asked === base.asked || verdict === "wrong" || verdict === "partly" || verdict === "hint" || verdict === "next_step" ? state.tries : 0 });
+  });
 }

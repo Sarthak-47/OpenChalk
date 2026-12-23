@@ -2,40 +2,29 @@ import { z } from "zod";
 import { addTutorMessage, getDb, getStudySet, tutorThread } from "@/lib/db";
 import { jsonError } from "@/lib/http";
 import { chatStream, type ChatMessage } from "@/lib/llm/providers";
-import { sampleFunction } from "@/lib/math/verify";
 import { retrieve } from "@/lib/rag";
 import { getProviderConfig } from "@/lib/settings";
-import { helpReminder, liveSystem } from "@/lib/tutor/prompts";
-import { loadState, saveState, stepState } from "@/lib/tutor/session";
+import { readStudent } from "@/lib/tutor/judge";
+import { checkWritten, givesAway, spoken, TurnIds } from "@/lib/tutor/live-turn";
+import { advance, directive, MODES } from "@/lib/tutor/policy";
+import { liveSystem, PLAN_LINE } from "@/lib/tutor/prompts";
+import { loadState, readable, saveState } from "@/lib/tutor/session";
 import { LineSplitter, parseEventLine, type BoardEvent } from "@/lib/whiteboard/events";
-import { describeDraw } from "@/lib/whiteboard/ink";
+import { enrich } from "@/lib/whiteboard/enrich";
 
 const Body = z.object({
   thread: z.string().min(1).max(80),
   message: z.string().min(1).max(4000),
+  topic: z.string().max(300).optional(),
+  mode: z.enum(MODES).default("guided"),
   /** What the tutor had said when the student cut in. */
   interrupted: z.string().max(4000).optional(),
-  /** What the tutor last asked, and what is on the board now. */
-  asked: z.string().max(1000).optional(),
-  board: z.array(z.string().max(200)).max(40).optional(),
+  /** What is on the board now, as "id = what it is". */
+  board: z.array(z.string().max(240)).max(40).optional(),
 });
 
-/** Plots get their points computed here, so the browser needs no maths engine. */
-function enrich(e: BoardEvent): BoardEvent & { points?: unknown } {
-  if (e.t === "draw" && e.shape === "plot") {
-    try {
-      return { ...e, points: sampleFunction(e.fn, e.domain) };
-    } catch {
-      return { ...e, points: [] };
-    }
-  }
-  return e;
-}
-
-function describe(e: BoardEvent): string {
-  if (e.t !== "draw") return "";
-  return `${e.id}=${e.shape}(${describeDraw(e)})`;
-}
+/** Corrections by the calculator before the turn is left as it is. */
+const MAX_FIXES = 3;
 
 /** Live tutor turn: streams board events (NDJSON) for the browser to speak and draw. */
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -44,61 +33,142 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (!getStudySet(db, id)) return jsonError("Study set not found", 404);
   const body = Body.safeParse(await req.json().catch(() => null));
   if (!body.success) return jsonError("Say something first.");
-  const { thread, message, interrupted, asked, board } = body.data;
-
-  const history = tutorThread(db, id, thread).slice(-10);
-  const ctx = retrieve(db, id, message, 5);
-  const { help, state } = stepState(loadState(db, id, thread), message);
-  saveState(db, id, thread, state);
-
-  const userTurn = interrupted ? `(I interrupted you. You had said: "${interrupted}")\n${message}` : message;
-  const now = [board?.length ? `On the board now: ${board.join("; ")}.` : "", asked ? `You last asked the student: ${asked}` : ""].filter(Boolean).join("\n");
-  const messages: ChatMessage[] = [
-    { role: "system", content: liveSystem(ctx.text, help) },
-    ...history.map((m) => ({ role: m.role as "user" | "assistant", content: m.content })),
-    ...(now ? [{ role: "system" as const, content: `${now}\nCarry on from there: respond to what the student says about it.` }] : []),
-    { role: "user", content: userTurn },
-    { role: "system", content: `${helpReminder(help)} Output NDJSON board events only.` },
-  ];
-  addTutorMessage(db, id, thread, "user", userTurn);
+  const { thread, message, topic, mode, interrupted, board = [] } = body.data;
   const cfg = getProviderConfig(db);
-  const enc = new TextEncoder();
 
+  const all = tutorThread(db, id, thread);
+  const history = all.slice(-6);
+  const lastSaid = readable([...all].reverse().find((m) => m.role === "assistant")?.content ?? "");
+  const before = loadState(db, id, thread);
+
+  const enc = new TextEncoder();
   const stream = new ReadableStream({
     async start(controller) {
-      const send = (o: unknown) => controller.enqueue(enc.encode(JSON.stringify(o) + "\n"));
-      const lines = new LineSplitter();
-      const said: string[] = [];
-      const drawn: string[] = [];
-      let n = 0;
-      const handle = (line: string) => {
-        const text = line.trim();
-        if (!text) return;
-        let e = parseEventLine(text);
-        // Small models sometimes answer in prose; speak it rather than drop it.
-        if (!e && !text.startsWith("{") && !text.startsWith("```")) {
-          const plain = text.replace(/[*_#`$\\]/g, "").trim();
-          if (plain) e = { t: "say", id: `p${++n}`, text: plain };
+      const send = (o: unknown) => {
+        try {
+          controller.enqueue(enc.encode(JSON.stringify(o) + "\n"));
+        } catch {
+          /* the browser went away */
         }
-        if (!e) return;
-        if (e.t === "say") said.push(e.text);
-        if (e.t === "draw") drawn.push(describe(e));
-        send({ type: "event", event: enrich(e) });
       };
+      const kept: string[] = [];
+      let state = before;
       try {
-        // A small model now and then says nothing at all. Ask once more, then own up.
-        for (let tries = 0; tries < 2 && said.length === 0; tries++) {
-          for await (const delta of chatStream(cfg, messages, { signal: req.signal })) lines.push(delta).forEach(handle);
-          lines.flush().forEach(handle);
+        const { verdict, note } = await readStudent(cfg, message, before, lastSaid, req.signal);
+        send({ type: "verdict", verdict });
+        state = advance(before, verdict);
+        const ctx = retrieve(db, id, [topic, before.asked, message].filter(Boolean).join(" "), 4);
+        const doNow = [
+          interrupted && `The student interrupted you. You had said: "${interrupted.slice(-600)}". Do not repeat it.`,
+          board.length > 0 && verdict !== "teach" && `On the board now (use these ids to point at them): ${board.join("; ")}.`,
+          before.asked && verdict !== "teach" && `Your open question was: "${before.asked}".`,
+          note && `What is wrong with the reply: ${note}`,
+          `Do this now: ${directive(verdict, state, mode)}`,
+          verdict === "teach" && mode !== "quiz" && PLAN_LINE,
+          verdict === "teach" ? "Start on a clean board with a heading." : "Do not clear the board unless you start a new part.",
+          `Output only the JSON lines. ${mode === "explain" ? 'End with {"t":"await_student","prompt":"Shall I go on?"}.' : "End with one await_student line."}`,
+        ];
+        const messages: ChatMessage[] = [
+          { role: "system", content: liveSystem(ctx.text) },
+          ...history.map((m) => ({ role: m.role as "user" | "assistant", content: m.content })),
+          { role: "user", content: message },
+          { role: "system", content: doNow.filter(Boolean).join("\n") },
+        ];
+        addTutorMessage(db, id, thread, "user", message);
+
+        const ids = new TurnIds(all.filter((m) => m.role === "user").length + 1, new Set(board.map((b) => b.split(" = ")[0])));
+        const calcs: string[] = [];
+        let said = 0;
+        let asked = false;
+        let marks = 0;
+        const trying = (verdict === "wrong" || verdict === "partly" || verdict === "hint") && state.tries < 3;
+        /** True when the calculator had to correct the line. */
+        const handle = async (line: string): Promise<string | null> => {
+          const text = line.trim();
+          if (!text || asked) return null;
+          let e: BoardEvent | null = parseEventLine(text);
+          // Small models sometimes answer in prose; speak it rather than drop it.
+          if (!e && !/^[{}[\]`]/.test(text) && /[a-z]{2}/i.test(text)) e = { t: "say", id: `p${said + 1}`, text };
+          if (!e) return null;
+          if (e.t === "plan") {
+            if (verdict === "teach") state = { ...state, plan: { goal: e.goal, steps: e.steps }, step: 0 };
+            send({ type: "plan", goal: e.goal, steps: e.steps });
+            return null;
+          }
+          if (e.t === "annotate" && ++marks > 2) return null;
+          if (trying && (e.t === "say" || e.t === "draw") && givesAway(e.t === "say" ? e.text : "latex" in e && e.latex ? e.latex : "text" in e ? e.text : "", before.expected, before.asked)) return null;
+          if (e.t === "say") {
+            const words = spoken(e.text);
+            if (!words) return null;
+            e = { ...e, text: words };
+            said++;
+          }
+          let fix: string | undefined;
+          if (e.t === "draw") {
+            const calc = "calc" in e ? e.calc : undefined;
+            const r = await checkWritten(e, calcs.slice(-10));
+            if (calc && !r.fix) calcs.push(calc);
+            e = r.event;
+            fix = r.fix;
+          }
+          // The history keeps the short ids the model uses, the browser gets unique ones.
+          kept.push(JSON.stringify(e));
+          if (e.t === "await_student") {
+            asked = true;
+            const isQuestion = !/\b(go on|continue|carry on)\b/i.test(e.prompt) || /\d/.test(e.prompt);
+            if (isQuestion && e.prompt !== before.asked) state = { ...state, tries: 0 };
+            state = { ...state, asked: isQuestion ? e.prompt : undefined, expected: isQuestion ? e.answer : undefined };
+            send({ type: "event", event: { t: e.t, prompt: e.prompt } });
+            return null;
+          }
+          const placed = ids.apply(e);
+          if (placed) send({ type: "event", event: enrich(placed) });
+          return fix ?? null;
+        };
+
+        let fixes = 0;
+        let lastFix = "";
+        // A small model now and then says nothing at all: ask once more, then own up.
+        for (let tries = 0; tries < 2 + fixes && (said === 0 || tries < 1 + fixes); tries++) {
+          const lines = new LineSplitter();
+          let fix: string | null = null;
+          const soFar: ChatMessage[] = kept.length ? [{ role: "assistant", content: kept.join("\n") }] : [];
+          const more = lastFix ? [...soFar, { role: "system" as const, content: `${lastFix} Continue right after your last line, using the calculator's value from now on. Do not repeat any line.` }] : [];
+          const take = async (ls: string[]) => {
+            for (const l of ls) if (!fix) fix = await handle(l);
+          };
+          for await (const delta of chatStream(cfg, [...messages, ...more], { signal: req.signal })) {
+            await take(lines.push(delta));
+            if (fix && fixes < MAX_FIXES) break;
+            if (fix) fix = null;
+            if (asked) break;
+          }
+          if (!fix) await take(lines.flush());
+          if (fix && !asked && fixes < MAX_FIXES) {
+            // What follows was built on the wrong number, so it is written again.
+            fixes++;
+            lastFix = fix;
+          } else if (said > 0) break;
         }
-        if (said.length === 0) throw new Error("The tutor had no answer. Ask again, or put it another way.");
+        if (said === 0) throw new Error("The tutor had no answer. Ask again, or put it another way.");
+        if (!asked) {
+          // The turn has to end with the student's turn.
+          state = { ...state, asked: undefined, expected: undefined };
+          send({ type: "event", event: { t: "await_student", prompt: mode === "explain" ? "Shall I go on?" : "Does that make sense so far? Ask me anything, or say go on." } });
+        }
         send({ type: "done" });
       } catch (err) {
         if (!req.signal.aborted) send({ type: "error", error: (err as Error).message });
       } finally {
-        const record = [said.join(" "), drawn.length ? `[board: ${drawn.join("; ")}]` : ""].filter(Boolean).join("\n");
-        if (record) addTutorMessage(db, id, thread, "assistant", record);
-        controller.close();
+        if (kept.length) {
+          addTutorMessage(db, id, thread, "assistant", kept.join("\n"));
+          saveState(db, id, thread, state);
+        }
+        try {
+          controller.close();
+        } catch {
+          /* already closed */
+        }
       }
     },
   });

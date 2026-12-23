@@ -80,9 +80,9 @@ function ImportCards({ setId, onDone }: { setId: string; onDone: () => void }) {
           In Anki choose File, Export, then <em>Notes in Plain Text</em>. In Quizlet choose Export from the menu and copy the text. A CSV needs front, back and an optional tag. Imported cards start in your review queue.
         </p>
         <div className="row">
-          <label className="btn">
+          <label className="btn file-btn">
             <Icon name="upload" /> Choose a file
-            <input type="file" accept=".txt,.tsv,.csv,.json,text/plain" hidden disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; if (f) send(f); e.target.value = ""; }} />
+            <input type="file" accept=".txt,.tsv,.csv,.json,text/plain" disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; if (f) send(f); e.target.value = ""; }} />
           </label>
           {busy && <span className="spinner" />}
         </div>
@@ -103,28 +103,75 @@ export function CardsView({ setId, suggested, active, due, hasSources }: { setId
   const [shown, setShown] = useState(false);
   const [reviewing, setReviewing] = useState(false);
   const [done, setDone] = useState(0);
+  const [problem, setProblem] = useState("");
+  const [removed, setRemoved] = useState<C | null>(null);
+  const saving = useRef(false);
   // One mark per card, or per few cards once the deck is big.
   const per = Math.max(1, Math.ceil(active.length / 60));
 
   async function setStatus(id: string, status: "active" | "rejected") {
-    await postJson(`/api/cards/${id}`, { status });
-    router.refresh();
+    setProblem("");
+    try {
+      await postJson(`/api/cards/${id}`, { status });
+      router.refresh();
+    } catch (e) {
+      setProblem((e as Error).message);
+    }
   }
 
   async function grade(g: "again" | "hard" | "good" | "easy") {
     const card = queue[0];
-    await postJson(`/api/cards/${card.id}`, { grade: g });
-    setShown(false);
-    setDone((d) => d + 1);
-    // "Again" comes back in this session.
-    setQueue((q) => (g === "again" ? [...q.slice(1), card] : q.slice(1)));
+    if (!card || saving.current) return; // two quick presses grade one card
+    saving.current = true;
+    setProblem("");
+    try {
+      await postJson(`/api/cards/${card.id}`, { grade: g });
+      setShown(false);
+      setDone((d) => d + 1);
+      // "Again" comes back in this session.
+      setQueue((q) => (q[0]?.id !== card.id ? q : g === "again" ? [...q.slice(1), card] : q.slice(1)));
+    } catch (e) {
+      setProblem(`That grade was not saved: ${(e as Error).message} Try again.`);
+    } finally {
+      saving.current = false;
+    }
+  }
+
+  /** Take the card on screen out of the deck, for good or until Undo. */
+  async function remove() {
+    const card = queue[0];
+    if (!card || saving.current) return;
+    saving.current = true;
+    setProblem("");
+    try {
+      await postJson(`/api/cards/${card.id}`, { status: "rejected" });
+      setShown(false);
+      setRemoved(card);
+      setQueue((q) => q.filter((c) => c.id !== card.id));
+    } catch (e) {
+      setProblem((e as Error).message);
+    } finally {
+      saving.current = false;
+    }
+  }
+
+  async function undo() {
+    if (!removed) return;
+    try {
+      await postJson(`/api/cards/${removed.id}`, { status: "active" });
+      setShown(false);
+      setQueue((q) => [removed, ...q]);
+      setRemoved(null);
+    } catch (e) {
+      setProblem((e as Error).message);
+    }
   }
 
   // Space shows the answer; 1 to 4 grade it.
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
   useEffect(() => {
     keys.current = (e) => {
-      if (!reviewing || !queue[0] || (e.target as HTMLElement).closest("input, textarea, a")) return;
+      if (!reviewing || !queue[0] || e.repeat || e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest("input, textarea, a, select")) return;
       if (!shown && e.code === "Space") {
         e.preventDefault();
         setShown(true);
@@ -145,6 +192,8 @@ export function CardsView({ setId, suggested, active, due, hasSources }: { setId
           <span className="muted">{done} reviewed, {queue.length} left</span>
           <button className="ghost" onClick={() => { setReviewing(false); router.refresh(); }}>End session</button>
         </div>
+        {problem && <p className="notice bad small" role="alert">{problem}</p>}
+        {removed && <p className="small" role="status">Card removed from your deck. <button className="ghost" onClick={undo}>Undo</button></p>}
         {card ? (
           <>
             <div className="flash" key={`${card.id}-${done}`}>
@@ -167,6 +216,7 @@ export function CardsView({ setId, suggested, active, due, hasSources }: { setId
                 ))}
               </div>
             )}
+            <p style={{ textAlign: "center" }}><button className="ghost small" onClick={remove}>Remove this card</button></p>
             <p className="small muted" style={{ textAlign: "center" }}>{shown ? "Keys 1 to 4 grade the card." : "Say it aloud first, then press Space."}</p>
           </>
         ) : (
@@ -193,6 +243,7 @@ export function CardsView({ setId, suggested, active, due, hasSources }: { setId
       </PageHead>
       <div className="stack read">
         {gen.status}
+        {problem && <p className="notice bad small" role="alert">{problem}</p>}
         {active.length === 0 && suggested.length === 0 && (hasSources ? <div className="empty"><p>No cards yet. Ask for suggestions, then keep only the ones worth remembering.</p></div> : <NeedSources setId={setId} what="Flashcards are made" />)}
       </div>
 

@@ -15,9 +15,9 @@ const marked = new Marked({
     html({ text }) {
       return escapeHtml(text);
     },
-    link({ href, text }) {
+    link({ href, tokens }) {
       const safe = /^(https?:|mailto:|#|\/)/i.test(href) ? href : "#";
-      return `<a href="${escapeHtml(safe)}" target="_blank" rel="noreferrer noopener">${text}</a>`;
+      return `<a href="${escapeHtml(safe)}" target="_blank" rel="noreferrer noopener">${this.parser.parseInline(tokens)}</a>`;
     },
     image({ text }) {
       return escapeHtml(text);
@@ -26,7 +26,7 @@ const marked = new Marked({
 });
 
 function renderMath(tex: string, display: boolean): string {
-  return katex.renderToString(tex, { displayMode: display, throwOnError: false, strict: "ignore", trust: false, output: "html" });
+  return katex.renderToString(tex, { displayMode: display, throwOnError: false, strict: "ignore", trust: false, output: "htmlAndMathml" });
 }
 
 /** Swap math out before Markdown runs (so _ and * inside it survive), then back in. */
@@ -44,8 +44,4 @@ export function renderMarkdown(src: string): string {
 
 export function renderInline(src: string): string {
   return renderMarkdown(src).replace(/^<p>([\s\S]*)<\/p>\s*$/, "$1");
-}
-
-export function renderLatex(tex: string, display = true): string {
-  return renderMath(tex, display);
 }

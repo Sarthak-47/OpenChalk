@@ -10,6 +10,8 @@ export interface ExamInfo {
   /** Exam day, YYYY-MM-DD (local). */
   date: string;
   minutesPerDay: number;
+  /** The day this plan was first made, so mocks keep their place as it is made again each day. */
+  startedOn?: string;
   /** Length of a mock paper, minutes. */
   mockMinutes: number;
   /** Short of time: leave out topics not worth it, and those the student says they know. */
@@ -125,6 +127,8 @@ export interface PlanInput {
   newCards: number;
   topics: TopicStat[];
   hasFormulas: boolean;
+  /** A mock paper was already taken. */
+  hadMock?: boolean;
 }
 
 export function buildPlan(info: ExamInfo, input: PlanInput): PlanDay[] {
@@ -133,16 +137,18 @@ export function buildPlan(info: ExamInfo, input: PlanInput): PlanDay[] {
   const span = Math.min(total, MAX_PLAN_DAYS);
   const rotation = focusRotation(input.topics);
   const mockDays = new Set<number>();
-  if (total >= 3) mockDays.add(3);
-  else if (total === 2) mockDays.add(2);
-  if (total >= 10) mockDays.add(Math.round(total / 2));
+  // Counted from the exam, not from today: the plan is made again every day
+  // and a mock has to stay where it was.
+  const start = Math.max(total, info.startedOn ? daysUntil(info.date, parseDay(info.startedOn)) : total);
+  for (const d of start > 14 ? [14, 7, 3] : start > 7 ? [7, 3] : start > 3 ? [3] : start >= 2 ? [2] : []) mockDays.add(d);
   // New cards are learned before the last two days and not on mock days, spread evenly.
   let learningDays = 0;
   for (let d = 0; d <= span; d++) if (total - d >= 2 && !mockDays.has(total - d)) learningDays++;
   learningDays = Math.max(1, learningDays);
   const newPerDay = Math.ceil(input.newCards / learningDays);
   let newLeft = input.newCards;
-  let focus = 0;
+  // Starts at a different topic each day, for the same reason.
+  let focus = start - total;
 
   const days: PlanDay[] = [];
   for (let d = 0; d <= span; d++) {
@@ -155,6 +161,7 @@ export function buildPlan(info: ExamInfo, input: PlanInput): PlanDay[] {
       tasks.push({ kind: "formulas", title: "Read the formula sheet once, calmly", minutes: 10, tab: "/formulas" });
       tasks.push({ kind: "rest", title: "No new material today. Eat, check your kit, arrive early.", minutes: 0, tab: "" });
     } else if (left === 1) {
+      if (mockDays.has(2) && (d > 0 || input.hadMock)) tasks.push({ kind: "debrief", title: "Go over yesterday's mock: redo the questions where you lost marks", minutes: 20, tab: "/tutor" });
       if (due > 0) tasks.push(reviewTask(due));
       if (input.hasFormulas) tasks.push({ kind: "formulas", title: "Go through the formula sheet: say when each one applies", minutes: 15, tab: "/formulas" });
       tasks.push({ kind: "quiz", title: "One short quiz to warm up, then stop", minutes: 10, tab: "/quiz" });
@@ -164,7 +171,7 @@ export function buildPlan(info: ExamInfo, input: PlanInput): PlanDay[] {
       if (mockDays.has(left)) {
         tasks.push({ kind: "mock", title: `Sit a ${info.mockMinutes}-minute mock exam, timed, no notes`, minutes: info.mockMinutes, tab: "/exam" });
       } else {
-        if (mockDays.has(left + 1)) {
+        if (mockDays.has(left + 1) && (d > 0 || input.hadMock)) {
           tasks.push({ kind: "debrief", title: "Go over yesterday's mock: redo every question where you lost marks, with the tutor", minutes: 30, tab: "/tutor" });
         }
         const learn = Math.min(newPerDay, newLeft);

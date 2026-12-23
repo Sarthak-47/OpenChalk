@@ -1,29 +1,47 @@
 import { describe, expect, it } from "vitest";
-import { nextHelp } from "./policy";
+import { advance, directive, FRESH, readPlainly, type TutorState } from "./policy";
 
-describe("attempt-first help ladder", () => {
-  it("starts with a guiding question, not an answer", () => {
-    expect(nextHelp({ attempts: 0, given: null }, { kind: "ask_for_help" })).toBe("question");
+const open: TutorState = { tries: 0, step: 0, asked: "What is the current?", expected: "3 mA", plan: { goal: "Ohm's law", steps: ["the law", "series circuits"] } };
+
+describe("reading the student", () => {
+  it("teaches when asked to teach, instead of asking a question back", () => {
+    expect(readPlainly("Teach me: eigenvalues", FRESH)).toBe("teach");
+    expect(directive("teach", FRESH, "guided")).toMatch(/do not start with a question/);
   });
-
-  it("gives no help when the attempt is correct", () => {
-    expect(nextHelp({ attempts: 0, given: null }, { kind: "attempt", correct: true })).toBeNull();
+  it("tells help, confusion and 'just tell me' apart", () => {
+    expect(readPlainly("I'm lost", open)).toBe("confused");
+    expect(readPlainly("idk", open)).toBe("confused");
+    expect(readPlainly("can I get a hint", open)).toBe("hint");
+    expect(readPlainly("Show me the next step.", open)).toBe("next_step");
+    expect(readPlainly("just tell me the answer", open)).toBe("show_me");
+    expect(readPlainly("show me", open)).toBe("show_me");
+    expect(readPlainly("Quiz me on: Ohm's law", FRESH)).toBe("teach");
+    expect(readPlainly("ok, go on", open)).toBe("go_on");
+    expect(readPlainly("why do we divide?", open)).toBe("question");
   });
-
-  it("escalates one rung at a time", () => {
-    expect(nextHelp({ attempts: 1, given: "question" }, { kind: "attempt", correct: false })).toBe("hint");
+  it("leaves real answers to be judged", () => {
+    for (const m of ["3 mA", "I = 12/4000 = 0.003", "the current is lost in the resistor so it drops"]) expect(readPlainly(m, open), m).toBeNull();
   });
-
-  it("refuses the full solution before two attempts", () => {
-    expect(nextHelp({ attempts: 0, given: "partial_step" }, { kind: "ask_for_help" })).toBe("partial_step");
+  it("does not take a message for an answer when nothing was asked", () => {
+    expect(readPlainly("The matrix has a zero determinant", FRESH)).toBe("question");
   });
+});
 
-  it("gives the solution after two wrong attempts", () => {
-    expect(nextHelp({ attempts: 1, given: "partial_step" }, { kind: "attempt", correct: false })).toBe("solution");
+describe("the lesson moves on", () => {
+  it("goes to the next step when right, and recaps after the last", () => {
+    let s = advance(open, "right");
+    expect(directive("right", s, "guided")).toContain("series circuits");
+    s = advance(s, "right");
+    expect(directive("right", s, "guided")).toMatch(/recap/);
   });
-
-  it("'show me' needs at least one attempt", () => {
-    expect(nextHelp({ attempts: 0, given: null }, { kind: "show_me" })).toBe("question");
-    expect(nextHelp({ attempts: 1, given: null }, { kind: "show_me" })).toBe("solution");
+  it("gives more help with each wrong try, and the solution on the third", () => {
+    let s = open;
+    const seen = [1, 2, 3].map(() => ((s = advance(s, "wrong")), directive("wrong", s, "guided")));
+    expect(seen[0]).toMatch(/what kind of slip/);
+    expect(seen[1]).toMatch(/do the first step/);
+    expect(seen[2]).toMatch(/full solution/);
+  });
+  it("never quizzes in explain mode", () => {
+    expect(directive("go_on", open, "explain")).toMatch(/Do not quiz/);
   });
 });

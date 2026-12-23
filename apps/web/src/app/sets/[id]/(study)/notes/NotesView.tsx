@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Cite } from "@/components/Cite";
 import { useGenerate } from "@/components/Generate";
 import { Md } from "@/components/Md";
 import { NeedSources, PageHead } from "@/components/PageHead";
+import { postJson } from "@/lib/client";
 import type { NoteLevel, Notes } from "@/lib/generate";
 
 const LEVELS: [NoteLevel, string][] = [
@@ -17,6 +18,8 @@ export function NotesView({ setId, initial, hasSources }: { setId: string; initi
   const [notes, setNotes] = useState(initial);
   const [level, setLevel] = useState<NoteLevel>(initial?.level ?? "standard");
   const [editing, setEditing] = useState<string | null>(null);
+  const [problem, setProblem] = useState("");
+  const before = useRef<Notes | null>(null);
   const gen = useGenerate<Notes>(setId);
 
   const weak = notes?.sections.flatMap((s) => s.points).filter((p) => !p.citation?.verified).length ?? 0;
@@ -28,9 +31,30 @@ export function NotesView({ setId, initial, hasSources }: { setId: string; initi
     setNotes(next);
   }
 
-  async function save() {
+  function open(key: string) {
+    before.current = notes;
+    setEditing(key);
+  }
+
+  function cancel() {
+    setNotes(before.current);
     setEditing(null);
-    await fetch(`/api/sets/${setId}/artifact`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "notes", value: notes }) });
+  }
+
+  async function save() {
+    setProblem("");
+    try {
+      await postJson(`/api/sets/${setId}/artifact`, { kind: "notes", value: notes }, "PUT");
+      setEditing(null);
+    } catch (e) {
+      setProblem(`Your change was not saved: ${(e as Error).message}`);
+    }
+  }
+
+  async function write() {
+    if (notes && !confirm("Write the notes again? This replaces them, with any changes you made.")) return;
+    const n = await gen.run({ kind: "notes", level });
+    if (n) setNotes(n);
   }
 
   return (
@@ -42,7 +66,7 @@ export function NotesView({ setId, initial, hasSources }: { setId: string; initi
             <a className="btn ghost" href={`/api/sets/${setId}/export?what=notes&format=md`}>Markdown</a>
           </>
         )}
-        <button className={notes ? "" : "primary"} disabled={gen.busy || !hasSources} onClick={async () => { const n = await gen.run({ kind: "notes", level }); if (n) setNotes(n); }}>
+        <button className={notes ? "" : "primary"} disabled={gen.busy || !hasSources} onClick={write}>
           {notes ? "Write them again" : "Write my notes"}
         </button>
       </PageHead>
@@ -54,6 +78,7 @@ export function NotesView({ setId, initial, hasSources }: { setId: string; initi
         </div>
         {notes && level !== notes.level && <p className="small muted no-print">Write them again to get this version.</p>}
         {gen.status}
+        {problem && <p className="notice bad small" role="alert">{problem}</p>}
         {!hasSources && <NeedSources setId={setId} what="Notes are written" />}
         {notes && (
           <>
@@ -69,12 +94,14 @@ export function NotesView({ setId, initial, hasSources }: { setId: string; initi
                         <li key={key}>
                           {editing === key ? (
                             <span className="row top">
-                              <textarea value={p.text} onChange={(e) => edit(si, pi, e.target.value)} className="grow" autoFocus />
+                              <textarea value={p.text} onChange={(e) => edit(si, pi, e.target.value)} className="grow" autoFocus aria-label="Edit this point" onKeyDown={(e) => { if (e.key === "Escape") cancel(); }} />
                               <button onClick={save}>Save</button>
+                              <button className="ghost" onClick={cancel}>Cancel</button>
                             </span>
                           ) : (
-                            <span onDoubleClick={() => setEditing(key)} title="Double-click to edit">
-                              <Md text={p.text} inline /> <Cite c={p.citation} />
+                            <span onDoubleClick={() => open(key)}>
+                              <Md text={p.text} inline /> <Cite c={p.citation} />{" "}
+                              <button className="ghost small no-print edit-point" onClick={() => open(key)} aria-label={`Edit: ${p.text.slice(0, 60)}`}>Edit</button>
                             </span>
                           )}
                         </li>
@@ -84,7 +111,7 @@ export function NotesView({ setId, initial, hasSources }: { setId: string; initi
                 </section>
               ))}
             </article>
-            <p className="small muted no-print">Double-click any point to edit it. Hover a source to see the quote.</p>
+            <p className="small muted no-print">Hover a source to see the quote.</p>
           </>
         )}
       </div>
