@@ -1,4 +1,3 @@
-import { cancelSignal } from "../llm/cancel";
 import { engineUrl } from "../settings";
 
 /**
@@ -37,7 +36,7 @@ export async function transcribeRecording(
       method: "POST",
       headers: { "content-type": "application/octet-stream" },
       body: bytes as unknown as BodyInit,
-      signal: signal ?? cancelSignal(),
+      signal,
     });
   } catch (e) {
     if ((e as Error).name === "AbortError") throw e;

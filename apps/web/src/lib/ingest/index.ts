@@ -1,6 +1,8 @@
 import type { DatabaseSync } from "node:sqlite";
+import { toBase64 } from "../bytes";
 import { addSource, type Source } from "../db";
 import { chat, type ProviderConfig } from "../llm/providers";
+import { cancelSignal } from "../llm/cancel";
 import { transcribeRecording } from "../math/engine";
 import { chunkSegments, type Segment } from "./chunk";
 import { detectKind, extract, extractPlainText } from "./extract";
@@ -27,7 +29,7 @@ export async function transcribeImage(cfg: ProviderConfig, dataUrl: string, sign
 }
 
 export function toDataUrl(bytes: Uint8Array, mime: string): string {
-  return `data:${mime};base64,${Buffer.from(bytes).toString("base64")}`;
+  return `data:${mime};base64,${toBase64(bytes)}`;
 }
 
 const MIN_PAGE_TEXT = 40;
@@ -74,7 +76,7 @@ export async function ingestFile(
         last = pct;
         progress(`Transcribing ${file.name}: ${pct}%`);
       }
-    });
+    }, cancelSignal(cfg));
   } else if (kind === "image") {
     progress(`Reading ${file.name} with the vision model…`);
     const mime = file.type || `image/${file.name.split(".").pop()?.toLowerCase().replace("jpg", "jpeg")}`;

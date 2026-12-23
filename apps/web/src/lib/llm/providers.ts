@@ -85,7 +85,7 @@ async function post(url: string, body: unknown, parsed: ProviderConfig, model: s
       ...(parsed.apiKey ? { authorization: `Bearer ${parsed.apiKey}` } : {}),
     },
     body: JSON.stringify(body),
-    signal: (opts.signal ?? cancelSignal()),
+    signal: opts.signal,
   }).catch((e: Error) => {
     if (e.name === "AbortError" || e.name === "TimeoutError") throw e;
     throw new Error(`Cannot reach ${name} at ${resolveBaseUrl(parsed)}. ${PROVIDERS[parsed.provider].needsKey ? "Check your internet connection" : `Start ${name}`}, or choose another model in Settings.`);
@@ -181,9 +181,10 @@ async function* openAiDeltas(cfg: ProviderConfig, messages: ChatMessage[], opts:
 
 /** The whole reply. Always streamed underneath, so a slow model never times out. */
 async function completeRaw(cfg: ProviderConfig, messages: ChatMessage[], opts: CallOpts, schema?: unknown) {
+  opts = { ...opts, signal: opts.signal ?? cancelSignal(cfg) };
   if (cfg.provider === "anthropic") {
     const { parsed, model } = prepare(cfg, opts);
-    return claudeComplete(parsed.apiKey!, model, messages, (opts.signal ?? cancelSignal()));
+    return claudeComplete(parsed.apiKey!, model, messages, opts.signal);
   }
   const constrained = schema && (cfg.provider === "lmstudio" || cfg.provider === "openai");
   const deltas =
@@ -287,9 +288,10 @@ export async function* filterThinking(deltas: AsyncIterable<string>): AsyncGener
 
 /** Stream text deltas. Thinking blocks are filtered out. */
 export function chatStream(cfg: ProviderConfig, messages: ChatMessage[], opts: CallOpts = {}): AsyncGenerator<string> {
+  opts = { ...opts, signal: opts.signal ?? cancelSignal(cfg) };
   if (cfg.provider === "anthropic") {
     const { parsed, model } = prepare(cfg, opts);
-    return claudeStream(parsed.apiKey!, model, messages, (opts.signal ?? cancelSignal()));
+    return claudeStream(parsed.apiKey!, model, messages, opts.signal);
   }
   return filterThinking(cfg.provider === "ollama" ? ollamaDeltas(cfg, messages, opts) : openAiDeltas(cfg, messages, opts));
 }

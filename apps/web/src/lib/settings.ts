@@ -1,5 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { getSetting, setSetting } from "./db";
+import { withCancel } from "./llm/cancel";
 import { ProviderConfig } from "./llm/providers";
 
 export const DEFAULT_PROVIDER: ProviderConfig = {
@@ -7,10 +8,10 @@ export const DEFAULT_PROVIDER: ProviderConfig = {
   model: process.env.OPENCHALK_MODEL ?? "qwen3.5:9b",
 };
 
-export function getProviderConfig(db: DatabaseSync): ProviderConfig {
+export function getProviderConfig(db: DatabaseSync, signal?: AbortSignal): ProviderConfig {
   const stored = getSetting<ProviderConfig>(db, "provider");
   const parsed = stored ? ProviderConfig.safeParse(stored) : null;
-  return parsed?.success ? parsed.data : DEFAULT_PROVIDER;
+  return withCancel(parsed?.success ? parsed.data : DEFAULT_PROVIDER, signal);
 }
 
 export function saveProviderConfig(db: DatabaseSync, cfg: ProviderConfig): void {

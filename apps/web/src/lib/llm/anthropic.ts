@@ -34,7 +34,8 @@ function split(messages: ChatMessage[]) {
 }
 
 function client(apiKey: string) {
-  return new Anthropic({ apiKey });
+  // On the website the student's own key goes from their browser straight to Anthropic.
+  return new Anthropic({ apiKey, dangerouslyAllowBrowser: typeof process === "undefined" });
 }
 
 function params(model: string, messages: ChatMessage[]) {

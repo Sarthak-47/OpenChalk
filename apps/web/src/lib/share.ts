@@ -1,5 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
+import { toBase64 } from "./bytes";
 import { insertCards, listCards } from "./cards";
 import { addSource, createStudySet, deleteStudySet, getArtifact, getStudySet, listSources, saveArtifact, setSourcePaper, sourceChunks } from "./db";
 import { NOTE_LEVELS } from "./generate";
@@ -106,7 +107,7 @@ export function exportSet(db: DatabaseSync, setId: string, opts: { sources: bool
   for (const c of cards) {
     const id = c.occlusion?.image;
     const img = id && !images[id] ? getImage(db, id) : null;
-    if (id && img) images[id] = `data:${img.mime};base64,${Buffer.from(img.data).toString("base64")}`;
+    if (id && img) images[id] = `data:${img.mime};base64,${toBase64(img.data)}`;
   }
   const artifacts: Shared["artifacts"] = {};
   for (const kind of KINDS) {

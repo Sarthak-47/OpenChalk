@@ -85,7 +85,7 @@ export async function generateNotes(db: DatabaseSync, cfg: ProviderConfig, setId
       ],
       NotesOut,
     ).catch((e: Error) => {
-      if (cancelSignal()?.aborted || (i === wins.length - 1 && sections.length === 0)) throw e;
+      if (cancelSignal(cfg)?.aborted || (i === wins.length - 1 && sections.length === 0)) throw e;
       missing++;
       return { sections: [] };
     });

@@ -143,7 +143,7 @@ async function readUpTo(res: Response, max: number, message: string): Promise<Ui
     if (size > max) throw new Error(message); // leaving the loop cancels the download
     parts.push(part);
   }
-  return new Uint8Array(Buffer.concat(parts));
+  return new Uint8Array(await new Blob(parts as BlobPart[]).arrayBuffer());
 }
 
 async function fetchText(url: string, signal?: AbortSignal): Promise<{ text: string; type: string; finalUrl: string }> {

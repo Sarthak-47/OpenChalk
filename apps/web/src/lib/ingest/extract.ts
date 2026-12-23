@@ -67,7 +67,7 @@ export async function extractPptx(data: Uint8Array): Promise<Segment[]> {
 
 export async function extractDocx(data: Uint8Array): Promise<Segment[]> {
   const mammoth = await import("mammoth");
-  const { value } = await mammoth.extractRawText({ buffer: Buffer.from(data) });
+  const { value } = await mammoth.extractRawText(typeof Buffer === "undefined" ? ({ arrayBuffer: data.slice().buffer } as unknown as { buffer: Buffer }) : { buffer: Buffer.from(data) });
   // Group paragraphs into numbered sections so citations stay findable.
   const paras = value.split(/\n+/).map((p) => p.trim()).filter(Boolean);
   const out: Segment[] = [];

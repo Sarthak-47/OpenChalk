@@ -23,7 +23,7 @@ export async function POST(req: Request, { params }: Ctx) {
   const title = String(form.get("title") ?? "").trim() || "Pasted text";
   const url = String(form.get("url") ?? "").trim();
   if (files.length === 0 && !text && !url) return jsonError("Choose a file, paste some text or add a link.");
-  const cfg = getProviderConfig(db);
+  const cfg = getProviderConfig(db, req.signal);
 
   return ndjson(async (send) => {
     const added: { name: string; chunks: number }[] = [];

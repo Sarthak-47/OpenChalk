@@ -25,7 +25,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (!getStudySet(db, id)) return jsonError("Study set not found", 404);
   const body = Body.safeParse(await req.json().catch(() => null));
   if (!body.success) return jsonError("Unknown kind.");
-  const cfg = getProviderConfig(db);
+  const cfg = getProviderConfig(db, req.signal);
   // Two tabs, or a double click, must not write the same thing twice.
   const job = `${id}:${body.data.kind}`;
   if (running.has(job)) return jsonError("This is already being made. Wait for it to finish.", 409);

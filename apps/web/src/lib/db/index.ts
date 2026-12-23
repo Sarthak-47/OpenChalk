@@ -1,6 +1,5 @@
-import { mkdirSync } from "node:fs";
-import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync } from "node:sqlite";
+import { connect } from "./connect";
 import { looksLikePaper } from "../exam-map";
 
 /**
@@ -93,9 +92,7 @@ CREATE TABLE IF NOT EXISTS tutor_messages (
 let shared: DatabaseSync | null = null;
 
 export function openDb(file?: string): DatabaseSync {
-  const target = file ?? path.join(process.env.OPENCHALK_DATA_DIR ?? path.resolve(process.cwd(), "data"), "openchalk.db");
-  if (target !== ":memory:") mkdirSync(path.dirname(target), { recursive: true });
-  const db = new DatabaseSync(target);
+  const db = connect(file);
   db.exec("PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;");
   db.exec(SCHEMA);
   // Columns added since the first version, for libraries made before them.

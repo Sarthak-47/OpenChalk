@@ -1,4 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
+import { fromBase64 } from "./bytes";
 import { insertCards } from "./cards";
 import type { Box, Occlusion } from "./occlusion-shared";
 
@@ -10,7 +11,7 @@ export function saveImage(db: DatabaseSync, setId: string, dataUrl: string): str
   const m = /^data:([a-z/+.-]+);base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl);
   if (!m || !MIMES.includes(m[1])) throw new Error("Use a JPEG, PNG or WebP picture.");
   const id = crypto.randomUUID();
-  db.prepare("INSERT INTO images (id, study_set_id, mime, data) VALUES (?, ?, ?, ?)").run(id, setId, m[1], Buffer.from(m[2], "base64"));
+  db.prepare("INSERT INTO images (id, study_set_id, mime, data) VALUES (?, ?, ?, ?)").run(id, setId, m[1], fromBase64(m[2]));
   return id;
 }
 

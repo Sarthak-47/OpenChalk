@@ -1,5 +1,3 @@
-import { withCancel } from "./llm/cancel";
-
 /** Server helpers for route handlers. */
 
 export function jsonError(message: string, status = 400): Response {
@@ -22,7 +20,7 @@ export function ndjson(work: (send: (obj: unknown) => void, signal: AbortSignal)
         }
       };
       try {
-        const result = await withCancel(signal, () => work(send, signal));
+        const result = await work(send, signal);
         send({ type: "done", result });
       } catch (e) {
         if (!signal.aborted) send({ type: "error", error: (e as Error).message });
