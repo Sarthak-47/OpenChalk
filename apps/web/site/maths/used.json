@@ -1,0 +1,1744 @@
+[
+ {
+  "name": "test-0",
+  "job": "compute",
+  "args": [
+   [
+    "A = [[4,1],[2,3]]",
+    "eigenvals(A)"
+   ]
+  ]
+ },
+ {
+  "name": "test-1",
+  "job": "compute",
+  "args": [
+   [
+    "inv([[2,1,1],[1,3,2],[1,0,0]])"
+   ]
+  ]
+ },
+ {
+  "name": "test-2",
+  "job": "compute",
+  "args": [
+   [
+    "X = design([1,2,3,4])",
+    "lstsq(X, [2,3,5,6])"
+   ]
+  ]
+ },
+ {
+  "name": "test-3",
+  "job": "compute",
+  "args": [
+   [
+    "softmax([2, 1, 0.1])"
+   ]
+  ]
+ },
+ {
+  "name": "test-4",
+  "job": "compute",
+  "args": [
+   [
+    "h = sigmoid(0.5)",
+    "o = 0.5*h",
+    "(o - 1)*h"
+   ]
+  ]
+ },
+ {
+  "name": "test-5",
+  "job": "compute",
+  "args": [
+   [
+    "entropy([9, 5])"
+   ]
+  ]
+ },
+ {
+  "name": "test-6",
+  "job": "compute",
+  "args": [
+   [
+    "kl([0.5,0.5],[0.9,0.1])"
+   ]
+  ]
+ },
+ {
+  "name": "test-7",
+  "job": "compute",
+  "args": [
+   [
+    "f = x^3 + 2*x*y + y^2",
+    "det(subs(hessian(f,[x,y]), x, 1, y, 2))"
+   ]
+  ]
+ },
+ {
+  "name": "test-8",
+  "job": "compute",
+  "args": [
+   [
+    "integrate(x^2*exp(-x), x, 0, oo)"
+   ]
+  ]
+ },
+ {
+  "name": "test-9",
+  "job": "compute",
+  "args": [
+   [
+    "singvals([[3,0],[4,5]])"
+   ]
+  ]
+ },
+ {
+  "name": "test-10",
+  "job": "compute",
+  "args": [
+   [
+    "0.01*0.95/(0.01*0.95 + 0.99*0.1)"
+   ]
+  ]
+ },
+ {
+  "name": "test-11",
+  "job": "compute",
+  "args": [
+   [
+    "50 + normal_inv(0.975)*12/sqrt(36)"
+   ]
+  ]
+ },
+ {
+  "name": "test-12",
+  "job": "compute",
+  "args": [
+   [
+    "conv([[1,2,3],[4,5,6],[7,8,9]], [[1,0],[0,-1]])"
+   ]
+  ]
+ },
+ {
+  "name": "test-13",
+  "job": "compute",
+  "args": [
+   [
+    "eigenvals([[2,1,0],[1,3,1],[0,1,4]])"
+   ]
+  ]
+ },
+ {
+  "name": "test-14",
+  "job": "compute",
+  "args": [
+   [
+    "svar([2,4,4,4,5,5,7,9])"
+   ]
+  ]
+ },
+ {
+  "name": "test-15",
+  "job": "compute",
+  "args": [
+   [
+    "np.linalg.det([[1,2],[3,4]])"
+   ]
+  ]
+ },
+ {
+  "name": "test-16",
+  "job": "compute",
+  "args": [
+   [
+    "diff(x^2*sin(x), x)"
+   ]
+  ]
+ },
+ {
+  "name": "test-17",
+  "job": "compute",
+  "args": [
+   [
+    "__import__('os')"
+   ]
+  ]
+ },
+ {
+  "name": "test-18",
+  "job": "compute",
+  "args": [
+   [
+    "().__class__"
+   ]
+  ]
+ },
+ {
+  "name": "test-19",
+  "job": "compute",
+  "args": [
+   [
+    "open('x')"
+   ]
+  ]
+ },
+ {
+  "name": "test-20",
+  "job": "compute",
+  "args": [
+   [
+    "'a'*9"
+   ]
+  ]
+ },
+ {
+  "name": "test-21",
+  "job": "compute",
+  "args": [
+   [
+    "(lambda: 1)()"
+   ]
+  ]
+ },
+ {
+  "name": "test-22",
+  "job": "compute",
+  "args": [
+   [
+    "[x for x in [1] if x]"
+   ]
+  ]
+ },
+ {
+  "name": "test-23",
+  "job": "compute",
+  "args": [
+   [
+    "9^9^9"
+   ]
+  ]
+ },
+ {
+  "name": "test-24",
+  "job": "compute",
+  "args": [
+   [
+    "A.__dict__"
+   ]
+  ]
+ },
+ {
+  "name": "test-25",
+  "job": "compute",
+  "args": [
+   [
+    "import os"
+   ]
+  ]
+ },
+ {
+  "name": "test-26",
+  "job": "compute",
+  "args": [
+   [
+    "f'{1}'"
+   ]
+  ]
+ },
+ {
+  "name": "test-27",
+  "job": "compute",
+  "args": [
+   [
+    "exec(1)"
+   ]
+  ]
+ },
+ {
+  "name": "test-28",
+  "job": "compute",
+  "args": [
+   [
+    "eye(5000)"
+   ]
+  ]
+ },
+ {
+  "name": "test-29",
+  "job": "compute",
+  "args": [
+   [
+    "factorial(10^9)"
+   ]
+  ]
+ },
+ {
+  "name": "test-30",
+  "job": "compute",
+  "args": [
+   [
+    "foo(1)",
+    "1+1"
+   ]
+  ]
+ },
+ {
+  "name": "test-31",
+  "job": "compute",
+  "args": [
+   [
+    "f = diff((w-3)^2, w)",
+    "w_1 = 0 - 0.1 * f.subs(w, 0)",
+    "lambda = 2",
+    "lambda * 3"
+   ]
+  ]
+ },
+ {
+  "name": "test-32",
+  "job": "compute",
+  "args": [
+   [
+    "x = [2, 4, 4, 4, 5, 5, 7, 9]",
+    "mu = sum(x) / 8",
+    "s = sum((v - mu)^2 for v in x) / len(x)",
+    "p = [0.5, 0.5]; q = [0.9, 0.1]; r = p / q",
+    "sum(p * log(r))",
+    "sum(a*log(a/b) for a, b in zip(p, q))",
+    "int(2x * exp(-x), x, lower=0, upper=oo)",
+    "1e-3 * 2(3)"
+   ]
+  ]
+ },
+ {
+  "name": "test-33",
+  "job": "compute",
+  "args": [
+   [
+    "sum(k for k in range(100000))",
+    "[a for a in [1] if a]",
+    "[[a for a in range(200)] for b in range(200) for c in range(200)]"
+   ]
+  ]
+ },
+ {
+  "name": "test-34",
+  "job": "compute",
+  "args": [
+   [
+    "sort([1, 2])",
+    "eigenval([[1, 0], [0, 2]])"
+   ]
+  ]
+ },
+ {
+  "name": "test-35",
+  "job": "compute",
+  "args": [
+   [
+    "data = [2, 4, 6]",
+    "mean = mean(data)",
+    "var = sum((x - mean)^2 for x in data) / 2",
+    "[mean, var]"
+   ]
+  ]
+ },
+ {
+  "name": "test-36",
+  "job": "compute",
+  "args": [
+   [
+    "x, y, lam = solve([y - lam, x - 2*lam, x + 2*y - 8], [x, y, lam])",
+    "[x, y, x*y]"
+   ]
+  ]
+ },
+ {
+  "name": "test-37",
+  "job": "compute",
+  "args": [
+   [
+    "solve([a + b == 3, a - b == 1], [a, b])"
+   ]
+  ]
+ },
+ {
+  "name": "test-38",
+  "job": "compute",
+  "args": [
+   [
+    "stationary([[0.9, 0.1], [0.5, 0.5]])"
+   ]
+  ]
+ },
+ {
+  "name": "test-39",
+  "job": "compute",
+  "args": [
+   [
+    "stationary([[0.9, 0.2], [0.5, 0.5]])"
+   ]
+  ]
+ },
+ {
+  "name": "test-40",
+  "job": "compute",
+  "args": [
+   [
+    "x0 = 2",
+    "f(x) = x^3 - 2*x - 5",
+    "df = diff(f, x)",
+    "x1 = x0 - f(x0)/df(x0)",
+    "x2 = x1 - f(x1)/df(x1)"
+   ]
+  ]
+ },
+ {
+  "name": "test-41",
+  "job": "compute",
+  "args": [
+   [
+    "a = 3",
+    "a(2)"
+   ]
+  ]
+ },
+ {
+  "name": "test-42",
+  "job": "compute",
+  "args": [
+   [
+    "tstat([5.1, 4.9, 5.6, 5.8, 6.0], 5)"
+   ]
+  ]
+ },
+ {
+  "name": "test-43",
+  "job": "compute",
+  "args": [
+   [
+    "kl_normal(1, 2, 0, 1)"
+   ]
+  ]
+ },
+ {
+  "name": "test-44",
+  "job": "compute",
+  "args": [
+   [
+    "roots((4 - k)*(3 - k) - 2)"
+   ]
+  ]
+ },
+ {
+  "name": "test-45",
+  "job": "compute",
+  "args": [
+   [
+    "subs(x^2 + y, [x, y], [3, 1])"
+   ]
+  ]
+ },
+ {
+  "name": "test-46",
+  "job": "compute",
+  "args": [
+   [
+    "g = diff(w^2, w) evaluated at w = 3"
+   ]
+  ]
+ },
+ {
+  "name": "test-47",
+  "job": "compute",
+  "args": [
+   [
+    "dot([1, 0], [[1, 2], [3, 4]])"
+   ]
+  ]
+ },
+ {
+  "name": "test-48",
+  "job": "compute",
+  "args": [
+   [
+    "dot([[1, 2], [3, 4]], [1, 1])"
+   ]
+  ]
+ },
+ {
+  "name": "test-49",
+  "job": "compute",
+  "args": [
+   [
+    "dot([1, 2], [3, 4])"
+   ]
+  ]
+ },
+ {
+  "name": "test-50",
+  "job": "compute",
+  "args": [
+   [
+    "fxy = diff(diff(x^3 + 2xy + y^2, x), y)",
+    "g = diff(2xy, x)",
+    "g.subs({x: 1, y: 2})",
+    "xy = 5",
+    "2xy"
+   ]
+  ]
+ },
+ {
+  "name": "test-51",
+  "job": "compute",
+  "args": [
+   [
+    "x = [2, 0, 1]",
+    "sum((x - 1)^2 for i in range(3)) / 3",
+    "sum((x[i] - 1)^2 for i in range(3)) / 3",
+    "sum(1 for i in range(3))"
+   ]
+  ]
+ },
+ {
+  "name": "test-52",
+  "job": "compute",
+  "args": [
+   [
+    "w = solve(3*w - 6, w)",
+    "v = (w - 3)^2 + 0.5*w^2",
+    "w[0]"
+   ]
+  ]
+ },
+ {
+  "name": "bench-eigen",
+  "job": "compute",
+  "args": [
+   [
+    "eigenvals([[4,1],[2,3]])"
+   ]
+  ],
+  "expected": [
+   5.0,
+   2.0
+  ]
+ },
+ {
+  "name": "bench-inverse",
+  "job": "compute",
+  "args": [
+   [
+    "inv([[2,1,1],[1,3,2],[1,0,0]])"
+   ]
+  ],
+  "expected": [
+   0.0,
+   0.0,
+   1.0,
+   -2.0,
+   1.0,
+   3.0,
+   3.0,
+   -1.0,
+   -5.0
+  ]
+ },
+ {
+  "name": "bench-ols",
+  "job": "compute",
+  "args": [
+   [
+    "X = design([1,2,3,4])",
+    "lstsq(X, [2,3,5,6])"
+   ]
+  ],
+  "expected": [
+   0.5,
+   1.4
+  ]
+ },
+ {
+  "name": "bench-logistic-grad",
+  "job": "compute",
+  "args": [
+   [
+    "w = [0.5,-1]",
+    "x = [1,2]",
+    "p = sigmoid(dot(w,x)+0.5)",
+    "[(p-1)*1, (p-1)*2, p-1]"
+   ]
+  ],
+  "expected": [
+   -0.731059,
+   -1.462117,
+   -0.731059
+  ]
+ },
+ {
+  "name": "bench-backprop",
+  "job": "compute",
+  "args": [
+   [
+    "h = sigmoid(0.1*1+0.2*2)",
+    "o = 0.5*h",
+    "[(o-1)*h, (o-1)*0.5*h*(1-h)*1]"
+   ]
+  ],
+  "expected": [
+   -0.428732,
+   -0.080932
+  ]
+ },
+ {
+  "name": "bench-softmax-ce",
+  "job": "compute",
+  "args": [
+   [
+    "p = softmax([2.0,1.0,0.1])",
+    "L = -log(p[0])",
+    "[p[0],p[1],p[2],L]"
+   ]
+  ],
+  "expected": [
+   0.659001,
+   0.242433,
+   0.098566,
+   0.41703
+  ]
+ },
+ {
+  "name": "bench-bayes",
+  "job": "compute",
+  "args": [
+   [
+    "0.01*0.95/(0.01*0.95 + 0.99*0.1)"
+   ]
+  ],
+  "expected": [
+   0.087558
+  ]
+ },
+ {
+  "name": "bench-pca",
+  "job": "compute",
+  "args": [
+   [
+    "v = eigenvals([[5,2],[2,2]])",
+    "[v[0], v[1], v[0]/sum(v)]"
+   ]
+  ],
+  "expected": [
+   6.0,
+   1.0,
+   0.857143
+  ]
+ },
+ {
+  "name": "bench-info-gain",
+  "job": "compute",
+  "args": [
+   [
+    "entropy([9,5]) - 8/14*entropy([6,2]) - 6/14*entropy([3,3])"
+   ]
+  ],
+  "expected": [
+   0.048127
+  ]
+ },
+ {
+  "name": "bench-grad-descent",
+  "job": "compute",
+  "args": [
+   [
+    "w0 = 0",
+    "w1 = w0 - 0.1*2*(w0-3)",
+    "w2 = w1 - 0.1*2*(w1-3)",
+    "w3 = w2 - 0.1*2*(w2-3)"
+   ]
+  ],
+  "expected": [
+   1.464
+  ]
+ },
+ {
+  "name": "bench-integral",
+  "job": "compute",
+  "args": [
+   [
+    "integrate(x^2*exp(-x), x, 0, oo)"
+   ]
+  ],
+  "expected": [
+   2.0
+  ]
+ },
+ {
+  "name": "bench-mle",
+  "job": "compute",
+  "args": [
+   [
+    "d = [2,4,4,4,5,5,7,9]",
+    "[mean(d), var(d)]"
+   ]
+  ],
+  "expected": [
+   5.0,
+   4.0
+  ]
+ },
+ {
+  "name": "bench-kl",
+  "job": "compute",
+  "args": [
+   [
+    "kl([0.5,0.5],[0.9,0.1])"
+   ]
+  ],
+  "expected": [
+   0.510826
+  ]
+ },
+ {
+  "name": "bench-hessian",
+  "job": "compute",
+  "args": [
+   [
+    "f = x^3 + 2*x*y + y^2",
+    "det(subs(hessian(f,[x,y]), x, 1, y, 2))"
+   ]
+  ],
+  "expected": [
+   8.0
+  ]
+ },
+ {
+  "name": "bench-ci",
+  "job": "compute",
+  "args": [
+   [
+    "z = normal_inv(0.975)",
+    "[50 - z*12/sqrt(36), 50 + z*12/sqrt(36)]"
+   ]
+  ],
+  "expected": [
+   46.08,
+   53.92
+  ]
+ },
+ {
+  "name": "bench-svd",
+  "job": "compute",
+  "args": [
+   [
+    "singvals([[3,0],[4,5]])"
+   ]
+  ],
+  "expected": [
+   6.708204,
+   2.236068
+  ]
+ },
+ {
+  "name": "bench-ridge",
+  "job": "compute",
+  "args": [
+   [
+    "X = [[1,2],[3,4],[5,6]]",
+    "y = [1,2,3]",
+    "inv(matmul(transpose(X),X) + eye(2)) * transpose(X) * y"
+   ]
+  ],
+  "expected": [
+   0.189655,
+   0.344828
+  ]
+ },
+ {
+  "name": "bench-gauss-kl",
+  "job": "compute",
+  "args": [
+   [
+    "kl_normal(1,2,0,1)"
+   ]
+  ],
+  "expected": [
+   1.306853
+  ]
+ },
+ {
+  "name": "bench-lagrange",
+  "job": "compute",
+  "args": [
+   [
+    "x, y, lam = solve([y - lam, x - 2*lam, x + 2*y - 8], [x, y, lam])",
+    "[x, y, x*y]"
+   ]
+  ],
+  "expected": [
+   4.0,
+   2.0,
+   8.0
+  ]
+ },
+ {
+  "name": "bench-markov",
+  "job": "compute",
+  "args": [
+   [
+    "stationary([[0.9,0.1],[0.5,0.5]])"
+   ]
+  ],
+  "expected": [
+   0.833333,
+   0.166667
+  ]
+ },
+ {
+  "name": "bench-newton",
+  "job": "compute",
+  "args": [
+   [
+    "x0 = 2",
+    "f(x) = x^3 - 2*x - 5",
+    "df = diff(f, x)",
+    "x1 = x0 - f(x0)/df(x0)",
+    "x2 = x1 - f(x1)/df(x1)"
+   ]
+  ],
+  "expected": [
+   2.094568
+  ]
+ },
+ {
+  "name": "bench-softmax-jac",
+  "job": "compute",
+  "args": [
+   [
+    "p = softmax([1,2,3])",
+    "[p[0]*(1-p[0]), -p[0]*p[1]]"
+   ]
+  ],
+  "expected": [
+   0.081925,
+   -0.022033
+  ]
+ },
+ {
+  "name": "bench-beta-post",
+  "job": "compute",
+  "args": [
+   [
+    "[(2+7)/(4+10), (9-1)/(14-2)]"
+   ]
+  ],
+  "expected": [
+   0.642857,
+   0.666667
+  ]
+ },
+ {
+  "name": "bench-conv",
+  "job": "compute",
+  "args": [
+   [
+    "conv([[1,2,3],[4,5,6],[7,8,9]], [[1,0],[0,-1]])"
+   ]
+  ],
+  "expected": [
+   -4.0,
+   -4.0,
+   -4.0,
+   -4.0
+  ]
+ },
+ {
+  "name": "bench-ttest",
+  "job": "compute",
+  "args": [
+   [
+    "tstat([5.1,4.9,5.6,5.8,6.0],5)"
+   ]
+  ],
+  "expected": [
+   2.304074
+  ]
+ },
+ {
+  "name": "bench-adam",
+  "job": "compute",
+  "args": [
+   [
+    "m = 0.1*2",
+    "v = 0.001*4",
+    "1 - 0.1*(m/(1-0.9))/sqrt(v/(1-0.999))"
+   ]
+  ],
+  "expected": [
+   0.9
+  ]
+ },
+ {
+  "name": "bench-cov-mat",
+  "job": "compute",
+  "args": [
+   [
+    "a = [2,0,1]",
+    "b = [4,2,3]",
+    "[[cov(a,a),cov(a,b)],[cov(b,a),cov(b,b)]]"
+   ]
+  ],
+  "expected": [
+   0.666667,
+   0.666667,
+   0.666667,
+   0.666667
+  ]
+ },
+ {
+  "name": "bench-double-int",
+  "job": "compute",
+  "args": [
+   [
+    "g = integrate(x*y^2, x, 0, 2)",
+    "integrate(g, y, 0, 3)"
+   ]
+  ],
+  "expected": [
+   18.0
+  ]
+ },
+ {
+  "name": "bench-det",
+  "job": "compute",
+  "args": [
+   [
+    "A = [[2,1,0],[1,3,1],[0,1,4]]",
+    "[det(A), trace(A)]"
+   ]
+  ],
+  "expected": [
+   18.0,
+   9.0
+  ]
+ },
+ {
+  "name": "bench-proj",
+  "job": "compute",
+  "args": [
+   [
+    "a = [1,1,0]",
+    "b = [1,2,3]",
+    "dot(a,b)/dot(a,a)*a"
+   ]
+  ],
+  "expected": [
+   1.5,
+   1.5,
+   0.0
+  ]
+ },
+ {
+  "name": "bench-poisson",
+  "job": "compute",
+  "args": [
+   [
+    "poisson_pmf(5,3)"
+   ]
+  ],
+  "expected": [
+   0.100819
+  ]
+ },
+ {
+  "name": "bench-f1",
+  "job": "compute",
+  "args": [
+   [
+    "p = 40/50",
+    "r = 40/60",
+    "[p, r, 2*p*r/(p+r)]"
+   ]
+  ],
+  "expected": [
+   0.8,
+   0.666667,
+   0.727273
+  ]
+ },
+ {
+  "name": "bench-chi2",
+  "job": "compute",
+  "args": [
+   [
+    "sum((o-10)^2/10 for o in [8,12,9,11,6,14])"
+   ]
+  ],
+  "expected": [
+   4.2
+  ]
+ },
+ {
+  "name": "bench-momentum",
+  "job": "compute",
+  "args": [
+   [
+    "w0 = 1",
+    "v1 = 2*w0",
+    "w1 = w0 - 0.1*v1",
+    "v2 = 0.9*v1 + 2*w1",
+    "w2 = w1 - 0.1*v2"
+   ]
+  ],
+  "expected": [
+   0.46
+  ]
+ },
+ {
+  "name": "bench-rbf",
+  "job": "compute",
+  "args": [
+   [
+    "exp(-0.1*((1-3)^2 + (2-3)^2))"
+   ]
+  ],
+  "expected": [
+   0.606531
+  ]
+ },
+ {
+  "name": "bench-attention",
+  "job": "compute",
+  "args": [
+   [
+    "q = [1,0]",
+    "s = [1/sqrt(2), 0]",
+    "dot(softmax(s), [1,3])"
+   ]
+  ],
+  "expected": [
+   1.660477
+  ]
+ },
+ {
+  "name": "bench-gini",
+  "job": "compute",
+  "args": [
+   [
+    "[1 - (30/40)^2 - (10/40)^2, entropy([30,10])]"
+   ]
+  ],
+  "expected": [
+   0.375,
+   0.811278
+  ]
+ },
+ {
+  "name": "bench-corr",
+  "job": "compute",
+  "args": [
+   [
+    "corr([1,2,3,4],[2,4,5,9])"
+   ]
+  ],
+  "expected": [
+   0.964764
+  ]
+ },
+ {
+  "name": "bench-taylor",
+  "job": "compute",
+  "args": [
+   [
+    "t = taylor(log(1+x), x, 0, 3)",
+    "subs(t, x, 0.2)"
+   ]
+  ],
+  "expected": [
+   0.18
+  ]
+ },
+ {
+  "name": "bench-exp-mle",
+  "job": "compute",
+  "args": [
+   [
+    "d = [2,3,7]",
+    "l = 1/mean(d)",
+    "[l, 3*log(l) - l*sum(d)]"
+   ]
+  ],
+  "expected": [
+   0.25,
+   -7.158883
+  ]
+ },
+ {
+  "name": "bench-mse-grad",
+  "job": "compute",
+  "args": [
+   [
+    "L = ((w*1+b-2)^2 + (w*2+b-3)^2)/2",
+    "g = grad(L,[w,b])",
+    "subs(g, w, 0, b, 0)"
+   ]
+  ],
+  "expected": [
+   -8.0,
+   -5.0
+  ]
+ },
+ {
+  "name": "bench-limit",
+  "job": "compute",
+  "args": [
+   [
+    "limit((1-cos(x))/x^2, x, 0)"
+   ]
+  ],
+  "expected": [
+   0.5
+  ]
+ },
+ {
+  "name": "bench-rank",
+  "job": "compute",
+  "args": [
+   [
+    "A = [[1,2,3],[2,4,6],[1,0,1]]",
+    "[rank(A), det(A)]"
+   ]
+  ],
+  "expected": [
+   2.0,
+   0.0
+  ]
+ },
+ {
+  "name": "bench-binom",
+  "job": "compute",
+  "args": [
+   [
+    "binom_cdf(1, 20, 0.05)"
+   ]
+  ],
+  "expected": [
+   0.73584
+  ]
+ },
+ {
+  "name": "bench-knn",
+  "job": "compute",
+  "args": [
+   [
+    "d = [1,2,3] - [4,6,3]",
+    "[norm(d), sum(abs(d))]"
+   ]
+  ],
+  "expected": [
+   5.0,
+   7.0
+  ]
+ },
+ {
+  "name": "bench-weighted-var",
+  "job": "compute",
+  "args": [
+   [
+    "m = 0*0.2 + 1*0.5 + 2*0.3",
+    "[m, 0.5*1 + 0.3*4 - m^2]"
+   ]
+  ],
+  "expected": [
+   1.1,
+   0.49
+  ]
+ },
+ {
+  "name": "bench-jac",
+  "job": "compute",
+  "args": [
+   [
+    "J = jacobian([x^2-y^2, 2*x*y],[x,y])",
+    "subs(det(J), x, 1, y, 2)"
+   ]
+  ],
+  "expected": [
+   20.0
+  ]
+ },
+ {
+  "name": "bench-gauss-pdf",
+  "job": "compute",
+  "args": [
+   [
+    "S = [[2,0],[0,0.5]]",
+    "v = [1,1]",
+    "exp(-dot(v, inv(S)*v)/2)/(2*pi*sqrt(det(S)))"
+   ]
+  ],
+  "expected": [
+   0.045599
+  ]
+ },
+ {
+  "name": "bench-l2reg",
+  "job": "compute",
+  "args": [
+   [
+    "J = (w-3)^2 + 0.5*w^2",
+    "s = solve(diff(J,w), w)",
+    "[s[0], subs(J, w, s[0])]"
+   ]
+  ],
+  "expected": [
+   2.0,
+   3.0
+  ]
+ },
+ {
+  "name": "bench-cosine",
+  "job": "compute",
+  "args": [
+   [
+    "dot([1,2,2],[2,1,2])/(norm([1,2,2])*norm([2,1,2]))"
+   ]
+  ],
+  "expected": [
+   0.888889
+  ]
+ },
+ {
+  "name": "bench-batchnorm",
+  "job": "compute",
+  "args": [
+   [
+    "b = [2,4,6,8]",
+    "[(x-mean(b))/std(b) for x in b]"
+   ]
+  ],
+  "expected": [
+   -1.341641,
+   -0.447214,
+   0.447214,
+   1.341641
+  ]
+ },
+ {
+  "name": "bench-bayes3",
+  "job": "compute",
+  "args": [
+   [
+    "0.2*0.03/(0.5*0.01+0.3*0.02+0.2*0.03)"
+   ]
+  ],
+  "expected": [
+   0.352941
+  ]
+ },
+ {
+  "name": "bench-ode",
+  "job": "compute",
+  "args": [
+   [
+    "3*exp(-2)"
+   ]
+  ],
+  "expected": [
+   0.406006
+  ]
+ },
+ {
+  "name": "bench-params",
+  "job": "compute",
+  "args": [
+   [
+    "[(5*5*3+1)*16, 32-5+1]"
+   ]
+  ],
+  "expected": [
+   1216.0,
+   28.0
+  ]
+ },
+ {
+  "name": "bench-lu-solve",
+  "job": "compute",
+  "args": [
+   [
+    "solve_linear([[2,1,-1],[-3,-1,2],[-2,1,2]],[8,-11,-3])"
+   ]
+  ],
+  "expected": [
+   2.0,
+   3.0,
+   -1.0
+  ]
+ },
+ {
+  "name": "bench-normal-prob",
+  "job": "compute",
+  "args": [
+   [
+    "normal_cdf(1.5) - normal_cdf(-1)"
+   ]
+  ],
+  "expected": [
+   0.774538
+  ]
+ },
+ {
+  "name": "bench-adagrad",
+  "job": "compute",
+  "args": [
+   [
+    "g = 2*2",
+    "2 - 0.5*g/sqrt(g^2)"
+   ]
+  ],
+  "expected": [
+   1.5
+  ]
+ },
+ {
+  "name": "bench-sigmoid-grad",
+  "job": "compute",
+  "args": [
+   [
+    "subs(diff(sigmoid(z), z), z, 2)"
+   ]
+  ],
+  "expected": [
+   0.104994
+  ]
+ },
+ {
+  "name": "bench-poly-area",
+  "job": "compute",
+  "args": [
+   [
+    "r = solve(x^2 - x - 2, x)",
+    "integrate(x + 2 - x^2, x, -1, 2)"
+   ]
+  ],
+  "expected": [
+   4.5
+  ]
+ },
+ {
+  "name": "bench-perceptron",
+  "job": "compute",
+  "args": [
+   [
+    "p = sigmoid(0.4*2 - 0.6 + 0.1)",
+    "[p, -log(p)]"
+   ]
+  ],
+  "expected": [
+   0.574443,
+   0.554355
+  ]
+ },
+ {
+  "name": "bench-trace-prod",
+  "job": "compute",
+  "args": [
+   [
+    "matmul([[1,2],[3,4]],[[0,1],[1,0]])"
+   ]
+  ],
+  "expected": [
+   2.0,
+   1.0,
+   4.0,
+   3.0
+  ]
+ },
+ {
+  "name": "bench-uniform-var",
+  "job": "compute",
+  "args": [
+   [
+    "m = integrate(x/6, x, 2, 8)",
+    "[m, integrate((x-m)^2/6, x, 2, 8)]"
+   ]
+  ],
+  "expected": [
+   5.0,
+   3.0
+  ]
+ },
+ {
+  "name": "bench-dir-deriv",
+  "job": "compute",
+  "args": [
+   [
+    "g = subs(grad(x^2*y,[x,y]), x, 1, y, 3)",
+    "dot(g,[3,4])/5"
+   ]
+  ],
+  "expected": [
+   4.4
+  ]
+ },
+ {
+  "name": "bench-sample-size",
+  "job": "compute",
+  "args": [
+   [
+    "ceil((1.96*15/2)^2)"
+   ]
+  ],
+  "expected": [
+   217.0
+  ]
+ },
+ {
+  "name": "bench-logsum",
+  "job": "compute",
+  "args": [
+   [
+    "p = softmax([0,0,0,0])",
+    "[p[0], entropy(p, e)]"
+   ]
+  ],
+  "expected": [
+   0.25,
+   1.386294
+  ]
+ },
+ {
+  "name": "bench-pinv",
+  "job": "compute",
+  "args": [
+   [
+    "lstsq([[1],[2],[2]],[1,2,4])"
+   ]
+  ],
+  "expected": [
+   1.444444
+  ]
+ },
+ {
+  "name": "eq-0",
+  "job": "equivalent",
+  "args": [
+   "(x+1)^2",
+   "x^2 + 2x + 1"
+  ]
+ },
+ {
+  "name": "eq-1",
+  "job": "equivalent",
+  "args": [
+   "V/R",
+   "V*R"
+  ]
+ },
+ {
+  "name": "eq-2",
+  "job": "equivalent",
+  "args": [
+   "sin(x)^2 + cos(x)^2",
+   "1"
+  ]
+ },
+ {
+  "name": "eq-3",
+  "job": "equivalent",
+  "args": [
+   "I = V_s/(R_1+R_2)",
+   "V_s/(R_2+R_1)"
+  ]
+ },
+ {
+  "name": "eq-4",
+  "job": "equivalent",
+  "args": [
+   "2*a*b",
+   "a*b*2"
+  ]
+ },
+ {
+  "name": "eq-5",
+  "job": "equivalent",
+  "args": [
+   "x*(x+1)",
+   "x^2+x"
+  ]
+ },
+ {
+  "name": "eq-6",
+  "job": "equivalent",
+  "args": [
+   "exp(a+b)",
+   "exp(a)*exp(b)"
+  ]
+ },
+ {
+  "name": "eq-7",
+  "job": "equivalent",
+  "args": [
+   "log(a*b)",
+   "log(a)+log(b)"
+  ]
+ },
+ {
+  "name": "eq-8",
+  "job": "equivalent",
+  "args": [
+   "sqrt(x^2)",
+   "x"
+  ]
+ },
+ {
+  "name": "eq-9",
+  "job": "equivalent",
+  "args": [
+   "sqrt(x^2)",
+   "abs(x)"
+  ]
+ },
+ {
+  "name": "eq-10",
+  "job": "equivalent",
+  "args": [
+   "tan(x)",
+   "sin(x)/cos(x)"
+  ]
+ },
+ {
+  "name": "eq-11",
+  "job": "equivalent",
+  "args": [
+   "sin(2x)",
+   "2 sin(x) cos(x)"
+  ]
+ },
+ {
+  "name": "eq-12",
+  "job": "equivalent",
+  "args": [
+   "cos(2x)",
+   "1-2sin(x)^2"
+  ]
+ },
+ {
+  "name": "eq-13",
+  "job": "equivalent",
+  "args": [
+   "cos(2x)",
+   "1+2sin(x)^2"
+  ]
+ },
+ {
+  "name": "eq-14",
+  "job": "equivalent",
+  "args": [
+   "w*L^2/8",
+   "L^2*w/8"
+  ]
+ },
+ {
+  "name": "eq-15",
+  "job": "equivalent",
+  "args": [
+   "w*L^2/8",
+   "w*L^2/4"
+  ]
+ },
+ {
+  "name": "eq-16",
+  "job": "equivalent",
+  "args": [
+   "1/(1+exp(-x))",
+   "exp(x)/(1+exp(x))"
+  ]
+ },
+ {
+  "name": "eq-17",
+  "job": "equivalent",
+  "args": [
+   "sinh(x)",
+   "(exp(x)-exp(-x))/2"
+  ]
+ },
+ {
+  "name": "eq-18",
+  "job": "equivalent",
+  "args": [
+   "(a+b)/(a^2-b^2)",
+   "1/(a-b)"
+  ]
+ },
+ {
+  "name": "eq-19",
+  "job": "equivalent",
+  "args": [
+   "x/(x+1)+1/(x+1)",
+   "1"
+  ]
+ },
+ {
+  "name": "eq-20",
+  "job": "equivalent",
+  "args": [
+   "atan(x)+atan(1/x)",
+   "pi/2"
+  ]
+ },
+ {
+  "name": "eq-21",
+  "job": "equivalent",
+  "args": [
+   "e^(2*log(x))",
+   "x^2"
+  ]
+ },
+ {
+  "name": "eq-22",
+  "job": "equivalent",
+  "args": [
+   "(1/R_1+1/R_2)^(-1)",
+   "R_1*R_2/(R_1+R_2)"
+  ]
+ },
+ {
+  "name": "eq-23",
+  "job": "equivalent",
+  "args": [
+   "(1/R_1+1/R_2)^(-1)",
+   "(R_1+R_2)/(R_1*R_2)"
+  ]
+ },
+ {
+  "name": "eq-24",
+  "job": "equivalent",
+  "args": [
+   "sqrt(2)*sqrt(3)",
+   "sqrt(6)"
+  ]
+ },
+ {
+  "name": "eq-25",
+  "job": "equivalent",
+  "args": [
+   "0.5*m*v^2",
+   "m*v^2/2"
+  ]
+ },
+ {
+  "name": "eq-26",
+  "job": "equivalent",
+  "args": [
+   "(x-1)*(x+1)*(x^2+1)",
+   "x^4-1"
+  ]
+ },
+ {
+  "name": "eq-27",
+  "job": "equivalent",
+  "args": [
+   "x^3-3x^2+3x-1",
+   "(x-1)^3"
+  ]
+ },
+ {
+  "name": "eq-28",
+  "job": "equivalent",
+  "args": [
+   "2^10",
+   "1024"
+  ]
+ },
+ {
+  "name": "eq-29",
+  "job": "equivalent",
+  "args": [
+   "1/3",
+   "0.3333"
+  ]
+ },
+ {
+  "name": "eq-30",
+  "job": "equivalent",
+  "args": [
+   "acos(x)+asin(x)",
+   "pi/2"
+  ]
+ },
+ {
+  "name": "eq-31",
+  "job": "equivalent",
+  "args": [
+   "cosh(x)^2-sinh(x)^2",
+   "1"
+  ]
+ },
+ {
+  "name": "eq-32",
+  "job": "equivalent",
+  "args": [
+   "log(x^2)",
+   "2*log(x)"
+  ]
+ },
+ {
+  "name": "eq-33",
+  "job": "equivalent",
+  "args": [
+   "(a+b+c)^3",
+   "a^3+b^3+c^3"
+  ]
+ },
+ {
+  "name": "eq-34",
+  "job": "equivalent",
+  "args": [
+   "__import__(os)",
+   "1"
+  ]
+ },
+ {
+  "name": "eq-35",
+  "job": "equivalent",
+  "args": [
+   "x.real",
+   "1"
+  ]
+ },
+ {
+  "name": "eq-36",
+  "job": "equivalent",
+  "args": [
+   "a[0]",
+   "1"
+  ]
+ },
+ {
+  "name": "eq-37",
+  "job": "equivalent",
+  "args": [
+   "a=b=c",
+   "1"
+  ]
+ },
+ {
+  "name": "eq-38",
+  "job": "equivalent",
+  "args": [
+   "",
+   "1"
+  ]
+ },
+ {
+  "name": "eq-39",
+  "job": "equivalent",
+  "args": [
+   "1/(x",
+   "1"
+  ]
+ }
+]

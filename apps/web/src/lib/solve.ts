@@ -252,7 +252,7 @@ async function work(raw: Raw, asked: string): Promise<Verified> {
     // Left alone when a step names it, or when it is the unknown of a derivative there (a one-line check keeps its own unknowns).
     return line && !named.has(name) && !parts.slice(0, -1).some((p) => p.lines.some((l) => new RegExp(`\\b(?:diff|grad|solve|integrate|hessian)\\(.*,\\s*\\[?${name}\\b`).test(l))) ? [line, ...(name.includes("_") ? [`${name.replace(/_/g, "")} = ${val}`] : [])] : [];
   });
-  const all = [...extra, ...parts.flatMap((p) => p.lines)].slice(0, 40);
+  const all = [...extra, ...parts.flatMap((p) => p.lines)].slice(0, 40); // the engine takes no more: MAX_STEPS in compute.py
   const exact = all.length ? await compute(all) : null;
   // "12 V": this problem has units, which SymPy does not follow.
   const hasUnits = all.some((l) => /\d\s*(?:[kmMuµGn]?(?:V|A|W|N|J|Hz|F|H|Pa|C)|k?ohm|mm|cm|km|kg|deg|rad|m|s|K)\b/.test(l));

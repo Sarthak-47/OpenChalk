@@ -32,6 +32,7 @@
     "./*.ts",
     "./*.tsx",
     "./shims/*",
+    "./maths/*.ts",
     "../src/**/*.web.ts",
     "../src/**/*.web.tsx"
   ],

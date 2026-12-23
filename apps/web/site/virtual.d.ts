@@ -1,5 +1,7 @@
 /** When this copy of the website was built. */
 declare const __BUILD__: number;
+/** Which files under /maths belong to this build. */
+declare const __MATHS__: string;
 
 /** In Chrome and Edge, not yet in TypeScript's own list. */
 interface FileSystemHandle {

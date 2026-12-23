@@ -1,9 +1,10 @@
-import { copyFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig, normalizePath } from "vite";
 import { licenses } from "../licenses.mjs";
 import { csp } from "./csp.mjs";
+import { maths } from "./maths/build.mjs";
 
 /**
  * The website: the same pages, routes and lib/ as the app, with no server.
@@ -59,14 +60,28 @@ const clientRefs = () => ({
   },
 });
 
+/** The files behind checked maths, at an address that changes with them. */
+const mathsFiles = ({ dir, version }, out) => ({
+  name: "maths-files",
+  closeBundle: () => cpSync(dir, path.join(out, "maths", version), { recursive: true }),
+  configureServer(server) {
+    server.middlewares.use(`/maths/${version}`, (q, r, next) => {
+      const file = path.join(dir, path.basename(q.url.split("?")[0]));
+      if (!existsSync(file)) return next();
+      r.setHeader("content-type", file.endsWith(".mjs") ? "text/javascript" : file.endsWith(".wasm") ? "application/wasm" : "application/octet-stream");
+      r.end(readFileSync(file));
+    });
+  },
+});
+
 /** The rules for the page, and a copy of it under the name simple hosts serve for any address they do not know. */
-const hosting = (mode, out) => ({
+const hosting = (mode, out, python) => ({
   name: "hosting",
   apply: "build",
   transformIndexHtml: () => [{ tag: "meta", injectTo: "head-prepend", attrs: { "http-equiv": "Content-Security-Policy", content: csp(mode === "test" ? ["http://localhost:3212"] : []) } }],
   closeBundle() {
     copyFileSync(path.join(out, "index.html"), path.join(out, "404.html"));
-    if (mode !== "test") writeFileSync(path.join(out, "licenses.txt"), licenses());
+    if (mode !== "test") writeFileSync(path.join(out, "licenses.txt"), `${licenses()}\n${readFileSync(path.join(python.dir, "licenses.txt"), "utf8")}`);
   },
 });
 
@@ -75,14 +90,17 @@ const onLog = (level, log, next) => (["MODULE_LEVEL_DIRECTIVE", "INEFFECTIVE_DYN
 
 const outFor = (mode) => path.join(root, mode === "test" ? "dist/test" : "dist/site");
 
-export default defineConfig(({ mode }) => ({
-  root: site,
-  publicDir: path.join(root, "public"),
-  resolve: { alias: { "@": src } },
-  define: { "process.env": "{}", __BUILD__: Date.now() },
-  plugins: [webFiles(), clientList(), hosting(mode, outFor(mode))],
-  worker: { format: "es", plugins: () => [webFiles(), clientRefs()] },
-  server: { port: 3300, fs: { allow: [path.join(root, "../..")] } },
-  // "vite build --mode test" adds the hooks the browser tests use to look inside.
-  build: { outDir: outFor(mode), emptyOutDir: true, target: "es2023", modulePreload: { polyfill: false }, chunkSizeWarningLimit: 3000, rolldownOptions: { onLog } },
-}));
+export default defineConfig(async ({ mode }) => {
+  const python = await maths();
+  return {
+    root: site,
+    publicDir: path.join(root, "public"),
+    resolve: { alias: { "@": src } },
+    define: { "process.env": "{}", __BUILD__: Date.now(), __MATHS__: JSON.stringify(python.version) },
+    plugins: [webFiles(), clientList(), hosting(mode, outFor(mode), python), mathsFiles(python, outFor(mode))],
+    worker: { format: "es", plugins: () => [webFiles(), clientRefs()] },
+    server: { port: 3300, fs: { allow: [path.join(root, "../..")] } },
+    // "vite build --mode test" adds the hooks the browser tests use to look inside.
+    build: { outDir: outFor(mode), emptyOutDir: true, target: "es2023", modulePreload: { polyfill: false }, chunkSizeWarningLimit: 3000, rolldownOptions: { onLog } },
+  };
+});

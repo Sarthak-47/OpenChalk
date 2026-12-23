@@ -22,6 +22,7 @@ The full license of Kalam and Schibsted Grotesk is in `apps/web/src/app/fonts/OF
 | Moonshine | Listening (optional) | MIT |
 | phonemizer, eSpeak NG | Pronunciation for Kokoro (optional) | **GPL-3.0** |
 | SQLite WASM | The website's library | Public domain, Apache-2.0 |
+| Pyodide, Python | The website's checked maths | MPL-2.0, PSF License 2.0 |
 | FFmpeg | Reading recordings (optional) | LGPL or GPL, depending on the build |
 
 ## Inside the Windows app

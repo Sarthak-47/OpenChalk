@@ -29,6 +29,7 @@ If you touched `apps/web`, also run `npm run test:site -w apps/web`: it opens th
 
 - `apps/web/src/lib` holds the logic, `src/app` the pages and routes, `src/components` shared parts.
 - **One app, two editions.** The website builds the same files; where the browser needs something else, `name.web.ts` sits next to `name.ts`.
+- **The website checks maths with the engine's own files.** `site/maths` packs them with Python for the browser, so `compute.py` and `mathcheck.py` may use only SymPy and mpmath.
 - **Numbers come from the calculator, not the model.** The model writes calculator input; `lib/solve.ts` and `lib/tutor/live-turn.ts` run it.
 - **Citations are checked.** A quote has to be found in the student's file (`lib/rag.ts`).
 - The live tutor streams one JSON event per line (`lib/whiteboard/events.ts`), which the board draws in time with the voice.

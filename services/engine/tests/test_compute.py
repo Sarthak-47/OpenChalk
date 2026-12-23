@@ -156,3 +156,13 @@ def test_a_loop_that_ignores_its_variable_is_an_error():
 def test_one_solution_is_a_number():
     out = run_steps(["w = solve(3*w - 6, w)", "v = (w - 3)^2 + 0.5*w^2", "w[0]"])
     assert [s["numbers"] for s in out] == [[2], [3], [2]]
+
+
+def test_numeric_eigenvalues_and_vectors_come_in_one_fixed_form():
+    """Three by three and up is worked out in decimals: largest first, +i before -i, vectors not flipped."""
+    values, vectors = run_steps(["eigenvals([[0,1,2],[-1,0,3],[1,-3,1]])", "eigenvecs([[2,1,0],[1,3,1],[0,1,5]])"])
+    assert values["text"] == "[1.21126, -0.105628 + 2.87136i, -0.105628 - 2.87136i]"
+    v = vectors["numbers"]
+    columns = [v[i::3] for i in range(3)]
+    assert all(max(c, key=abs) > 0 and abs(sum(x * x for x in c) - 1) < 1e-9 for c in columns)
+    assert abs(sum(a * b for a, b in zip(columns[0], columns[1], strict=True))) < 1e-9

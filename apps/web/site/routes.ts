@@ -1,4 +1,5 @@
 import { createElement, Fragment, type ReactNode } from "react";
+import { preloadMaths } from "@/lib/math/engine.web";
 import { flatten } from "./tree";
 
 /** The app folder, read the way Next reads it: [id], [...path] and (group) folders. */
@@ -58,6 +59,7 @@ export interface Rendered {
 /** Run a page and the layouts around it. */
 export async function render(href: string): Promise<Rendered> {
   const url = new URL(href, self.location.origin);
+  if (/^\/sets\/[^/]+\/(solve|live|quiz)$/.test(url.pathname)) preloadMaths();
   const hit = find(views, url.pathname);
   const notFound = (): Rendered => ({ tree: null, title: "Not found · OpenChalk" });
   const lost = async () => ({ ...notFound(), tree: await flatten(createElement(Object.values(missing)[0].default as () => ReactNode)) });

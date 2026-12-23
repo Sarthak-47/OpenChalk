@@ -20,6 +20,18 @@ async function bodyOf(q) {
 const WORDS = Array.from({ length: 40 }, (_, i) => `word${i} `);
 const NOTES = JSON.stringify({ sections: [{ heading: "Ohm's law", points: [{ text: "Current is proportional to voltage: $V = IR$.", ref: "C1", quote: "the current through a conductor is proportional to the voltage across it" }] }] });
 
+/** What a model answers to "solve this". */
+const SOLVED = JSON.stringify({
+  problem: "Find the eigenvalues", givens: [], find: "the eigenvalues", concept: "Definition",
+  steps: [{ title: "Eigenvalues", explain: "From the characteristic equation.", compute: "r = eigenvals([[2,1,0],[1,3,1],[0,1,5]])" }],
+  final: { names: ["r"], compute: "r", check: "eigenvals([[2,1,0],[1,3,1],[0,1,5]])" },
+});
+const reply = (messages) => {
+  const all = JSON.stringify(messages);
+  if (/like a good textbook/.test(all)) return SOLVED;
+  return /The whole calculation/.test(all) ? '{"compute":"eigenvals([[2,1,0],[1,3,1],[0,1,5]])"}' : NOTES;
+};
+
 /** Needed because the Anthropic SDK only talks to https. */
 function certificate(dir) {
   const [key, cert] = [path.join(dir, "key.pem"), path.join(dir, "cert.pem")];
@@ -58,7 +70,7 @@ export async function serve(dist, dir) {
       gone = true;
       seen.push({ to: "openai", aborted: body.model });
     });
-    const parts = /JSON Schema/.test(JSON.stringify(body.messages)) ? NOTES.match(/.{1,40}/g) : WORDS;
+    const parts = /JSON Schema/.test(JSON.stringify(body.messages)) ? reply(body.messages).match(/.{1,40}/g) : WORDS;
     if (body.stream === false) {
       await wait(slow * parts.length);
       if (!gone) r.writeHead(200, { ...cors(q), "content-type": "application/json" }).end(JSON.stringify({ choices: [{ message: { content: parts.join("") }, finish_reason: "stop" }] }));

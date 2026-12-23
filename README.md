@@ -23,7 +23,7 @@ OpenChalk is free. The AI model behind it is separate: run one on your own compu
 | | Good for | Your subjects are kept |
 |---|---|---|
 | **Windows app** | Free models on your own computer, checked maths included | In `%USERPROFILE%\OpenChalk` |
-| **Website** | Any laptop, nothing to install, with your own API key | In your browser, with copies in a folder you pick |
+| **Website** | Any laptop, nothing to install, with your own API key. Checked maths included | In your browser, with copies in a folder you pick |
 | **From source** | macOS, Linux, Docker, or changing the code | In `apps/web/data` |
 
 **Windows app.** Installers are on the [releases page](https://github.com/Sarthak-47/OpenChalk/releases). They are not signed yet, so Windows may warn you before the first start; each release lists checksums to compare. To build it yourself, see [apps/desktop](apps/desktop/README.md). The app helps you install [Ollama](https://ollama.com/download) and picks a model that fits your computer.
@@ -56,7 +56,7 @@ Grading written tests can use a second model. Photos and scanned pages need a mo
 
 ### Turn on checked maths and the private voice
 
-The Windows app already checks maths. From source, that is the engine: a small Python program that runs next to the app. **It is optional but recommended:** without it, matrices, calculus and statistics are not checked, and the tutor uses your browser's voice. It needs Python 3.11–3.13.
+The Windows app and the website already check maths. From source, that is the engine: a small Python program that runs next to the app. **It is optional but recommended:** without it, matrices, calculus and statistics are not checked, and the tutor uses your browser's voice. It needs Python 3.11–3.13.
 
 Windows (PowerShell):
 

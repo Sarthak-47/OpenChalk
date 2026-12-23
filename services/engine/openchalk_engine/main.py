@@ -19,7 +19,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from . import mathcheck
+from . import compute, mathcheck
 from .guard import LocalOnly
 from .lecture import RATE, AudioError, decode, transcribe_lecture
 from .speech import Stt, Tts, read_wav
@@ -55,7 +55,7 @@ def math_equivalent(p: Pair) -> dict:
 
 
 class Steps(BaseModel):
-    steps: list[Annotated[str, Field(max_length=2000)]] = Field(min_length=1, max_length=24)
+    steps: list[Annotated[str, Field(max_length=2000)]] = Field(min_length=1, max_length=compute.MAX_STEPS)
 
 
 @app.post("/math/compute")

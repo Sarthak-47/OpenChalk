@@ -16,7 +16,9 @@ import difflib
 import re
 
 import sympy as sp
+from mpmath import mp
 
+MAX_STEPS = 40  # lib/solve.ts sends no more
 MAX_PROGRAM = 4000
 MAX_CELLS = 400
 MAX_POWER_BITS = 4000
@@ -200,12 +202,36 @@ def _eigs(m) -> list:
     return sorted(out, key=lambda v: -float(sp.re(sp.N(v)))) if not a.free_symbols else out
 
 
-def _numeric_eigs(a: sp.Matrix) -> list:
-    import numpy as np
+def _numeric_pairs(a: sp.Matrix) -> list[tuple[complex, list[complex]]]:
+    """Eigenvalues with unit eigenvectors, largest first and always in the same order.
 
-    arr = np.array(a.evalf().tolist(), dtype=complex)
-    vals = np.linalg.eigvalsh(arr) if np.allclose(arr, arr.conj().T) else np.linalg.eigvals(arr)
-    return [sp.Float(float(v.real)) if abs(complex(v).imag) < 1e-10 else sp.sympify(complex(v)) for v in vals]
+    mpmath, not numpy: it comes with SymPy, so the website runs these very lines too.
+    """
+    n = a.rows
+    with mp.workdps(20):
+        m = mp.matrix([[mp.mpmathify(x) for x in row] for row in a.evalf(20).tolist()])
+        size = max(abs(x) for x in m) or 1
+        symmetric = all(abs(m[i, j] - mp.conj(m[j, i])) <= 1e-12 * size for i in range(n) for j in range(i))
+        values, vectors = mp.eighe(m) if symmetric else mp.eig(m)
+        pairs = []
+        for j in range(n):
+            value = complex(values[j])
+            if abs(value.imag) < 1e-10 * (1 + abs(value)):
+                value = complex(value.real)
+            column = [vectors[i, j] for i in range(n)]
+            # A vector may point either way: make its largest entry positive.
+            lead = max(column, key=lambda x: round(float(abs(x)), 12))
+            scale = mp.norm(column) * (lead / abs(lead))
+            pairs.append((value, [complex(x / scale) for x in column]))
+    return sorted(pairs, key=lambda p: (-round(p[0].real, 12), -p[0].imag))
+
+
+def _plain(z: complex) -> sp.Expr:
+    return sp.Float(z.real) if z.imag == 0 or abs(z.imag) < 1e-14 * abs(z) else sp.sympify(z)
+
+
+def _numeric_eigs(a: sp.Matrix) -> list:
+    return [_plain(value) for value, _ in _numeric_pairs(a)]
 
 
 def _eigvecs(m) -> list:
@@ -214,11 +240,8 @@ def _eigvecs(m) -> list:
     vecs = []
     for value in dict.fromkeys(_eigs(a)):
         if isinstance(value, sp.Float) or value.has(sp.Float):
-            import numpy as np
-
-            w, v = np.linalg.eig(np.array(a.evalf().tolist(), dtype=float))
-            order = np.argsort(-w)
-            return sp.Matrix(v[:, order].tolist())
+            columns = [vector for _, vector in _numeric_pairs(a)]
+            return sp.Matrix([[_plain(x) for x in row] for row in zip(*columns, strict=True)])
         for vec in (a - value * sp.eye(a.rows)).nullspace(simplify=True):
             vecs.append(sp.simplify(vec / vec.norm()))
     if not vecs:

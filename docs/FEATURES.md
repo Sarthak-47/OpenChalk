@@ -137,7 +137,7 @@ Legend: **[S]** = Studley has it · **[+]** = OpenChalk addition · **[E]** = en
 | Feature | Notes | Phase |
 |---|---|---|
 | Web app **[S]** | Self-host with one `docker compose up` | 1 |
-| Website that needs no install or account **[+]** | ✅ The whole app in the browser, with your own API key. Copies go to a folder you pick (Chrome, Edge) | 5 |
+| Website that needs no install or account **[+]** | ✅ The whole app in the browser, with your own API key and the same checked maths. Copies go to a folder you pick (Chrome, Edge) | 5 |
 | Desktop app, fully offline with a local model **[+]** | ✅ Windows (Electron), with checked maths inside and help setting up Ollama. Mac and Linux later | 5 |
 | iOS and Android apps **[S]** | Expo; uses BYOK (phones can't run big local models) | 6 |
 | Sync across devices **[S]** | Optional, via the user's self-hosted server | 6 |

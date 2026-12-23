@@ -115,6 +115,27 @@ async function run(browser, seen) {
     ok("under 18 cannot choose Groq", no.status === 400 && /18 or over/.test(no.body.error), no);
   });
 
+  await part("checked maths", async () => {
+    await use("fast");
+    t.logs.length = 0;
+    const solve = async (problem) => {
+      const from = Date.now();
+      const r = await api(t, `/api/sets/${id}/solve`, { action: "solve", problem });
+      return { ...r.body.solution, seconds: (Date.now() - from) / 1000, status: r.status };
+    };
+    const first = await solve("Find the eigenvalues of [[2,1,0],[1,3,1],[0,1,5]].");
+    ok("a problem is worked out by SymPy, and checked", first.verified === true && first.answerCheck?.ok === true && /5\.\d+.*1\.\d+/.test(first.answer), first);
+    const compare = (answerExpr, answer) => api(t, `/api/sets/${id}/solve`, { action: "answer", solution: { ...first, answer: answerExpr, answerExpr, answerCheck: null, answerValues: undefined }, answer });
+    ok("the same answer in another form counts", (await compare("(x+1)^2", "x^2+2x+1")).body.ok === true);
+    const from = Date.now();
+    const stuck = await compare("(a+b+c+d+f+g)^22", "(a+b+c+d+f)^22+g");
+    ok("a comparison that never ends is given up, and says so", Date.now() - from < 8000 && /could not check/.test(stuck.body.reason), stuck);
+    const again = await solve("Find the eigenvalues of [[2,1,0],[1,3,1],[0,1,5]].");
+    ok("and the next one works", again.verified === true, again);
+    ok("nothing was blocked", !t.logs.some((l) => /Content Security|not available/i.test(l)), t.logs.slice(0, 5));
+    console.log(`         first ${first.seconds.toFixed(1)} s, after a stuck one ${again.seconds.toFixed(1)} s`);
+  });
+
   await part("taking work out and in", async () => {
     await t.go(`${SITE}/sets/${id}/share`);
     await t.until(() => document.querySelector("a[href*='what=share']"));
