@@ -4,8 +4,8 @@
 
 ![The live tutor writing on the board while it explains](docs/assets/live-tutor.gif)
 
-- **Free forever.** No accounts, ads, limits or payments.
-- **Runs on your computer.** Uses Ollama or LM Studio, or your own Groq, Gemini, OpenRouter, OpenAI or Anthropic key. With a local model, your notes never leave your machine.
+- **Free forever.** No accounts, ads, limits or payments to us.
+- **Yours.** A Windows app that runs free models on your computer with Ollama, or a website that uses your own OpenAI, Claude, OpenRouter or Groq key. With a local model, your notes never leave your machine.
 - **Teaches before it asks.** The tutor explains, works an example, then asks one question. If you are wrong it gives a hint, then a step, and only then the solution.
 - **Does not guess at numbers.** The AI picks the method; a calculator (SymPy) does the sums, from circuits to eigenvalues, gradients and confidence intervals. Answers it could not check are marked.
 - **Built from your material.** Notes, cards and answers cite the page, slide or minute they came from, and each quote is checked against your file.
@@ -16,9 +16,21 @@
 |---|---|
 | ![Today's board](docs/assets/home.jpg) | ![Solving a machine learning problem step by step](docs/assets/solve.jpg) |
 
-## Quick start
+## Get it
 
-You need [Node.js 24+](https://nodejs.org) and a model: either [Ollama](https://ollama.com/download) on your computer, or a free key from Groq or Google Gemini.
+OpenChalk is free. The AI model behind it is separate: run one on your own computer for nothing, or use an online service with your own account there, which usually costs about a cent a lesson. Cards, reviews, imports and the demo need no model at all.
+
+| | Good for | Your subjects are kept |
+|---|---|---|
+| **Windows app** | Free models on your own computer, checked maths included | In `%USERPROFILE%\OpenChalk` |
+| **Website** | Any laptop, nothing to install, with your own API key | In your browser, with copies in a folder you pick |
+| **From source** | macOS, Linux, Docker, or changing the code | In `apps/web/data` |
+
+**Windows app.** Installers are on the [releases page](https://github.com/Sarthak-47/OpenChalk/releases). They are not signed yet, so Windows may warn you before the first start; each release lists checksums to compare. To build it yourself, see [apps/desktop](apps/desktop/README.md). The app helps you install [Ollama](https://ollama.com/download) and picks a model that fits your computer.
+
+**Website.** It is a folder of plain files with no server behind it, so anyone can host a copy: `npm run build:site -w apps/web`, then publish `apps/web/dist/site` at the root of a domain. Your browser talks to the AI service directly. Use Chrome or Edge if you can: they can keep a copy of your work in a folder.
+
+**From source.** You need [Node.js 24+](https://nodejs.org).
 
 ```bash
 git clone https://github.com/Sarthak-47/OpenChalk.git
@@ -28,24 +40,23 @@ npm run build
 npm start
 ```
 
-Open <http://localhost:3000> and click **Try a demo set** for a ready-made DC circuits subject. Then:
+Open <http://localhost:3000> and click **Try a demo set** for a ready-made DC circuits subject.
 
-- **With Ollama:** `ollama pull qwen3.5:9b`, then pick it in **Settings**.
-- **With a key:** choose Groq or Gemini in **Settings**, paste your key, press **Save and test**.
+### Which model?
 
-### Which model fits my computer?
-
-| Graphics memory | Try | What to expect |
+| You have | Try | What to expect |
 |---|---|---|
-| 8 GB or more | `qwen3.5:9b` | What OpenChalk is tuned and tested on. The live tutor starts talking in about 2–4 seconds. |
-| Less than 8 GB | `qwen3.5:4b` | Faster, but makes more mistakes. Not tested as much. |
-| None | Groq or Gemini, with your own key | Fast on any laptop. Your text goes to that company, and free tiers have limits. |
+| 8 GB of graphics memory or more | `ollama pull qwen3.5:9b` | What OpenChalk is tuned and tested on. The live tutor starts talking in about 2–4 seconds. |
+| Less | `ollama pull qwen3.5:4b` | Faster, but makes more mistakes. Not tested as much. |
+| No graphics card | OpenAI, Claude, OpenRouter or Groq, with your own key | Quick on any laptop. Your text goes to that company. Free allowances, where there are any, cover a few lessons a day. |
 
-Grading written tests can use a second model; set it in Settings. Photos and scanned pages need a model that reads images, which `qwen3.5` does.
+Choose it in **Settings** and press **Save and test**. These companies have age limits, so Settings asks whether you are 18.
+
+Grading written tests can use a second model. Photos and scanned pages need a model that reads images, which `qwen3.5` does.
 
 ### Turn on checked maths and the private voice
 
-The engine is a small Python program that runs next to the app. **It is optional but recommended:** without it, matrices, calculus and statistics are not checked, and the tutor uses your browser's voice. It needs Python 3.11–3.13.
+The Windows app already checks maths. From source, that is the engine: a small Python program that runs next to the app. **It is optional but recommended:** without it, matrices, calculus and statistics are not checked, and the tutor uses your browser's voice. It needs Python 3.11–3.13.
 
 Windows (PowerShell):
 
@@ -101,7 +112,7 @@ Open the app and you see **today's board**: one short list of what to do across 
 
 ## Privacy
 
-Everything is stored in `apps/web/data` on your computer. There is no login, so the app answers only on the computer it runs on, and refuses requests from other devices and websites. To put it behind your own login on another address, set `OPENCHALK_ALLOWED_HOSTS`. More in [SECURITY.md](SECURITY.md).
+Your library stays on your computer: there is no OpenChalk server to send it to. There is no login either, so the app answers only on the computer it runs on, and refuses requests from other devices and websites. To put it behind your own login on another address, set `OPENCHALK_ALLOWED_HOSTS`. More in [SECURITY.md](SECURITY.md).
 
 Two things can leave your machine: text sent to a cloud model if you choose one, and your speech if you use the browser's speech recognition instead of the engine.
 
@@ -121,12 +132,15 @@ Two things can leave your machine: text sent to a cloud model if you choose one,
 ```bash
 npm run dev                                                   # http://localhost:3000
 npm run lint && npm run typecheck && npm test && npm run build
+npm run test:site -w apps/web                                 # the website, in your Chrome
 cd services/engine && .venv/Scripts/ruff check . && .venv/Scripts/pytest -q
 ```
 
 | Path | What |
 |---|---|
 | `apps/web` | The app (Next.js, SQLite) |
+| `apps/web/site` | The same app as a website: the server's code runs in the browser |
+| `apps/desktop` | The Windows app (Electron) |
 | `services/engine` | Checked maths (SymPy) and speech (Kokoro, Moonshine) |
 | `docs/` | Roadmap and design notes |
 

@@ -21,6 +21,18 @@ The full license of Kalam and Schibsted Grotesk is in `apps/web/src/app/fonts/OF
 | Kokoro-82M, kokoro-onnx | Speaking (optional) | Apache-2.0, MIT |
 | Moonshine | Listening (optional) | MIT |
 | phonemizer, eSpeak NG | Pronunciation for Kokoro (optional) | **GPL-3.0** |
+| SQLite WASM | The website's library | Public domain, Apache-2.0 |
 | FFmpeg | Reading recordings (optional) | LGPL or GPL, depending on the build |
+
+## Inside the Windows app
+
+| What | License |
+|---|---|
+| Electron, Chromium | MIT, BSD and others: see `LICENSES.chromium.html` in the app's folder |
+| Python (python-build-standalone) | PSF License 2.0; its parts are listed in `resources/python` |
+| SymPy, mpmath, NumPy, FastAPI, Starlette, Pydantic, Uvicorn and what they need | BSD, MIT and similar: each license is in `resources/python/Lib/site-packages` |
+| The npm packages above | All in `resources/web/apps/web/LICENSES.txt`. The website has the same list at `/licenses.txt` |
+
+The Windows app does not include the voice models, phonemizer or eSpeak NG.
 
 phonemizer and eSpeak NG come in with the engine's optional `[voice]` extra. They are not part of this repository, but anyone who gives out a ready-made package with the voice included has to follow the GPL for them.

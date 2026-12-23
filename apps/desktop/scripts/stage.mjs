@@ -6,6 +6,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { licenses } from "../../web/licenses.mjs";
 import { PYTHON } from "./python.mjs";
 
 const app = path.join(import.meta.dirname, "..");
@@ -29,6 +30,7 @@ copy(path.join(repo, "apps/web/public"), path.join(web, "apps/web/public"));
 // Nothing uses next/image, so the image library (and its LGPL libvips) can stay out.
 drop(web, "node_modules/@img");
 drop(web, "node_modules/sharp");
+writeFileSync(path.join(web, "apps/web/LICENSES.txt"), licenses());
 for (const f of readdirSync(web, { recursive: true })) if (/\.db(-wal|-shm)?$|openchalk-backup$/.test(f)) throw new Error(`A student's library got into the build: ${f}`);
 
 /* ---------- Python ---------- */

@@ -19,6 +19,8 @@ npm run lint && npm run typecheck && npm test && npm run build
 cd services/engine && .venv/bin/ruff check . && .venv/bin/pytest -q
 ```
 
+If you touched `apps/web`, also run `npm run test:site -w apps/web`: it opens the website in Chrome. `apps/desktop` has its own tests, in its README.
+
 - Keep one change per pull request and say what a student will notice.
 - Add a test when you fix a bug. Tests do not call a real model; pass a fake `fetch` or stub the call.
 - Changes to a prompt need an example of the answer before and after, from a small local model such as `qwen3.5:9b`.
@@ -26,6 +28,7 @@ cd services/engine && .venv/bin/ruff check . && .venv/bin/pytest -q
 ## How the code is arranged
 
 - `apps/web/src/lib` holds the logic, `src/app` the pages and routes, `src/components` shared parts.
+- **One app, two editions.** The website builds the same files; where the browser needs something else, `name.web.ts` sits next to `name.ts`.
 - **Numbers come from the calculator, not the model.** The model writes calculator input; `lib/solve.ts` and `lib/tutor/live-turn.ts` run it.
 - **Citations are checked.** A quote has to be found in the student's file (`lib/rag.ts`).
 - The live tutor streams one JSON event per line (`lib/whiteboard/events.ts`), which the board draws in time with the voice.

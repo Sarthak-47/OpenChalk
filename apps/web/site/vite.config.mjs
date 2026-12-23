@@ -1,7 +1,8 @@
-import { copyFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
+import { copyFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig, normalizePath } from "vite";
+import { licenses } from "../licenses.mjs";
 import { csp } from "./csp.mjs";
 
 /**
@@ -63,7 +64,10 @@ const hosting = (mode, out) => ({
   name: "hosting",
   apply: "build",
   transformIndexHtml: () => [{ tag: "meta", injectTo: "head-prepend", attrs: { "http-equiv": "Content-Security-Policy", content: csp(mode === "test" ? ["http://localhost:3212"] : []) } }],
-  closeBundle: () => copyFileSync(path.join(out, "index.html"), path.join(out, "404.html")),
+  closeBundle() {
+    copyFileSync(path.join(out, "index.html"), path.join(out, "404.html"));
+    if (mode !== "test") writeFileSync(path.join(out, "licenses.txt"), licenses());
+  },
 });
 
 /** "use client" marks are ours to read, and the pages do share components. */

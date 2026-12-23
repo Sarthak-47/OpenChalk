@@ -137,12 +137,12 @@ Legend: **[S]** = Studley has it · **[+]** = OpenChalk addition · **[E]** = en
 | Feature | Notes | Phase |
 |---|---|---|
 | Web app **[S]** | Self-host with one `docker compose up` | 1 |
-| No-install browser demo (WebGPU) **[+]** | | 3 |
-| Desktop app for Windows, Mac, Linux (Tauri), fully offline **[+]** | | 5 |
+| Website that needs no install or account **[+]** | ✅ The whole app in the browser, with your own API key. Copies go to a folder you pick (Chrome, Edge) | 5 |
+| Desktop app, fully offline with a local model **[+]** | ✅ Windows (Electron), with checked maths inside and help setting up Ollama. Mac and Linux later | 5 |
 | iOS and Android apps **[S]** | Expo; uses BYOK (phones can't run big local models) | 6 |
 | Sync across devices **[S]** | Optional, via the user's self-hosted server | 6 |
 | Local-first: data on your device, never used for training **[+]** | | 1 |
-| Any AI provider: Ollama, LM Studio, Groq, Gemini, OpenRouter, Claude, OpenAI **[+]** | Keys entered in the UI | 1 |
+| Any AI provider: Ollama, LM Studio, OpenAI, Claude, OpenRouter, Groq **[+]** | Keys entered in the UI | 1 |
 | MCP server so AI agents can use your study sets **[+]** | | 6 |
 | Multi-user classrooms with login (SSO) **[+]** | | 6 |
 | Plugin system: subjects, quiz types, prompt packs **[+]** | | 6 |
@@ -155,5 +155,5 @@ Legend: **[S]** = Studley has it · **[+]** = OpenChalk addition · **[E]** = en
 2. ✅ **Live tutor** (built; local Kokoro/Moonshine voice needs model files, browser voice otherwise) — voice tutor with barge-in, whiteboard pen in sync, Solve, tutor lessons, written tests with grading, calibration, mistakes → cards, "first 5 minutes".
 3. 🚧 **More inputs + podcast + launch** — ✅ the Blackboard redesign (today's board across subjects, a Today page per subject, grouped navigation, full-screen live tutor, phone layout), web pages, YouTube captions, audio/video files, card imports, podcast with voice Q&A, recall pauses and saved position, one-click demo set, recording a lecture in the app. **Public launch here.**
 4. ✅ **Exam prep + depth** (built) — daily plan, timed mock exams, exam map from past papers, backlog triage, two-way board, teach-back, picture cards, mind maps, focus mode, sharing. Left for later: syllabus map, interleaved review, error log, burnout check-ins.
-5. **Languages + desktop** — Hindi/Hinglish/regional, multilingual sets, NCERT/JEE/NEET mapping, body doubling, Tauri desktop app.
+5. 🚧 **Two editions + languages** — ✅ a website for people with an API key and a Windows app for local models. Next: Hindi/Hinglish/regional, multilingual sets, NCERT/JEE/NEET mapping, body doubling.
 6. **Ecosystem** — 3D simulations, community library, mobile apps, sync, MCP server, classrooms, plugins.
