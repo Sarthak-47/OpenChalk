@@ -46,8 +46,12 @@ const Patch = z.object({
       explain: z.string().optional().describe("Only when the explanation has to change too"),
     }),
   ),
-  final: SolveOut.shape.final.omit({ words: true, names: true }).partial().extend({ names: z.array(z.string()).optional() }).optional().describe("Only the parts of the final answer that change"),
+  // Without the names: a small model given that list here did not stop writing for eight minutes.
+  final: SolveOut.shape.final.omit({ words: true, names: true }).partial().optional().describe("Only the parts of the final answer that change"),
 });
+
+/** Room for a correction or a one-line calculation, ten times over. */
+const SHORT = 1200;
 
 /** The solution with the corrected lines in it, or null when they do not fit. */
 export function patched(raw: Raw, patch: z.infer<typeof Patch>): Raw | null {
@@ -58,7 +62,7 @@ export function patched(raw: Raw, patch: z.infer<typeof Patch>): Raw | null {
     const old = steps[i];
     steps[i] = old ? { ...old, compute: p.compute, explain: p.explain || old.explain } : { title: p.title || "One more step", explain: p.explain ?? "", compute: p.compute };
   }
-  const final = Object.fromEntries(Object.entries(patch.final ?? {}).filter(([, v]) => v !== undefined && v !== "" && !(Array.isArray(v) && v.length === 0)));
+  const final = Object.fromEntries(Object.entries(patch.final ?? {}).filter(([, v]) => v !== undefined && v !== ""));
   return { ...raw, steps, final: { ...raw.final, ...final } };
 }
 
@@ -404,7 +408,7 @@ async function anotherRoute(cfg: ProviderConfig, problem: string, temperature: n
         { role: "user", content: problem },
       ],
       Route,
-      { think: false, temperature, signal },
+      { think: false, temperature, signal, maxTokens: SHORT },
     );
     const lines = linesOf(code);
     if (lines.some((l) => typedNumbers(l, problem).length)) return null;
@@ -511,7 +515,7 @@ export async function solveProblem(cfg: ProviderConfig, problem: string, context
         { role: "user", content: `Problems found when running your steps:\n${notes}\nSend only the corrections: the steps whose "compute" has to change, and the parts of "final" that change. Everything else stays as it is.` },
       ],
       Patch,
-      { think: false, signal },
+      { think: false, signal, maxTokens: SHORT },
     ).catch((e: Error) => {
       if (signal?.aborted) throw e;
       return null;

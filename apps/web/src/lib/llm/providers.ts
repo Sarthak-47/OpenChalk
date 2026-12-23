@@ -48,6 +48,8 @@ export interface CallOpts {
   temperature?: number;
   /** Nobody is watching the words arrive, so a busy provider may be waited for. */
   patient?: boolean;
+  /** Ends a reply that goes on and on. Small local models can list things for minutes; the services stop by themselves. */
+  maxTokens?: number;
   /** Let reasoning models think first. Slower; off by default on local models. */
   think?: boolean;
 }
@@ -147,7 +149,7 @@ async function* ollamaDeltas(cfg: ProviderConfig, messages: ChatMessage[], opts:
     stream: true,
     think: opts.think ? parsed.thinkEffort !== "none" : false,
     ...(schema ? { format: schema } : {}),
-    options: { num_ctx: localContext(), temperature: opts.temperature ?? 0.3 },
+    options: { num_ctx: localContext(), temperature: opts.temperature ?? 0.3, ...(opts.maxTokens && { num_predict: opts.maxTokens }) },
     messages: messages.map((m) =>
       typeof m.content === "string"
         ? m
