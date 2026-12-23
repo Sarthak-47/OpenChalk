@@ -6,6 +6,8 @@ import { calibration, getDb } from "@/lib/db";
 const LABELS = ["Guessing", "Unsure", "50/50", "Fairly sure", "Certain"];
 const IDEAL = [0.2, 0.4, 0.5, 0.75, 0.95];
 
+export const metadata = { title: "Progress" };
+
 export default async function ProgressPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const db = getDb();

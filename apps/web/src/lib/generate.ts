@@ -4,6 +4,7 @@ import { z } from "zod";
 import { allChunks, getStudySet, listSources, saveArtifact } from "./db";
 import { insertCards, type CardInput } from "./cards";
 import { chatJson, type ProviderConfig } from "./llm/providers";
+import { cancelSignal } from "./llm/cancel";
 import { CITE_RULES, labelChunks, resolveCitation, retrieve, windows, type Citation, type Context } from "./rag";
 
 /**
@@ -61,14 +62,18 @@ export interface NotePoint {
 export interface Notes {
   level: NoteLevel;
   generatedAt: string;
+  /** Parts of the material the model failed on. */
+  missing?: number;
   sections: { heading: string; points: NotePoint[] }[];
 }
 
 export async function generateNotes(db: DatabaseSync, cfg: ProviderConfig, setId: string, level: NoteLevel = "standard", progress = noop): Promise<Notes> {
   const wins = contextWindows(db, setId);
   const sections: Notes["sections"] = [];
+  let missing = 0;
   for (let i = 0; i < wins.length; i++) {
     progress(`Writing notes: part ${i + 1} of ${wins.length}…`);
+    // One bad part must not cost the student the others.
     const out = await chatJson(
       cfg,
       [
@@ -79,7 +84,11 @@ export async function generateNotes(db: DatabaseSync, cfg: ProviderConfig, setId
         { role: "user", content: `${subjectLine(db, setId)}\n\nPassages:\n${wins[i].text}\n\nWrite notes with 2–6 sections covering these passages.` },
       ],
       NotesOut,
-    );
+    ).catch((e: Error) => {
+      if (cancelSignal()?.aborted || (i === wins.length - 1 && sections.length === 0)) throw e;
+      missing++;
+      return { sections: [] };
+    });
     for (const s of out.sections) {
       sections.push({
         heading: s.heading,
@@ -87,7 +96,7 @@ export async function generateNotes(db: DatabaseSync, cfg: ProviderConfig, setId
       });
     }
   }
-  const notes: Notes = { level, generatedAt: new Date().toISOString(), sections };
+  const notes: Notes = { level, generatedAt: new Date().toISOString(), sections, ...(missing && { missing }) };
   saveArtifact(db, setId, "notes", notes);
   return notes;
 }

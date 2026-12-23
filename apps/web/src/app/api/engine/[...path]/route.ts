@@ -1,3 +1,4 @@
+import { refuse } from "@/lib/guard";
 import { jsonError } from "@/lib/http";
 import { engineUrl } from "@/lib/settings";
 
@@ -8,6 +9,8 @@ import { engineUrl } from "@/lib/settings";
 const ALLOWED = new Set(["health", "tts", "stt", "math/equivalent", "voices"]);
 
 async function forward(req: Request, path: string[]) {
+  const refused = refuse(req);
+  if (refused) return refused;
   const p = path.join("/");
   if (!ALLOWED.has(p)) return jsonError("Unknown engine route", 404);
   try {

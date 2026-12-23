@@ -1,8 +1,12 @@
 node_modules
 **/node_modules
-.cache
-.next
+**/.cache
 **/.next
-data
-services/voice/.venv
+**/data
+**/.venv
+services
+design
+docs
+.claude
 .git
+**/.env*

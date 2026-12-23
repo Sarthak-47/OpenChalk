@@ -47,4 +47,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t openchalk-web .
+      - name: The app starts, and answers only this computer
+        run: |
+          docker run -d --name web -p 127.0.0.1:3000:3000 openchalk-web
+          curl --fail --silent --retry 20 --retry-delay 1 --retry-all-errors -o /dev/null http://localhost:3000/
+          curl --fail --silent -o /dev/null http://localhost:3000/pcm-worklet.js
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: evil.example' http://localhost:3000/)" = 403
       - run: docker build -t openchalk-engine services/engine

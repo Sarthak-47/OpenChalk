@@ -81,6 +81,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         let said = 0;
         let asked = false;
         let marks = 0;
+        let drawn = verdict === "teach" ? 0 : board.length;
         const trying = (verdict === "wrong" || verdict === "partly" || verdict === "hint") && state.tries < 3;
         /** True when the calculator had to correct the line. */
         const handle = async (line: string): Promise<string | null> => {
@@ -96,6 +97,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
             return null;
           }
           if (e.t === "annotate" && ++marks > 2) return null;
+          // Small models like a fresh board after every heading; keep the one in use until it holds something.
+          if (e.t === "clear") {
+            if (drawn > 0 && drawn < 5) return null;
+            drawn = 0;
+          }
+          if (e.t === "draw") drawn++;
           if (trying && (e.t === "say" || e.t === "draw") && givesAway(e.t === "say" ? e.text : "latex" in e && e.latex ? e.latex : "text" in e ? e.text : "", before.expected, before.asked)) return null;
           if (e.t === "say") {
             const words = spoken(e.text);

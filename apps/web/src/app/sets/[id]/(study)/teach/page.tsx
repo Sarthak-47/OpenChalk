@@ -5,6 +5,8 @@ import { engineHealth } from "@/lib/math/engine";
 import type { TeachSession } from "@/lib/tutor/teach";
 import { TeachView } from "./TeachView";
 
+export const metadata = { title: "Teach it back" };
+
 export default async function TeachPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ topic?: string }> }) {
   const { id } = await params;
   const { topic } = await searchParams;

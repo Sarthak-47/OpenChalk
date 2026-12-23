@@ -107,7 +107,7 @@ export function Recorder({ setId, busy, onAdd }: { setId: string; busy: boolean;
           </>
         )}
       </div>
-      {problem && <p className="notice bad small">{problem}</p>}
+      {problem && <p className="notice bad small" role="alert">{problem}</p>}
       {!busy && state === "idle" && saved.map((m) => (
         <div key={m.id} className="notice warn small row">
           <span className="grow">

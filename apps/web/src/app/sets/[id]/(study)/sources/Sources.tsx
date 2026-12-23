@@ -69,13 +69,22 @@ export function Sources({ setId, initial }: { setId: string; initial: Src[] }) {
 
   async function remove(id: string) {
     if (!confirm("Remove this source and everything indexed from it?")) return;
-    await fetch(`/api/sources/${id}`, { method: "DELETE" });
-    router.refresh();
+    try {
+      const res = await fetch(`/api/sources/${id}`, { method: "DELETE" });
+      if (!res.ok) throw new Error();
+      router.refresh();
+    } catch {
+      setLog(["The source could not be removed. Check that OpenChalk is still running and try again."]);
+    }
   }
 
   async function markPaper(id: string, paper: boolean) {
-    await postJson(`/api/sources/${id}`, { paper }, "PATCH");
-    router.refresh();
+    try {
+      await postJson(`/api/sources/${id}`, { paper }, "PATCH");
+      router.refresh();
+    } catch (e) {
+      setLog([`That change was not saved: ${(e as Error).message}`]);
+    }
   }
 
   return (

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { getArtifact, getDb, recordAttempt } from "@/lib/db";
+import { getArtifact, getDb, recordAttempt, remarkAttempt } from "@/lib/db";
 import { gradeAnswer, type TestQuestion } from "@/lib/generate";
 import { jsonError } from "@/lib/http";
 import { getProviderConfig } from "@/lib/settings";
@@ -18,9 +18,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (!q) return jsonError("Question not found. Generate a new test.", 404);
   try {
     const grade = await gradeAnswer(getProviderConfig(db), q, body.data.answer, body.data.appeal);
-    if (!body.data.appeal) {
-      recordAttempt(db, { setId: id, activity: fromTest ? "test" : "mock", question: q.question, correct: grade.score >= q.marks * 0.6, score: grade.score / q.marks });
-    }
+    const result = { setId: id, activity: fromTest ? "test" : "mock", question: q.question, correct: grade.score >= q.marks * 0.6, score: grade.score / q.marks };
+    if (body.data.appeal) remarkAttempt(db, result);
+    else recordAttempt(db, result);
     return Response.json(grade);
   } catch (e) {
     return jsonError((e as Error).message, 500);

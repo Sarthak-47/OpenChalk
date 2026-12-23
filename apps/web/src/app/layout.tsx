@@ -3,6 +3,7 @@ import localFont from "next/font/local";
 import type { ReactNode } from "react";
 import { TimeZone } from "@/components/TimeZone";
 import { FocusBar } from "@/components/FocusBar";
+import { Lettering } from "@/components/Lettering";
 import "katex/dist/katex.min.css";
 import "./globals.css";
 
@@ -16,7 +17,7 @@ const hand = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "OpenChalk",
+  title: { default: "OpenChalk", template: "%s · OpenChalk" },
   description: "Free, open-source AI tutor that talks and draws. Built for engineering students first.",
 };
 
@@ -27,6 +28,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="en" className={`${sans.variable} ${hand.variable}`}>
       <body>
         <TimeZone />
+        <Lettering />
         <FocusBar />
         {children}
       </body>

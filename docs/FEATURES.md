@@ -13,7 +13,8 @@ Legend: **[S]** = Studley has it · **[+]** = OpenChalk addition · **[E]** = en
 | Feature | Notes | Phase |
 |---|---|---|
 | Step-by-step numerical problem solving **[E]** | Givens → formula → substitution → units → answer; attempt-first hints | 1 |
-| Answers checked by computation, not guessed **[E]** | The tutor verifies numbers and algebra with a sandboxed Python/SymPy check before showing them | 2 |
+| Answers checked by computation, not guessed **[E]** | ✅ Solve and the live tutor: the model writes calculator input, SymPy gives the numbers, and a second route checks the final answer | 2 |
+| Maths for machine learning and data science **[E]** | ✅ Matrices, eigenvalues, SVD, gradients, Hessians, integrals, probability, entropy, intervals. Long multi-part problems can still go wrong; answers that were not checked are marked | 2 |
 | Unit and dimension checking on every numeric step **[E]** | Flags mismatched units in the student's work and the AI's | 2 |
 | LaTeX everywhere: notes, cards, quizzes, whiteboard **[E]** | KaTeX; derivations written line by line on the board | 1 |
 | Whiteboard draws engineering diagrams **[E]** | Free-body diagrams, circuits, beams and supports, block diagrams, flowcharts, graphs and function plots | 2 |
@@ -38,7 +39,7 @@ Legend: **[S]** = Studley has it · **[+]** = OpenChalk addition · **[E]** = en
 | YouTube links **[S]** | ✅ Captions with timestamps when YouTube shares them; otherwise asks you to paste the transcript | 3 |
 | Audio and video files (MP4, MOV, WebM…) **[S]** | ✅ Transcribed on your computer (Moonshine, FFmpeg), one-minute passages stamped "at 12:30". Speaker labels later **[+]** | 3 |
 | Record a lecture in the app **[S]** | ✅ Saved to disk every few seconds; after a crash or reload, what was recorded can be added or downloaded **[+]** | 3 |
-| Import from Anki (.apkg), Quizlet, CSV **[+]** | ✅ Anki plain-text export, Quizlet, CSV, TSV, JSON. .apkg later | 3 |
+| Import from Anki, Quizlet, CSV **[+]** | ✅ Anki plain-text export, Quizlet, CSV, TSV, JSON. .apkg later | 3 |
 | Multiple languages in one study set **[+]** | | 5 |
 
 ## 2. Notes and summaries
@@ -65,7 +66,7 @@ Legend: **[S]** = Studley has it · **[+]** = OpenChalk addition · **[E]** = en
 | Confidence rating before answers + calibration chart **[+]** | | 2 |
 | Interleaved review of confusable topics **[+]** | | 4 |
 | Error log: "why I got it wrong" **[+]** | | 4 |
-| Export to Anki (.apkg), CSV, JSON **[+]** | | 1 |
+| Export to Anki, CSV, JSON **[+]** | ✅ Anki as a text file. .apkg later | 1 |
 
 ## 4. Tutor
 
@@ -73,8 +74,8 @@ Legend: **[S]** = Studley has it · **[+]** = OpenChalk addition · **[E]** = en
 |---|---|---|
 | Tutor lessons: structured lesson built from your upload **[S]** | Worked example → faded → solo **[+]** | 2 |
 | Tutor chat grounded in your material **[S]** | Attempt first → hint → partial step → solution **[+]** | 1 |
-| **Live voice tutor** ("talk it through") **[S]** | Unlimited, local, interruptible (barge-in) **[+]** | 2 |
-| **Whiteboard pen draws in sync with the voice** **[+]** | Excalidraw + KaTeX + graphs; hand-drawn look | 2 |
+| **Live voice tutor** ("talk it through") **[S]** | ✅ Unlimited, local, interruptible (barge-in) **[+]**. Lessons with questions, explanation only, or a quiz; follows a plan and judges each answer before replying | 2 |
+| **Whiteboard pen draws in sync with the voice** **[+]** | ✅ The chalk follows the strokes of each letter and symbol; earlier boards are kept | 2 |
 | Two-way board: you write or circle, tutor reads it **[+]** | ✅ Circles, underlines and crossings-out from their position; handwriting by the vision model, shown back to you | 4 |
 | Teach-back mode: you explain, AI plays a confused student **[+]** | ✅ By typing or speaking; a report checked against your material; gaps → cards | 4 |
 | Tutor mistakes become review cards automatically **[+]** | | 2 |

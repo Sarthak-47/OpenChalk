@@ -2,6 +2,8 @@ import { dueCards, listCards } from "@/lib/cards";
 import { getDb, listSources } from "@/lib/db";
 import { CardsView } from "./CardsView";
 
+export const metadata = { title: "Flashcards" };
+
 export default async function CardsPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const db = getDb();

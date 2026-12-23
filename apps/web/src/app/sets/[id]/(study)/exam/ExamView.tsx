@@ -52,7 +52,7 @@ function ExamForm({ setId, info, onDone }: { setId: string; info: ExamInfo | nul
         </select>
       </div>
       <button className="primary" disabled={!date} style={{ alignSelf: "flex-end" }}>{info ? "Update plan" : "Make my plan"}</button>
-      {error && <p className="notice bad small" style={{ width: "100%" }}>{error}</p>}
+      {error && <p className="notice bad small" role="alert" style={{ width: "100%" }}>{error}</p>}
     </form>
   );
 }

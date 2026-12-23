@@ -8,6 +8,8 @@ import { ExamView } from "./ExamView";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "Exam prep" };
+
 export default async function ExamPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const db = getDb();

@@ -1,0 +1,25 @@
+name: A wrong or confusing answer
+description: The solver, tutor, quiz or grading got something wrong
+labels: [answer-quality]
+body:
+  - type: textarea
+    id: question
+    attributes: { label: The question or topic, description: Word for word, if you can. }
+    validations: { required: true }
+  - type: textarea
+    id: answer
+    attributes: { label: What OpenChalk said }
+    validations: { required: true }
+  - type: textarea
+    id: right
+    attributes: { label: What it should be, and how you know }
+    validations: { required: true }
+  - type: input
+    id: model
+    attributes: { label: Provider and model, placeholder: "Ollama, qwen3.5:9b" }
+    validations: { required: true }
+  - type: checkboxes
+    id: engine
+    attributes:
+      label: Engine
+      options: [{ label: Settings shows the engine as running }]

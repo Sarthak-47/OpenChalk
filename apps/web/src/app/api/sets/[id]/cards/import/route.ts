@@ -1,5 +1,6 @@
 import { insertCards } from "@/lib/cards";
 import { getDb, getStudySet } from "@/lib/db";
+import { refuse } from "@/lib/guard";
 import { jsonError } from "@/lib/http";
 import { parseCards } from "@/lib/import";
 
@@ -7,6 +8,8 @@ const MAX_BYTES = 10 * 1024 * 1024;
 
 /** Import flashcards from an Anki, Quizlet, CSV or JSON export (file or pasted text). */
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const refused = refuse(req);
+  if (refused) return refused;
   const { id } = await params;
   const db = getDb();
   if (!getStudySet(db, id)) return jsonError("Study set not found", 404);

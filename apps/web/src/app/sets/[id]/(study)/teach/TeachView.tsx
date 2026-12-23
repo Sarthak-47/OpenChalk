@@ -114,7 +114,7 @@ export function TeachView({ setId, topics, initialTopic, initial, hasSources, st
             <button className="primary" disabled={!topic.trim()}>Start explaining</button>
           </form>
         )}
-        {error && <p className="notice bad small">{error}</p>}
+        {error && <p className="notice bad small" role="alert">{error}</p>}
         {session && (
           <>
             <div className="chat">

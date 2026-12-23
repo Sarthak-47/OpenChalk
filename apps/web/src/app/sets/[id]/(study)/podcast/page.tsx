@@ -6,6 +6,8 @@ import { PodcastPlayer } from "./PodcastPlayer";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "Podcast" };
+
 export default async function PodcastPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const db = getDb();

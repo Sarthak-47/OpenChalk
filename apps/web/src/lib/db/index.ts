@@ -293,6 +293,13 @@ export function recordAttempt(
   ).run(a.setId, a.activity, a.question, a.correct ? 1 : 0, a.confidence ?? null, a.score ?? null);
 }
 
+/** An appeal changed the mark: correct the attempt it was about instead of adding one. */
+export function remarkAttempt(db: DatabaseSync, a: { setId: string; activity: string; question: string; correct: boolean; score: number }): void {
+  db.prepare(
+    "UPDATE attempts SET correct = ?, score = ? WHERE rowid = (SELECT rowid FROM attempts WHERE study_set_id = ? AND activity = ? AND question = ? ORDER BY rowid DESC LIMIT 1)",
+  ).run(a.correct ? 1 : 0, a.score, a.setId, a.activity, a.question);
+}
+
 export interface CalibrationRow {
   confidence: number;
   n: number;

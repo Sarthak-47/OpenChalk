@@ -107,7 +107,7 @@ export function SolveView({ setId, topic }: { setId: string; /** From the study 
           <button className={sol ? "" : "primary"} onClick={solve} disabled={!!busy || (!problem.trim() && !photo)}>{sol ? "Start again" : "Set it up"}</button>
         </div>
         {busy && <p className="notice small"><span className="spinner" /> {busy}</p>}
-        {error && <p className="notice bad small">{error}</p>}
+        {error && <p className="notice bad small" role="alert">{error}</p>}
       </div>
 
       {sol && (

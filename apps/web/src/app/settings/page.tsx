@@ -3,13 +3,14 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Icon } from "@/components/Icon";
+import { LetteringChoice } from "@/components/Lettering";
 import { postJson } from "@/lib/client";
 
 const PROVIDERS = {
   ollama: { label: "Ollama (local, free)", needsKey: false, models: "" },
   lmstudio: { label: "LM Studio (local, free)", needsKey: false, models: "" },
-  groq: { label: "Groq (free tier, your key)", needsKey: true, models: "llama-3.3-70b-versatile" },
-  gemini: { label: "Google Gemini (free tier, your key)", needsKey: true, models: "gemini-2.5-flash" },
+  groq: { label: "Groq (free tier, your key)", needsKey: true, models: "openai/gpt-oss-120b" },
+  gemini: { label: "Google Gemini (free tier, your key)", needsKey: true, models: "gemini-3.5-flash-lite" },
   openrouter: { label: "OpenRouter (your key)", needsKey: true, models: "" },
   openai: { label: "OpenAI (your key)", needsKey: true, models: "" },
   anthropic: { label: "Anthropic Claude (your key)", needsKey: true, models: "claude-opus-5-5" },
@@ -24,21 +25,30 @@ interface Loaded {
 
 export default function SettingsPage() {
   const [data, setData] = useState<Loaded | null>(null);
+  const [failed, setFailed] = useState(false);
   const [form, setForm] = useState({ provider: "ollama" as Pid, model: "", visionModel: "", gradingModel: "", baseUrl: "", apiKey: "", thinkEffort: "" });
   const [status, setStatus] = useState<{ kind: "ok" | "bad" | "info"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     fetch("/api/settings")
-      .then((r) => r.json())
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error("Settings could not be read"))))
       .then((d: Loaded) => {
         setData(d);
         setForm({ provider: d.config.provider, model: d.config.model, visionModel: d.config.visionModel ?? "", gradingModel: d.config.gradingModel ?? "", baseUrl: d.config.baseUrl ?? "", apiKey: "", thinkEffort: d.config.thinkEffort ?? "" });
-      });
+      })
+      .catch(() => setFailed(true));
   }, []);
 
   const p = PROVIDERS[form.provider];
   const local = form.provider === "ollama" ? data?.ollamaModels ?? [] : [];
+
+  /** Model names and addresses belong to one provider, so they do not move along to the next. */
+  function choose(provider: Pid) {
+    const was = data?.config;
+    if (was?.provider === provider) setForm({ ...form, provider, model: was.model, visionModel: was.visionModel ?? "", gradingModel: was.gradingModel ?? "", baseUrl: was.baseUrl ?? "", apiKey: "" });
+    else setForm({ ...form, provider, model: PROVIDERS[provider].models || (provider === "ollama" ? data?.ollamaModels[0] ?? "" : ""), visionModel: "", gradingModel: "", baseUrl: "", apiKey: "" });
+  }
 
   async function save(test: boolean) {
     setBusy(true);
@@ -58,6 +68,7 @@ export default function SettingsPage() {
     }
   }
 
+  if (failed) return <main className="page"><h1>Settings</h1><p className="notice bad" role="alert">Settings could not be loaded. Check that OpenChalk is still running, then reload this page.</p></main>;
   if (!data) return <main className="page"><span className="spinner" /></main>;
 
   return (
@@ -73,7 +84,7 @@ export default function SettingsPage() {
         <h2>AI model</h2>
         <div className="field">
           <label htmlFor="provider">Provider</label>
-          <select id="provider" value={form.provider} onChange={(e) => setForm({ ...form, provider: e.target.value as Pid, model: PROVIDERS[e.target.value as Pid].models || form.model })}>
+          <select id="provider" value={form.provider} onChange={(e) => choose(e.target.value as Pid)}>
             {Object.entries(PROVIDERS).map(([id, v]) => (
               <option key={id} value={id}>{v.label}</option>
             ))}
@@ -89,7 +100,17 @@ export default function SettingsPage() {
           ) : (
             <input id="model" value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })} placeholder={p.models || "model name"} />
           )}
-          {form.provider === "ollama" && local.length === 0 && <p className="small muted">Ollama is not running or has no models. Start it with <code>ollama serve</code>.</p>}
+          {form.provider === "ollama" && local.length === 0 && (
+            <div className="notice small">
+              <p><strong>Ollama is not running, or has no models yet.</strong></p>
+              <ol>
+                <li>Install it from <a href="https://ollama.com/download" target="_blank" rel="noreferrer">ollama.com/download</a> and open it.</li>
+                <li>Get a model that fits your graphics card: <code>ollama pull qwen3.5:9b</code> (8 GB) or <code>ollama pull qwen3.5:4b</code> (less).</li>
+                <li>Reload this page and pick it.</li>
+              </ol>
+              <p>No strong graphics card? Choose Groq or Gemini above; both have a free tier.</p>
+            </div>
+          )}
         </div>
         <div className="field">
           <label htmlFor="vision">Vision model for photos and scanned pages (optional)</label>
@@ -143,7 +164,13 @@ export default function SettingsPage() {
           <button className="primary" disabled={busy || !form.model} onClick={() => save(true)}>{busy && <span className="spinner" />} Save and test</button>
           <button disabled={busy || !form.model} onClick={() => save(false)}>Save</button>
         </div>
-        {status && <p className={`notice ${status.kind === "bad" ? "bad" : status.kind === "info" ? "warn" : ""}`}>{status.text}</p>}
+        {status && <p role="status" className={`notice ${status.kind === "bad" ? "bad" : status.kind === "info" ? "warn" : ""}`}>{status.text}</p>}
+      </section>
+
+      <section className="section stack">
+        <h2>Reading</h2>
+        <LetteringChoice />
+        <p className="small muted">Easier to read for some people, for example with dyslexia. The tutor still writes on the board by hand.</p>
       </section>
 
       <section className="section stack">

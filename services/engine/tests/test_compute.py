@@ -91,3 +91,56 @@ def test_reads_how_models_write_sums():
 def test_loops_stay_small():
     out = run_steps(["sum(k for k in range(100000))", "[a for a in [1] if a]", "[[a for a in range(200)] for b in range(200) for c in range(200)]"])
     assert not any(r["ok"] for r in out)
+
+
+def test_unknown_functions_come_with_a_hint():
+    first, second = run_steps(["sort([1, 2])", "eigenval([[1, 0], [0, 2]])"])
+    assert "already sorted" in first["error"]
+    assert "eigenvals" in second["error"]
+
+
+def test_a_value_may_be_named_like_a_function():
+    out = run_steps(["data = [2, 4, 6]", "mean = mean(data)", "var = sum((x - mean)^2 for x in data) / 2", "[mean, var]"])
+    assert out[-1]["numbers"] == [4, 4]
+
+
+def test_several_equations_at_once():
+    out = run_steps(["x, y, lam = solve([y - lam, x - 2*lam, x + 2*y - 8], [x, y, lam])", "[x, y, x*y]"])
+    assert out[-1]["numbers"] == [4, 2, 8]
+    assert run_steps(["solve([a + b == 3, a - b == 1], [a, b])"])[0]["numbers"] == [2, 1]
+
+
+def test_markov_chain():
+    assert run_steps(["stationary([[0.9, 0.1], [0.5, 0.5]])"])[0]["numbers"] == pytest.approx([5 / 6, 1 / 6], abs=1e-5)
+    assert not run_steps(["stationary([[0.9, 0.2], [0.5, 0.5]])"])[0]["ok"]
+
+
+def test_functions_can_be_defined_and_called():
+    out = run_steps(["x0 = 2", "f(x) = x^3 - 2*x - 5", "df = diff(f, x)", "x1 = x0 - f(x0)/df(x0)", "x2 = x1 - f(x1)/df(x1)"])
+    assert out[-1]["numbers"][0] == pytest.approx(2.0945681)
+    assert not run_steps(["a = 3", "a(2)"])[1]["ok"]
+
+
+def test_t_statistic():
+    assert run_steps(["tstat([5.1, 4.9, 5.6, 5.8, 6.0], 5)"])[0]["numbers"][0] == pytest.approx(2.30406, abs=1e-4)
+
+
+def test_kl_between_normals():
+    assert run_steps(["kl_normal(1, 2, 0, 1)"])[0]["numbers"][0] == pytest.approx(1.30685, abs=1e-4)
+
+
+def test_roots_and_subs_with_lists():
+    assert sorted(run_steps(["roots((4 - k)*(3 - k) - 2)"])[0]["numbers"]) == [2, 5]
+    assert run_steps(["subs(x^2 + y, [x, y], [3, 1])"])[0]["numbers"] == [10]
+
+
+def test_notation_models_use():
+    assert run_steps(["g = diff(w^2, w) evaluated at w = 3"])[0]["numbers"] == [6]
+    assert run_steps(["dot([1, 0], [[1, 2], [3, 4]])"])[0]["numbers"] == [1, 2]
+    assert run_steps(["dot([[1, 2], [3, 4]], [1, 1])"])[0]["numbers"] == [3, 7]
+    assert run_steps(["dot([1, 2], [3, 4])"])[0]["numbers"] == [11]
+
+
+def test_one_solution_is_a_number():
+    out = run_steps(["w = solve(3*w - 6, w)", "v = (w - 3)^2 + 0.5*w^2", "w[0]"])
+    assert [s["numbers"] for s in out] == [[2], [3], [2]]

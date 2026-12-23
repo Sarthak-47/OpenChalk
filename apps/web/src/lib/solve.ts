@@ -58,8 +58,11 @@ export interface Solution {
   answerExpr?: string;
   /** True when the answer and every computed step came from the calculator. */
   verified: boolean;
+  /** Why not, in the calculator's words. For finding out what went wrong. */
+  issues?: string[];
 }
 
+const LANGUAGE_AT = '"compute" is one of two kinds.';
 const SYSTEM = `You solve engineering, maths, statistics and machine learning problems step by step like a good textbook: list the givens, name the governing idea, then the steps. Use LaTeX between $ signs for all maths in explanations.
 
 You do NOT do arithmetic. A calculator runs your "compute" and shows the result to the student, so never write a computed number yourself: write the formula and what goes into it, and stop before the equals sign of the result.
@@ -67,12 +70,12 @@ You do NOT do arithmetic. A calculator runs your "compute" and shows the result 
 "compute" is one of two kinds. Name each result, and use the names in later steps:
 1. With units: "I = 12 V / (2 kohm + 4 kohm)", then "P = I^2 * 4 kohm" (V, A, ohm, kohm, N, kN, m, mm, s, kg, Pa, MPa, J, W, deg). Units inside every number.
 2. Without units, the maths language. Several lines are separated by ";", e.g. "A = [[4,1],[2,3]]; lam = eigenvals(A)".
-   + - * / ^ and @ for matrix product, exp log (natural) log2 sqrt sin cos tan tanh sigmoid relu softmax abs sum prod mean median var std (population) svar sstd (sample) cov corr max min argmax; x[0] is the first item of a list
-   matrices: det inv transpose trace rank rref eigenvals eigenvecs singvals solve_linear(A,b) lstsq(X,y) design(x) (adds the column of ones) dot norm cross outer hadamard conv(X,K)
-   calculus: diff(f,x) diff(f,x,2) grad(f,[x,y]) hessian(f,[x,y]) jacobian subs(f,x,1,y,2) integrate(f,x) integrate(f,x,a,b) limit(f,x,a) solve(eq,x) (means eq = 0) taylor(f,x,0,4) series_sum(f,k,1,n); oo is infinity
-   statistics: normal_pdf normal_cdf(x,mu,sd) normal_inv(p) binom_pmf(k,n,p) binom_cdf poisson_pmf(k,lam) factorial binomial entropy(p) (bits, takes counts too) kl(p,q) (nats) cross_entropy(p,q)
-A sum over data may be written sum((x - mu)^2 for x in data).
-Nothing else exists: no other Python, no "from ... to", no words. Write integrals as integrate(f,x,a,b) and derivatives as diff(f,x). A name must be defined ("name = ...") before it is used, the values from the problem too. "final.compute" uses names from the steps, never a number you worked out. "final.check" gets the same answer a second way, straight from the numbers in the problem, so that slips show up: use the built-in function when there is one.
+   + - * / ^ and @ for matrix product, exp log (natural) log2 sqrt sin cos tan tanh sigmoid relu softmax abs sum prod mean median var std (divide by n: whole population, MLE) svar sstd (divide by n-1: estimates from a sample, t tests) tstat(data, mu) cov corr max min argmax; x[0] is the first item of a list
+   matrices: det inv transpose trace rank rref eigenvals eigenvecs singvals solve_linear(A,b) lstsq(X,y) design(x) (adds the column of ones) dot norm cross outer hadamard conv(X,K) stationary(P) (Markov chain, rows are the current state)
+   calculus: diff(f,x) diff(f,x,2) grad(f,[x,y]) hessian(f,[x,y]) jacobian subs(f,x,1,y,2) integrate(f,x) integrate(f,x,a,b) limit(f,x,a) solve(eq,x) (means eq = 0), several equations at once as "x, y = solve([x + y - 3, x - y - 1], [x, y])", taylor(f,x,0,4) series_sum(f,k,1,n); oo is infinity
+   statistics: normal_pdf normal_cdf(x,mu,sd) normal_inv(p) binom_pmf(k,n,p) binom_cdf poisson_pmf(k,lam) factorial binomial entropy(p) (bits, takes counts too) kl(p,q) (nats) kl_normal(mu1,sd1,mu2,sd2) (between normals, takes standard deviations) cross_entropy(p,q)
+A function may be defined and called: "f(x) = x^3 - 2; df = diff(f, x); x1 = x0 - f(x0)/df(x0)". Lists are indexed from 0 with range(n): "sum(a[i]*b[i] for i in range(4))". corr(x, y) is the correlation. A sum over data may be written sum((x - mu)^2 for x in data).
+Nothing else exists: no other Python, no "from ... to", no words. Write integrals as integrate(f,x,a,b) and derivatives as diff(f,x). A name must be defined ("name = ...") before it is used, the values from the problem too. "final.compute" uses names from the steps, never a number you worked out. It holds everything the question asks for: two eigenvalues and a ratio are "[lam[0], lam[1], ratio]". "final.check" gets the same answer a second way, straight from the numbers in the problem, so that slips show up: use the built-in function when there is one.
 Prefer built-in functions to working by hand: eigenvals(A) rather than expanding determinants, inv(A) rather than cofactors, unless the problem asks for that method.
 Keep every explanation under 60 words and at most 7 steps.`;
 
@@ -80,7 +83,14 @@ Keep every explanation under 60 words and at most 7 steps.`;
 export function linesOf(code: string): string[] {
   const out: string[] = [];
   let open = "";
-  for (const part of code.split(/;|\n/)) {
+  // "a = 1, b = 2" is two lines; the comma of f(x, y) or "x, y = solve(...)" is not a break.
+  let depth = 0;
+  const text = [...code].map((ch, i) => {
+    if ("[({".includes(ch)) depth++;
+    else if ("])}".includes(ch)) depth--;
+    return ch === "," && depth === 0 && code.slice(0, i).split(/;|\n/).at(-1)!.includes("=") && /^\s*[A-Za-z]\w*\s*=(?!=)/.test(code.slice(i + 1)) ? ";" : ch;
+  }).join("");
+  for (const part of text.split(/;|\n/)) {
     open += (open ? " " : "") + part.replace(/#.*/, "").replace(/\blambda\b/g, "lam").trim();
     // A matrix may be written over several lines.
     if ((open.match(/[[(]/g)?.length ?? 0) > (open.match(/[\])]/g)?.length ?? 0)) continue;
@@ -94,6 +104,22 @@ const near = (a: number, b: number) => Math.abs(a - b) <= Math.max(0.02 * Math.a
 /** "[0, 0.8]" is a number the model made up, not something to calculate. */
 export const isLiteral = (code: string) => /^(?:[A-Za-z]\w*\s*=(?!=))?[\s\d.,()[\]eE+-]*$/.test(code) && !/\d\s*[-+]\s*\d/.test(code);
 
+const TEXTBOOK = [0, 1, 9.8, 9.81, 3.14, 3.1416, 8.314, 1.96, 1.645, 2.576];
+
+/**
+ * "b = [16, 35]" when the problem has no 35: the model did that sum in its
+ * head. Returns the numbers nothing accounts for. A whole number on its own
+ * may be a count, so it passes.
+ */
+export function typedNumbers(line: string, source: string): number[] {
+  if (!isLiteral(line)) return [];
+  const read = (t: string) => (t.match(/(?<![\w.])\d*\.?\d+(?:e[-+]?\d+)?/gi) ?? []).map(Number);
+  const mine = read(line.replace(/^\s*[A-Za-z]\w*\s*=/, ""));
+  if (mine.length === 1 && Number.isInteger(mine[0])) return [];
+  const known = [...TEXTBOOK, ...read(source).flatMap((n) => [n, n / 100, 1 - n / 100, 1 - n])];
+  return [...new Set(mine)].filter((n) => !known.some((k) => Math.abs(k - n) < 1e-9));
+}
+
 const CONSTANTS = /^(?:pi|e|E|oo|inf|infinity|ans|alpha|beta|gamma|delta|epsilon|eta|theta|lam|lambda|mu|nu|rho|sigma|tau|phi|omega)$/;
 
 /**
@@ -102,6 +128,7 @@ const CONSTANTS = /^(?:pi|e|E|oo|inf|infinity|ans|alpha|beta|gamma|delta|epsilon
  * really be an unknown (x in a derivative) unless the problem gives its value.
  */
 export function undefinedNames(line: string, defined: Set<string>, given: Set<string>): string[] {
+  line = line.replace(/\s(?:evaluated\s+)?at\s+[A-Za-z]\w*\s*=/g, " ");
   const used = line.replace(/^\s*[A-Za-z]\w*(?:\s*,\s*[A-Za-z]\w*)*\s*=(?!=)/, "").match(/(?<![\w.])[A-Za-z]\w*(?!\w|\s*\()/g) ?? [];
   // The x of "x^2 for x in data" belongs to the loop.
   const loop = new Set([...line.matchAll(/\bfor\s+([A-Za-z]\w*(?:\s*,\s*[A-Za-z]\w*)*)\s+in\b/g)].flatMap((m) => [...m[1].split(/\s*,\s*/), "for", "in"]));
@@ -112,6 +139,9 @@ const GREEK = "alpha|beta|gamma|delta|epsilon|eta|theta|lambda|mu|nu|rho|sigma|t
 
 /** A calculator name as maths: lam1, x_bar, A_inv, grad_w1. LaTeX is left alone. */
 export function nice(name: string): string {
+  // The first item of a list is the first value to a reader.
+  const item = /^([A-Za-z]\w*)\[(\d+)\]$/.exec(name);
+  if (item) return nice(`${item[1].replace(/\d+$/, "")}${Number(item[2]) + 1}`);
   const m = /^([A-Za-z]+?)(?:_?(\d+)|_(\w+))?$/.exec(name);
   if (!m) return name;
   const [, word, digits, sub] = m;
@@ -129,13 +159,26 @@ export function nice(name: string): string {
  * when it does not call one thing by another's name ("E" for "x_bar + E").
  */
 export function answerNames(names: string[], code: string, defined: Set<string>): string[] {
-  const parts = code.replace(/^\s*[A-Za-z]\w*\s*=(?!=)/, "").trim().replace(/^\[([^[\]]*)\]$/, "$1").split(",").map((x) => x.trim());
-  if (parts.length > 1 && parts.every((p) => /^[A-Za-z]\w*$/.test(p))) return parts.map(nice);
+  const parts = code.replace(/^\s*[A-Za-z]\w*\s*=(?!=)/, "").trim().replace(/^\[((?:[^[\]]|\w\[\d+\])*)\]$/, "$1").split(",").map((x) => x.trim());
+  if (parts.length > 1 && parts.every((p) => /^[A-Za-z]\w*(?:\[\d+\])?$/.test(p))) return parts.map(nice);
   const bare = names.map((n) => n.replace(/^\$|\$$/g, "").trim()).filter(Boolean);
   const plain = (n: string) => n.replace(/[\\{}\s]/g, "");
   if (bare.some((n, k) => defined.has(plain(n)) && parts[k] !== plain(n))) return [];
   return bare.map(nice);
 }
+
+/** "Find b0 and b1": beta[0], beta[1] are shown under the names the question uses. */
+export function askedNames(problem: string, names: string[]): string[] {
+  const ask = /\b(?:find|give|compute|determine|calculate|estimate)\s+\$?([A-Za-z]\w{0,3}(?:(?:\s*,\s*(?:and\s+)?|\s+and\s+)[A-Za-z]\w{0,3})+)\$?\s*[.?]?\s*$/i.exec(problem)?.[1];
+  const wanted = ask?.split(/\s*,\s*(?:and\s+)?|\s+and\s+/) ?? [];
+  const oneList = names.length > 1 && names.every((n, i) => n === names[0].replace("_{1}", `_{${i + 1}}`));
+  return oneList && wanted.length === names.length && !wanted.some((n) => /^(?:the|its|all|any)$/i.test(n)) ? wanted.map(nice) : names;
+}
+
+/** Room between the rows of a matrix with fractions. */
+const airy = (latex: string) => (latex.includes("\\frac") ? latex.replaceAll(" \\\\ ", " \\\\[6pt] ") : latex);
+/** "X^T X" in a sentence, as maths. */
+const typeset = (text: string) => (text.includes("$") ? text : text.replace(/(?<![\w^])([A-Za-z])\^(T|-1|\d)(?!\w)/g, (_, base, power) => `$${base}^{${power}}$`));
 
 interface Value {
   latex: string;
@@ -157,25 +200,59 @@ function sameValue(a: Value, b: Value): boolean | null {
 export function givenLine(symbol: string, value: string): string | null {
   const name = symbol.replace(/[$\\{}\s]/g, "").replace(/^lambda/, "lam");
   const v = value.replace(/\$/g, "").replace(/\\(?:,|;|text|mathrm)/g, "").replace(/Ω/g, "ohm").trim();
+  // f(x) = ln(1+x), in the calculator's own notation.
+  if (/^[A-Za-z]\w*\([A-Za-z]\w*(?:,[A-Za-z]\w*)*\)$/.test(name)) return /^[\w\s+*/^().-]+$/.test(v) && !/[A-Za-z]{2,} [A-Za-z]/.test(v) ? `${name} = ${v}` : null;
   if (!/^[A-Za-z]\w*$/.test(name)) return null;
+  // The vector (1, 2, 3).
+  if (/^\(\s*-?[\d.]+(?:\s*,\s*-?[\d.]+)+\s*\)$/.test(v)) return `${name} = [${v.slice(1, -1).trim()}]`;
   const plain = /^[-+]?\d+(?:\.\d+)?(?:e-?\d+)?(?:\s*\/\s*\d+(?:\.\d+)?)?(?:\s*[A-Za-zµ]+(?:\^?\d)?(?:\/[A-Za-z]+(?:\^?\d)?)?)?$/.test(v);
   return plain || (/^\[[\s\d.,[\]eE+-]*\]$/.test(v) && v.length > 2) ? `${name} = ${v}` : null;
 }
 
+/** Letters in a result that the problem never mentions: "f + x" for an f that nothing defines. */
+export function strayNames(text: string, problem: string): string[] {
+  const flat = (s: string) => s.replace(/_/g, "").replace(/lambda/g, "lam").toLowerCase();
+  const known = new Set(flat(problem).match(/[a-z]\w*/g) ?? []);
+  const used = text.match(/(?<![\w.])[A-Za-z]\w*(?!\w|\s*\()/g) ?? [];
+  return [...new Set(used)].filter((n) => !/^(?:e|E|I|C|pi|oo|exp|True|False|Matrix)$/.test(n) && !known.has(flat(n)));
+}
+
+/** Letters the question fixes: x and y of "at (x, y) = (1, 2)", w and b of "at w = 0, b = 0". */
+export function fixedNames(problem: string): string[] {
+  const out: string[] = [];
+  const t = problem.replace(/[$\\]/g, "");
+  for (const m of t.matchAll(/\bat\s+(?:the\s+point\s+)?\(([A-Za-z]\w*(?:\s*,\s*[A-Za-z]\w*)*)\)\s*=\s*\(/g)) out.push(...m[1].split(/\s*,\s*/));
+  for (const m of t.matchAll(/\bat\s+((?:[A-Za-z]\w*\s*=\s*-?[\d.]+(?:\s*(?:,|and)\s*)*)+)/g)) out.push(...[...m[1].matchAll(/([A-Za-z]\w*)\s*=/g)].map((x) => x[1]));
+  return [...new Set(out)];
+}
+
+/** "Find the minimising w and the minimum value" wants two values. */
+export function wantsSeveral(problem: string): boolean {
+  const ask = [...problem.matchAll(/\b(?:find|give|compute|determine|calculate|evaluate|state)\b([^.?]*)/gi)].at(-1)?.[1] ?? "";
+  return !/\bbetween\b/i.test(ask) && /\b(?:and|as well as)\s+(?:the|its|their|also)\b/i.test(ask);
+}
+
+const ROUTES = "The two routes disagree:";
+
 interface Verified {
+  /** A second route inside the solution arrived at the same place. */
+  twice?: boolean;
   solution: Solution;
   problems: string[];
 }
 
-async function work(raw: Raw): Promise<Verified> {
+async function work(raw: Raw, asked: string): Promise<Verified> {
   const problems: string[] = [];
   const parts = [...raw.steps.map((s) => ({ code: s.compute, unit: s.unit })), { code: raw.final.compute, unit: raw.final.unit }, { code: raw.final.check, unit: raw.final.unit }].map((p) => ({ lines: p.code ? linesOf(p.code) : [], unit: p.unit }));
   const named = new Set(parts.flatMap((p) => p.lines).flatMap((l) => /^\s*([A-Za-z]\w*)\s*=(?!=)/.exec(l)?.[1] ?? []));
-  const extra = raw.givens.flatMap((g) => {
+  // Functions last: they may use the other values.
+  const givens = [...raw.givens].sort((a, b) => Number(a.symbol.includes("(")) - Number(b.symbol.includes("(")));
+  const extra = givens.flatMap((g) => {
     const line = givenLine(g.symbol, g.value);
-    const name = line?.split(" = ")[0] ?? "";
-    // Left alone when a step names it, or when it is the unknown of a derivative.
-    return line && !named.has(name) && !parts.some((p) => p.lines.some((l) => new RegExp(`\\b(?:diff|grad|solve|integrate|hessian)\\(.*,\\s*\\[?${name}\\b`).test(l))) ? [line] : [];
+    const [left = "", val = ""] = line?.split(" = ") ?? [];
+    const name = left.replace(/\(.*/, "");
+    // Left alone when a step names it, or when it is the unknown of a derivative there (a one-line check keeps its own unknowns).
+    return line && !named.has(name) && !parts.slice(0, -1).some((p) => p.lines.some((l) => new RegExp(`\\b(?:diff|grad|solve|integrate|hessian)\\(.*,\\s*\\[?${name}\\b`).test(l))) ? [line, ...(name.includes("_") ? [`${name.replace(/_/g, "")} = ${val}`] : [])] : [];
   });
   const all = [...extra, ...parts.flatMap((p) => p.lines)].slice(0, 40);
   const exact = all.length ? await compute(all) : null;
@@ -193,6 +270,8 @@ async function work(raw: Raw): Promise<Verified> {
       const sym: Computed | null = exact?.[at++] ?? null;
       const u = calc.run(line, p.unit);
       value = null;
+      const typed = quiet ? [] : typedNumbers(line, asked);
+      if (typed.length) problem(`${where}: "${line}" contains ${typed.slice(0, 4).join(", ")}, which the problem does not give. Do not work numbers out yourself: write the calculation, e.g. "b = transpose(X) @ y".`);
       const missing = hasUnits && u ? [] : undefinedNames(line, defined, given);
       if (missing.length) {
         problem(`${where}: "${line}" uses ${missing.join(", ")}, which no earlier step defines. Write "${missing[0]} = ..." in the step that works it out or takes it from the problem.`);
@@ -221,7 +300,7 @@ async function work(raw: Raw): Promise<Verified> {
         break;
       }
     }
-    return { title: s.title, explain: s.explain, compute: s.compute, result: v ? `$${v.latex}$` : undefined, check };
+    return { title: s.title, explain: typeset(s.explain), compute: s.compute, result: v ? `$${airy(v.latex)}$` : undefined, check };
   });
 
   const code = raw.final.compute;
@@ -234,11 +313,23 @@ async function work(raw: Raw): Promise<Verified> {
   const honest = v !== null && !(code && isLiteral(code));
   if (v && !honest) problems.push(`Final answer: "${code}" is a number you wrote yourself. Use the names defined in the steps.`);
   if (!code && (!raw.final.words || /\d/.test(raw.final.words))) problems.push('Final answer: "final.compute" is missing.');
+  // The unknowns of solve() are what was asked for, so they cannot be part of the answer.
+  const unknowns = new Set(all.flatMap((l) => [...l.matchAll(/\bsolve\(.*,\s*\[?\s*([A-Za-z]\w*(?:\s*,\s*[A-Za-z]\w*)*)\s*\]?\s*\)/g)].flatMap((m) => m[1].split(/\s*,\s*/))));
+  const open = v && !v.quantity?.unit ? [...unknowns].filter((n) => new RegExp(`(?<!\\w)${n}(?!\\w)`).test(v.text)) : [];
+  if (open.length) problems.push(`Final answer: it still contains ${open.join(", ")} instead of a value. Keep what solve finds under those names: "${[...unknowns].join(", ")} = solve([...], [${[...unknowns].join(", ")}])".`);
+  // "v" is still in the answer although the problem says v = 0.5.
+  const left = v ? raw.givens.map((g) => givenLine(g.symbol, g.value)?.split(" = ") ?? []).filter(([n]) => n && new RegExp(`(?<!\\w)${n}(?!\\w)`).test(v.text) && !v.quantity?.unit) : [];
+  if (left.length) problems.push(`Final answer: it still contains ${left.map(([n]) => n).join(", ")}. Put in the value from the problem, e.g. subs(${code}, ${left[0][0]}, ${left[0][1]}).`);
+  const stray = v && !v.quantity && /\d/.test(asked) ? strayNames(v.text, asked) : [];
+  if (stray.length) problems.push(`Final answer: it contains ${stray.join(", ")}, which neither the problem nor a step defines. Write "${stray[0]} = ..." first.`);
+  const fixed = v && !v.quantity?.unit ? fixedNames(asked).filter((n) => new RegExp(`(?<!\\w)${n}(?!\\w)`).test(v.text)) : [];
+  if (fixed.length && !left.length) problems.push(`Final answer: it still contains ${fixed.join(", ")}, but the problem gives their values. Use subs(...) with those values.`);
+  if (v && v.numbers.length === 1 && wantsSeveral(asked)) problems.push('Final answer: the question asks for more than one value. Put all of them in final.compute, e.g. "[w_opt, J_min]".');
   // The second route has to arrive at the same place.
   const again = v ? run(parts.at(-1)!, "final.check", true) : null;
   const agree = !v || !again ? null : sameValue(v, again);
-  if (agree === false) problems.push(`The two routes disagree: the steps give ${v!.text}, but final.check "${raw.final.check}" gives ${again!.text}. One of them is set up wrongly. Find out which and correct it.`);
-  const names = answerNames(raw.final.names, code ?? "", defined);
+  if (agree === false) problems.push(`${ROUTES} the steps give "${code}" = ${v!.text}, but final.check "${raw.final.check}" gives ${again!.text}. One of them is set up wrongly. Find out which and correct it.`);
+  const names = askedNames(asked, answerNames(raw.final.names, code ?? "", defined));
   // Without a value at the end, the last thing the calculator found is worth more than a sentence.
   const fallback = code || parts.some((p) => p.lines.length) ? steps.findLast((s) => s.result)?.result : undefined;
   let answer = fallback ?? raw.final.words ?? "";
@@ -246,23 +337,103 @@ async function work(raw: Raw): Promise<Verified> {
     answer =
       v.numbers.length > 1 && names.length === v.numbers.length
         ? `$${names.map((n, i) => `${n} = ${Number(v.numbers[i].toPrecision(5))}`).join(",\\; ")}$`
-        : `$${names.length === 1 ? `${names[0]} = ` : ""}${v.latex}$`;
+        : `$${names.length === 1 ? `${names[0]} = ` : ""}${airy(v.latex)}$`;
   }
   return {
     problems,
+    twice: agree === true,
     solution: {
       problem: raw.problem,
       givens: raw.givens,
       find: raw.find,
-      concept: raw.concept,
+      concept: typeset(raw.concept),
       steps,
       answer: answer.trim() || steps.at(-1)?.result || steps.at(-1)?.explain || "",
       answerCheck: honest ? { ok: true, computed: v.quantity } : null,
       answerValues: honest && v.numbers.length > 1 ? v.numbers : undefined,
       answerExpr: honest && v.numbers.length === 0 ? v.text : undefined,
       verified: honest && steps.every((s) => s.check === null || s.check.ok) && problems.length === 0,
+      ...(problems.length > 0 && { issues: problems }),
     },
   };
+}
+
+const Route = z.object({
+  compute: z.string().describe("The whole calculation, lines separated by ';', ending with the line that gives everything the question asks for"),
+});
+
+/** Every value of the shorter list is in the longer one. */
+export function agrees(a: number[], b: number[]): boolean {
+  const [few, many] = a.length <= b.length ? [a, b] : [b, a];
+  return few.length > 0 && few.every((x) => many.some((y) => Math.abs(x - y) <= Math.max(0.01 * Math.abs(y), 1e-6)));
+}
+
+/** The problem worked out again from nothing, without seeing the first solution. */
+async function anotherRoute(cfg: ProviderConfig, problem: string, temperature: number, signal?: AbortSignal): Promise<{ code: string; numbers: number[] } | null> {
+  try {
+    const { compute: code } = await chatJson(
+      cfg,
+      [
+        { role: "system", content: `You turn problems into input for a calculator. First be clear which formula applies and what every number means.\n${SYSTEM.slice(SYSTEM.indexOf(LANGUAGE_AT))}\nReply only with "compute".` },
+        { role: "user", content: problem },
+      ],
+      Route,
+      { think: false, temperature, signal },
+    );
+    const lines = linesOf(code);
+    if (lines.some((l) => typedNumbers(l, problem).length)) return null;
+    const out = (await compute(lines))?.at(-1);
+    return out?.ok && out.numbers.length ? { code, numbers: out.numbers } : null;
+  } catch (e) {
+    if (signal?.aborted) throw e;
+    return null;
+  }
+}
+
+/**
+ * The calculator cannot tell when the wrong formula was used. So the problem
+ * is worked out again from scratch; when that disagrees, two more tries vote,
+ * and the solution gets one chance to put itself right.
+ */
+async function crossCheck(cfg: ProviderConfig, problem: string, best: Verified, redo: (note: string) => Promise<Verified | null>, follow: (code: string) => Promise<Verified>, signal?: AbortSignal): Promise<Verified> {
+  const values = (v: Verified) => v.solution.answerValues ?? (v.solution.answerCheck?.computed && !v.solution.answerCheck.computed.unit ? [v.solution.answerCheck.computed.value] : []);
+  const mine = values(best);
+  // Formulas and values with units have their own checks.
+  if (mine.length === 0 && (best.solution.answerCheck || best.problems.length === 0)) return best;
+  // A fresh calculation that agrees outvotes a second route that did not.
+  const settled = (v: Verified): Verified => {
+    const problems = v.problems.filter((p) => !p.startsWith(ROUTES));
+    if (problems.length === v.problems.length) return v;
+    const { issues: _, ...solution } = v.solution;
+    void _;
+    return { problems, solution: { ...solution, verified: problems.length === 0 && v.solution.answerCheck !== null, ...(problems.length > 0 && { issues: problems }) } };
+  };
+  const votes: { code: string; numbers: number[] }[] = [];
+  let careful: (typeof votes)[number] | undefined;
+  for (const temperature of [0.2, 0.7, 0.9]) {
+    const vote = await anotherRoute(cfg, problem, temperature, signal);
+    if (!vote) continue;
+    // One value of the two that were asked for is not the whole answer.
+    if (mine.length >= vote.numbers.length && agrees(mine, vote.numbers)) return settled(best);
+    careful = votes.find((v) => agrees(v.numbers, vote.numbers));
+    if (careful) break;
+    votes.push(vote);
+  }
+  const unsure = (issue: string): Verified => ({ problems: [...best.problems, issue], solution: { ...best.solution, verified: false, issues: [...best.problems, issue] } });
+  if (!careful && votes.length && !mine.length) {
+    // One calculation that ran is worth more than steps without a result.
+    const shown = await follow(votes[0].code);
+    const issue = "Only one calculation gave a result, so nothing confirms it.";
+    return { problems: [issue], solution: { ...shown.solution, verified: false, issues: [...shown.problems, issue] } };
+  }
+  if (!careful && !votes.length) return best.twice || best.problems.length ? best : unsure("A second, separate calculation did not succeed, so nothing confirms this one.");
+  if (!careful) return unsure(`Working it out again gave something else: ${votes.map((v) => v.numbers.slice(0, 6).join(", ")).join("; ")}.`);
+  const next = await redo(`Working the problem out independently gives ${careful.numbers.slice(0, 9).map((n) => Number(n.toPrecision(6))).join(", ")}, with this calculation:\n${careful.code}\n${mine.length ? `Your steps give ${mine.slice(0, 9).join(", ")}.` : "Your steps give no value."} Two separate attempts got this, so your steps are probably wrong. Write the steps so that they follow this calculation, and explain each one.`);
+  if (next && agrees(values(next), careful.numbers) && next.problems.every((p) => p.startsWith(ROUTES))) return settled(next);
+  // Two calculations made separately agree: show theirs rather than steps that lead elsewhere.
+  const plain = await follow(careful.code);
+  if (plain.problems.length === 0) return plain;
+  return unsure(`Two independent calculations give ${careful.numbers.slice(0, 9).join(", ")} instead, from "${careful.code}".`);
 }
 
 export async function solveProblem(cfg: ProviderConfig, problem: string, context = "", signal?: AbortSignal): Promise<Solution> {
@@ -271,15 +442,14 @@ export async function solveProblem(cfg: ProviderConfig, problem: string, context
     { role: "user" as const, content: problem },
   ];
   let raw = await chatJson(cfg, messages, SolveOut, { think: false, signal });
-  let best = await work(raw);
-  // Tell the model what the calculator could not use, twice at most.
-  for (let round = 0; round < 2 && best.problems.length; round++) {
+  let best = await work(raw, problem);
+  const redo = async (notes: string): Promise<{ raw: Raw; result: Verified } | null> => {
     const fixed = await chatJson(
       cfg,
       [
         ...messages,
         { role: "assistant", content: JSON.stringify(raw) },
-        { role: "user", content: `Problems found when running your steps:\n${best.problems.slice(0, 8).join("\n")}\nCorrect them. Reply with the full corrected JSON.` },
+        { role: "user", content: `Problems found when running your steps:\n${notes}\nCorrect them. Reply with the full corrected JSON.` },
       ],
       SolveOut,
       { think: false, signal },
@@ -287,13 +457,24 @@ export async function solveProblem(cfg: ProviderConfig, problem: string, context
       if (signal?.aborted) throw e;
       return null; // keep what there is, marked as not checked
     });
-    if (!fixed) break;
-    const next = await work(fixed);
-    if (next.problems.length > best.problems.length || (best.solution.answerCheck && !next.solution.answerCheck)) break;
-    raw = fixed;
-    best = next;
+    return fixed && { raw: fixed, result: await work(fixed, problem) };
+  };
+  // Tell the model what the calculator could not use, twice at most.
+  for (let round = 0; round < 2 && best.problems.some((p) => !p.startsWith(ROUTES)); round++) {
+    const next = await redo(best.problems.slice(0, 8).join("\n"));
+    if (!next || next.result.problems.length > best.problems.length || (best.solution.answerCheck && !next.result.solution.answerCheck)) break;
+    raw = next.raw;
+    best = next.result;
   }
-  return best.solution;
+  /** The calculation itself as the steps, one line each. */
+  const follow = (code: string) => {
+    const lines = linesOf(code);
+    const last = lines.pop() ?? "";
+    const name = /^\s*([A-Za-z]\w*)\s*=(?!=)/.exec(last)?.[1];
+    const steps = (name || lines.length === 0 ? [...lines, last] : lines).map((l, i) => ({ title: `Line ${i + 1} of the calculation`, explain: i === 0 ? raw.concept : "", compute: l }));
+    return work({ ...raw, steps, final: { names: [], compute: name ?? last } }, problem);
+  };
+  return (await crossCheck(cfg, problem, best, async (note) => (await redo(note))?.result ?? null, follow, signal)).solution;
 }
 
 /** Check a student's final answer: numbers with units, lists and matrices, or algebra via SymPy. */

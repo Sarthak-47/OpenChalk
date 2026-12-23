@@ -12,6 +12,7 @@ exist. There is no attribute access, no indexing by string, no import.
 from __future__ import annotations
 
 import ast
+import difflib
 import re
 
 import sympy as sp
@@ -155,6 +156,15 @@ def _cross_entropy(p, q):
 
 
 def _dot(a, b):
+    # As in numpy: with a matrix this is the matrix product.
+    shapes = [m.shape if isinstance(m, sp.MatrixBase) else _mat(m).shape for m in (a, b)]
+    if any(1 not in s for s in shapes):
+        x, y = _mat(a), _mat(b)
+        x = x.T if x.cols == 1 and x.rows == y.rows else x
+        y = y.T if y.rows == 1 and x.cols == y.cols else y
+        if x.cols != y.rows:
+            raise ComputeError("the shapes do not fit")
+        return x * y
     xs, ys = _items(a), _items(b)
     if len(xs) != len(ys):
         raise ComputeError("vectors must have the same length")
@@ -271,7 +281,12 @@ def _jacobian(fs, xs):
 
 
 def _subs(f, *pairs):
-    """subs(f, x, 1) or subs(f, x, 1, y, 2)."""
+    """subs(f, x, 1), subs(f, x, 1, y, 2) or subs(f, [x, y], [1, 2])."""
+    if len(pairs) == 2 and isinstance(pairs[0], (list, tuple)):
+        xs, vs = _symbols(pairs[0]), _items(pairs[1])
+        if len(xs) != len(vs):
+            raise ComputeError("subs needs one value for each variable")
+        pairs = tuple(v for pair in zip(xs, vs, strict=True) for v in pair)
     if len(pairs) % 2 or not pairs:
         raise ComputeError("use subs(f, x, 1, y, 2)")
     m = {pairs[i]: _scalar(pairs[i + 1]) for i in range(0, len(pairs), 2)}
@@ -303,8 +318,39 @@ def _solve(eq, x):
     if not out:
         raise ComputeError("no solution found")
     if len(xs) == 1:
-        return [sp.simplify(s[xs[0]]) for s in out if xs[0] in s]
+        found = [sp.simplify(s[xs[0]]) for s in out if xs[0] in s]
+        return found[0] if len(found) == 1 else found
     return [[sp.simplify(s.get(v, v)) for v in xs] for s in out[:6]] if len(out) > 1 else [sp.simplify(out[0].get(v, v)) for v in xs]
+
+
+def _roots(p):
+    """Where an expression with one unknown is zero."""
+    unknown = sorted(_scalar(p).free_symbols, key=str)
+    if len(unknown) != 1:
+        raise ComputeError("roots needs an expression with one unknown; use solve(f, x)")
+    return _solve(p, unknown)
+
+
+def _kl_normal(m1, s1, m2=0, s2=1):
+    """D(P||Q) in nats for P = N(m1, s1^2) and Q = N(m2, s2^2)."""
+    m1, s1, m2, s2 = (_scalar(v) for v in (m1, s1, m2, s2))
+    return sp.log(s2 / s1) + (s1**2 + (m1 - m2) ** 2) / (2 * s2**2) - sp.Rational(1, 2)
+
+
+def _tstat(data, mu=0):
+    """One-sample t statistic, with the sample deviation (n - 1)."""
+    return (_mean(data) - _scalar(mu)) / sp.sqrt(_var(data, 1) / len(_items(data)))
+
+
+def _stationary(p):
+    """The distribution a Markov chain settles into; rows of p are the current state."""
+    m = _mat(p).applyfunc(_num)
+    if m.rows != m.cols or any(sp.nsimplify(sum(m.row(i)) - 1) != 0 for i in range(m.rows)):
+        raise ComputeError("each row of a transition matrix has to add up to 1")
+    found = (m.T - sp.eye(m.rows)).nullspace()
+    if len(found) != 1:
+        raise ComputeError("this chain has no single stationary distribution")
+    return [sp.nsimplify(x / sum(found[0])) for x in found[0]]
 
 
 def _series_sum(f, k, a, b):
@@ -411,7 +457,7 @@ FUNCS = {
     "transpose": lambda m: _mat(m).T, "det": lambda m: sp.simplify(_mat(m).applyfunc(_num).det()), "trace": lambda m: _mat(m).trace(),
     "inv": lambda m: _inv(m), "rank": lambda m: sp.Integer(_mat(m).applyfunc(_num).rank()), "rref": lambda m: _mat(m).applyfunc(_num).rref()[0],
     "eye": lambda n: _eye(n), "eigenvals": _eigs, "eigenvecs": _eigvecs, "singvals": _singvals,
-    "solve_linear": _solve_linear, "lstsq": _lstsq, "design": _design,
+    "solve_linear": _solve_linear, "stationary": _stationary, "tstat": _tstat, "kl_normal": _kl_normal, "roots": _roots, "Eq": lambda a, b: _binary(ast.Sub(), a, b), "lstsq": _lstsq, "design": _design,
     "diff": _diff, "grad": _grad, "hessian": _hessian, "jacobian": _jacobian, "subs": _subs,
     "zip": _zip, "range": _range, "integrate": _integrate, "integral": _integrate, "int": _integrate, "limit": _limit, "solve": _solve, "series_sum": _series_sum, "taylor": _taylor,
     "simplify": _each(sp.simplify), "expand": _each(sp.expand), "factor": _each(sp.factor),
@@ -421,7 +467,7 @@ FUNCS = {
     "entropy": _entropy, "kl": _kl, "cross_entropy": _cross_entropy,
 }  # fmt: skip
 CALCULUS = {"diff", "grad", "hessian", "jacobian", "integrate", "integral", "int", "limit", "solve", "taylor", "series_sum"}
-CONSTS = {"pi": sp.pi, "e": sp.E, "E": sp.E, "oo": sp.oo, "inf": sp.oo, "infinity": sp.oo}
+CONSTS = {"pi": sp.pi, "e": sp.E, "E": sp.E, "oo": sp.oo, "inf": sp.oo, "infinity": sp.oo, "infty": sp.oo}
 # What models write out of habit.
 PREFIX = re.compile(r"\b(?:np|numpy|sp|sympy|math|scipy|stats)\.(?:linalg\.)?")
 
@@ -498,17 +544,42 @@ def _binary(op, a, b):
     raise ComputeError("operation not supported")
 
 
+# "g = diff(f, x) evaluated at x = 1"
+EVALUATED = re.compile(r"((?:^|[;\n])\s*(?:[A-Za-z]\w*\s*=(?!=)\s*)?)([^;\n]+?)\s+(?:evaluated\s+)?at\s+([A-Za-z]\w*)\s*=\s*([^;,\n]+)")
+DEFINITION = re.compile(r"(^|[;\n])\s*([A-Za-z]\w*)\(\s*([A-Za-z]\w*(?:\s*,\s*[A-Za-z]\w*)*)\s*\)\s*=(?!=)")
+
+HINTS = {
+    "sort": "eigenvals and singvals are already sorted, largest first; otherwise use max or min",
+    "sorted": "eigenvals and singvals are already sorted, largest first; otherwise use max or min",
+    "eig": "use eigenvals(A) or eigenvecs(A)",
+    "svd": "use singvals(A)",
+    "derivative": "use diff(f, x)",
+    "percentile": "use normal_inv(p) for a normal distribution",
+}
+
+
+def _unknown(name: str) -> str:
+    hint = HINTS.get(name.lower())
+    if not hint and (close := difflib.get_close_matches(name.lower(), FUNCS, 1, 0.75)):
+        hint = f"did you mean {close[0]}?"
+    return f"unknown function {name}" + (f": {hint}" if hint else "")
+
+
 class Program:
     """Runs statements one after another; names carry over between them."""
 
     def __init__(self) -> None:
         self.names: dict[str, object] = {}
+        # The unknowns of functions defined as f(x) = ...
+        self.made: dict[str, list[sp.Symbol]] = {}
 
     def run(self, source: str):
         """Evaluate a line or several (split by newline or ';'). Returns the last value."""
         text = PREFIX.sub("", source).replace("^", "**").replace("−", "-").replace("×", "*").replace("·", "*").replace("π", "pi")
         text = re.sub(r"\blambda\b", "lam", text)  # a reserved word to the parser
         text = IMPLICIT.sub(r"\1*", text)
+        text = EVALUATED.sub(r"\1subs(\2, \3, \4)", text)
+        text = DEFINITION.sub(r"\1\2 = lambda \3: ", text)  # f(x) = x^2
         if len(text) > MAX_PROGRAM:
             raise ComputeError("program too long")
         try:
@@ -521,6 +592,9 @@ class Program:
         for node in tree.body:
             if isinstance(node, ast.Assign) and len(node.targets) == 1:
                 target = node.targets[0]
+                if isinstance(node.value, ast.Lambda) and isinstance(target, ast.Name):
+                    value = self._define(target.id, [a.arg for a in node.value.args.args], node.value.body)
+                    continue
                 value = self._eval(node.value)
                 if isinstance(target, ast.Name):
                     self._set(target.id, value)
@@ -539,8 +613,7 @@ class Program:
         return value
 
     def _set(self, name: str, value) -> None:
-        if name in FUNCS:
-            raise ComputeError(f"{name} is a function; use another name")
+        # "mean = mean(data)" is what everybody writes: the value and the function live side by side.
         self.names[name] = value
 
     def _eval(self, node: ast.expr, depth: int = 0):
@@ -570,12 +643,18 @@ class Program:
             case ast.UnaryOp(op=ast.USub(), operand=x):
                 v = go(x)
                 return -_mat(v) if isinstance(v, list) else -v
+            case ast.Compare(left=a, ops=[ast.Eq()], comparators=[b]):
+                # An equation, for solve(): x + y == 3 means x + y - 3.
+                return _binary(ast.Sub(), go(a), go(b))
             case ast.UnaryOp(op=ast.UAdd(), operand=x):
                 return go(x)
             case ast.BinOp(left=a, op=op, right=b):
                 return _binary(op, go(a), go(b))
             case ast.Subscript(value=v, slice=i):
-                return self._index(go(v), go(i))
+                whole, at = go(v), go(i)
+                if isinstance(whole, sp.Expr) and not isinstance(whole, sp.MatrixBase) and at == 0:
+                    return whole  # solve(...)[0] when there is one solution
+                return self._index(whole, at)
             case ast.Attribute(value=v, attr="T"):
                 return _mat(go(v)).T
             case ast.GeneratorExp(elt=body, generators=[each]) | ast.ListComp(elt=body, generators=[each]):
@@ -584,8 +663,10 @@ class Program:
                 args = [*args, *(k.value for k in kw)]
                 if name in ("Matrix", "array", "matrix", "vector", "list", "float", "N", "round"):
                     return go(args[0]) if args else []
+                if name in self.made or (name in self.names and name not in FUNCS):
+                    return self._apply(name, [go(a) for a in args])
                 if name not in FUNCS:
-                    raise ComputeError(f"unknown function {name}")
+                    raise ComputeError(_unknown(name))
                 try:
                     if name in CALCULUS and len(args) > 1:
                         return FUNCS[name](*self._with_unknown(args, go))
@@ -601,6 +682,26 @@ class Program:
             case ast.Call():
                 raise ComputeError("only plain function calls like det(A) are allowed")
         raise ComputeError("this is not supported")
+
+    def _define(self, name: str, unknown: list[str], body: ast.expr):
+        """f(x) = x^2: the x is an unknown, whatever it was before."""
+        before = self.names
+        self.names = {k: v for k, v in before.items() if k not in unknown}
+        try:
+            value = self._eval(body)
+        finally:
+            self.names = before
+        self._set(name, value)
+        self.made[name] = [sp.Symbol(a, real=True) for a in unknown]
+        return value
+
+    def _apply(self, name: str, values: list):
+        """f(2) for an f that an earlier line worked out, such as a derivative."""
+        f = _scalar(self.names[name])
+        unknown = self.made.get(name) or sorted(sp.sympify(f).free_symbols, key=str)
+        if len(unknown) != len(values):
+            raise ComputeError(f"{name} is not a function of {len(values)} value(s); use subs({name}, x, 1)")
+        return sp.sympify(f).subs(dict(zip(unknown, [_scalar(v) for v in values], strict=True)), simultaneous=True)
 
     def _with_unknown(self, args: list, go) -> list:
         """In diff(x^2, x) the x is an unknown, even when x also names some data."""

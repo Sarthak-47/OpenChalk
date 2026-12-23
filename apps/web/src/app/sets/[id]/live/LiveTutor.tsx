@@ -315,7 +315,7 @@ export function LiveTutor({ setId, title, topics, initialTopic, hasSources, engi
         <div className="row">
           {started && (
             <>
-              <button className="ghost" onClick={() => api.clear()}>Wipe<span className="label"> the board</span></button>
+              <button className="ghost" onClick={() => api.clear()}><span>Wipe<span className="label"> the board</span></span></button>
               {plan && (
                 <details className="menu">
                   <summary className="btn ghost">Plan</summary>
@@ -399,7 +399,7 @@ export function LiveTutor({ setId, title, topics, initialTopic, hasSources, engi
             {VERDICT_WORDS[verdict] && <strong className={`verdict ${verdict}`}>{VERDICT_WORDS[verdict]} </strong>}
             {words.map((w, i) => <span key={i} className={i <= caption.word ? "" : "later"}>{w} </span>)}
           </p>
-          {prompt && <p className="turn">Your turn: <Md text={prompt} inline /></p>}
+          {prompt && <p className="turn">Your turn: <Md text={prompt.includes("$") ? prompt : prompt.replace(/\b([A-Za-z])_(\w{1,3})\b/g, "$$$1_{$2}$$")} inline /></p>}
           {read && <p className="small ink-text">{read}</p>}
           {/* Always there while drawing: a line that comes and goes would move the board under the chalk. */}
           {pen && <p className="small muted">Circle or underline what you mean, or write your answer on the board.</p>}

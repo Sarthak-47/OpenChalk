@@ -2,13 +2,15 @@ services:
   web:
     build: .
     ports:
-      - "3000:3000"
+      # This computer only: OpenChalk has no login.
+      - "127.0.0.1:3000:3000"
     volumes:
       - ./data:/data
     environment:
       # Reach an Ollama running on the host machine.
       OLLAMA_BASE_URL: http://host.docker.internal:11434/v1
       OPENCHALK_ENGINE_URL: http://engine:8765
+      TZ: ${TZ:-UTC}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:

@@ -36,7 +36,7 @@ export function FirstFive({ setId }: { setId: string }) {
           <button className="primary" disabled={busy}>{busy && <span className="spinner" />} Give me the first 5 minutes</button>
         </div>
       </form>
-      {error && <p className="notice bad small">{error}</p>}
+      {error && <p className="notice bad small" role="alert">{error}</p>}
       {task && (
         <div className="stack tight">
           <Md text={task.task} />

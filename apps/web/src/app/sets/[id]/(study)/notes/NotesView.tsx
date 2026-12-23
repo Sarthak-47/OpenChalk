@@ -82,6 +82,7 @@ export function NotesView({ setId, initial, hasSources }: { setId: string; initi
         {!hasSources && <NeedSources setId={setId} what="Notes are written" />}
         {notes && (
           <>
+            {Boolean(notes.missing) && <p className="notice warn small no-print">{notes.missing} part{notes.missing === 1 ? "" : "s"} of your material could not be turned into notes. Write them again to try once more.</p>}
             {weak > 0 && <p className="notice warn small no-print">{weak} point{weak === 1 ? " has" : "s have"} weak support, marked in amber: the quoted text was not found in your source. Check them before you trust them.</p>}
             <article className="paper notes">
               {notes.sections.map((s, si) => (

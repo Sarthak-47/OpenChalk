@@ -75,7 +75,7 @@ export function ShortOfTime({ setId, info, triage }: { setId: string; info: Exam
         <input type="checkbox" checked={now.follow} disabled={busy} onChange={(e) => save({ follow: e.target.checked })} />
         Follow this in my daily plan
       </label>
-      {error && <p className="notice bad small">{error}</p>}
+      {error && <p className="notice bad small" role="alert">{error}</p>}
     </section>
   );
 }

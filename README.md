@@ -1,101 +1,137 @@
 # OpenChalk
 
-**A free, open-source AI tutor that talks and draws.** Upload your notes, slides and past papers; get cited notes, spaced-repetition flashcards, quizzes, and a live voice tutor that explains on a chalkboard while it speaks. Built for engineering students first.
+**A free, open-source AI tutor that talks and draws.** Upload your notes, slides and past papers, then learn from cited notes, spaced-repetition flashcards, quizzes, and a live voice tutor that writes on a chalkboard while it speaks. Built for engineering students first.
+
+![The live tutor writing on the board while it explains](docs/assets/live-tutor.gif)
 
 - **Free forever.** No accounts, ads, limits or payments.
-- **Local or bring your own key.** Runs on Ollama or LM Studio on your machine, or on your own Groq, Gemini, OpenRouter, OpenAI or Anthropic key.
-- **Teaches, doesn't answer.** The tutor makes you try first, then gives a hint, then a partial step, and only then the solution.
-- **Checks its own maths.** Every number in a worked solution is re-computed with units, and symbolic answers are checked with SymPy.
+- **Runs on your computer.** Uses Ollama or LM Studio, or your own Groq, Gemini, OpenRouter, OpenAI or Anthropic key. With a local model, your notes never leave your machine.
+- **Teaches before it asks.** The tutor explains, works an example, then asks one question. If you are wrong it gives a hint, then a step, and only then the solution.
+- **Does not guess at numbers.** The AI picks the method; a calculator (SymPy) does the sums, from circuits to eigenvalues, gradients and confidence intervals. Answers it could not check are marked.
+- **Built from your material.** Notes, cards and answers cite the page, slide or minute they came from, and each quote is checked against your file.
 
-> Status: early development. Phases 1, 2 and 4 are built, and most of 3; see [docs/FEATURES.md](docs/FEATURES.md) for the full plan.
->
-> New here? Open the app and click **Try a demo set**: a ready-made DC circuits set where every tool works.
-
-## What it does
-
-Open the app and you see **today's board**: one short list of what to do across all your subjects, most urgent exam first. Open a subject and its **Today** page gives you one clear next step, what you know topic by topic, and everything else grouped as Material, Learn, Practise and Exam.
+> Early, but every tool below works. See the [roadmap](docs/FEATURES.md) for what is still missing.
 
 | | |
 |---|---|
-| **Study sets** | Add PDFs (scanned ones too, read by a vision model), slides with speaker notes, Word files, photos, pasted text, web pages and PDF links, YouTube captions, and lecture recordings (audio or video, transcribed on your computer). Or record the lecture in the app: it is saved every few seconds, so a crash does not lose it. |
-| **Cited notes and mind map** | Three depths (just what I missed, standard, exam cram). Every claim links to a quote, and each quote is checked against your file. The mind map puts the whole subject on one board, cited the same way. |
-| **Flashcards** | FSRS scheduling, mastery levels, small suggested batches you keep or skip, derivation cards. **Picture cards**: cover the labels on a diagram and recall them one at a time. Import from Anki, Quizlet, CSV or JSON; export to Anki, CSV or JSON. |
-| **Quizzes** | Multiple choice and fill in the blank. You rate your confidence first, so the Progress page can show calibration. Misses become cards. |
-| **Tutor** | Text tutor grounded in your material, with lessons (worked example, then faded example, then you alone) and explanations at several levels. |
-| **Live tutor** | Voice tutor with a chalk pen that writes and draws in sync with its words: equations, circuits, free-body diagrams, beams, block diagrams and plots. Interrupt any time with Space or by speaking. Pick up the chalk yourself: circle or underline what you do not follow, or write your answer on the board, and the tutor reads it. |
-| **Teach it back** | Explain a topic to Dev, a classmate who missed the lecture and asks about whatever was vague. Then see which points were clear, missing or wrong, checked against your material. Gaps become flashcards. |
-| **Solve** | Type or photograph a problem. Givens first, then a key-idea hint, then one step at a time. Your answer is checked with units. **Find my mistake** reads your working (typed or a photo of handwriting) and points at the first wrong line without giving the fix away. |
-| **Written tests** | Semester-style questions marked against a scheme, with per-point feedback and an appeal button. |
-| **Podcast** | Two hosts talk through your material: one explains, one asks what you would ask. Every line is cited, formulas show on screen, and you can pause to ask your own question. Every few minutes it stops to check what you remember, and it picks up where you left off. |
-| **Exam prep** | Set the exam date and get a plan for every day until then, from what is due, what is new and your weakest topics, with timed mock papers a week and three days out. Add past papers and the **exam map** shows which topics carry the most marks and how well you know each one, and the plan puts those first. Short of time? It works out what to learn properly, what to skim and what to leave, by marks per hour. |
-| **Formula sheet, focus, progress** | One-page formula sheet; a tiny task to beat procrastination; a focus timer that hides everything but the task; progress against your own past and confidence vs results. |
-| **Sharing** | Save a subject as one file and send it to a classmate, with or without the source text. Your results, chats and mistake cards never go in it. |
+| ![Today's board](docs/assets/home.jpg) | ![Solving a machine learning problem step by step](docs/assets/solve.jpg) |
 
 ## Quick start
 
-With Docker:
+You need [Node.js 24+](https://nodejs.org) and a model: either [Ollama](https://ollama.com/download) on your computer, or a free key from Groq or Google Gemini.
+
+```bash
+git clone https://github.com/Sarthak-47/OpenChalk.git
+cd OpenChalk
+npm install
+npm run build
+npm start
+```
+
+Open <http://localhost:3000> and click **Try a demo set** for a ready-made DC circuits subject. Then:
+
+- **With Ollama:** `ollama pull qwen3.5:9b`, then pick it in **Settings**.
+- **With a key:** choose Groq or Gemini in **Settings**, paste your key, press **Save and test**.
+
+### Which model fits my computer?
+
+| Graphics memory | Try | What to expect |
+|---|---|---|
+| 8 GB or more | `qwen3.5:9b` | What OpenChalk is tuned and tested on. The live tutor starts talking in about 2–4 seconds. |
+| Less than 8 GB | `qwen3.5:4b` | Faster, but makes more mistakes. Not tested as much. |
+| None | Groq or Gemini, with your own key | Fast on any laptop. Your text goes to that company, and free tiers have limits. |
+
+Grading written tests can use a second model; set it in Settings. Photos and scanned pages need a model that reads images, which `qwen3.5` does.
+
+### Turn on checked maths and the private voice
+
+The engine is a small Python program that runs next to the app. **It is optional but recommended:** without it, matrices, calculus and statistics are not checked, and the tutor uses your browser's voice. It needs Python 3.11–3.13.
+
+Windows (PowerShell):
+
+```powershell
+cd services\engine
+py -3.13 -m venv .venv
+.venv\Scripts\pip install -e ".[voice]"
+.venv\Scripts\python -m openchalk_engine.get_models
+.venv\Scripts\uvicorn openchalk_engine.main:app --port 8765
+```
+
+macOS and Linux:
+
+```bash
+cd services/engine
+python3 -m venv .venv
+.venv/bin/pip install -e ".[voice]"
+.venv/bin/python -m openchalk_engine.get_models
+.venv/bin/uvicorn openchalk_engine.main:app --port 8765
+```
+
+`get_models` downloads about 570 MB of speech models once. For checked maths only, use `pip install -e .` and skip that line. Settings shows which parts are running.
+
+Lecture recordings that are not WAV files also need [FFmpeg](https://ffmpeg.org) on your PATH (or set `OPENCHALK_FFMPEG`).
+
+### With Docker
 
 ```bash
 docker compose up
 ```
 
-Then open http://localhost:3000. Pick a model in **Settings** (Ollama on your machine is the default).
+This starts the app and the engine at <http://localhost:3000>. It looks for Ollama on your computer; on Linux, start Ollama with `OLLAMA_HOST=0.0.0.0` so the container can reach it. For the private voice, put the speech models in `services/engine/models` first (see above).
 
-From source (Node 22+, Python 3.11+):
+## What it does
 
-```bash
-npm install          # npm cache stays in .cache/npm inside the project
-npm run dev          # web app on http://localhost:3000
-```
+Open the app and you see **today's board**: one short list of what to do across all your subjects, most urgent exam first. Each subject has a **Today** page with one clear next step and what you know topic by topic.
 
-Engine (SymPy checks and local speech; optional, the app works without it):
-
-```bash
-cd services/engine
-python -m venv .venv
-.venv/Scripts/pip install -e ".[dev]"   # macOS/Linux: .venv/bin/pip
-.venv/Scripts/uvicorn openchalk_engine.main:app --port 8765
-```
-
-### Local voice (optional)
-
-Without the engine's voice models, the live tutor uses your browser's built-in voices, and listening uses the browser's speech recognition (which may go through your browser maker's servers) or typing. For fully private voice, install the extra and download the models once (about 570 MB) into `services/engine/models/`:
-
-```bash
-.venv/Scripts/pip install -e ".[voice]"
-.venv/Scripts/python -m openchalk_engine.get_models
-```
-
-```
-services/engine/models/kokoro/kokoro-v1.0.onnx            # Kokoro-82M (Apache-2.0): speaking
-services/engine/models/kokoro/voices-v1.0.bin
-services/engine/models/moonshine/encoder_model.onnx       # Moonshine base (MIT): listening
-services/engine/models/moonshine/decoder_model_merged.onnx
-```
-
-Then restart the engine. On a laptop CPU, Kokoro speaks a sentence in about two seconds, and Moonshine transcribes a minute of lecture in about five.
-
-The same speech model transcribes **lecture recordings** you add as sources (audio or video: MP3, M4A, WAV, MP4, MKV, WebM and more), in about one-minute passages stamped with where they start, so answers can cite "at 12:30". Formats other than WAV need [FFmpeg](https://ffmpeg.org) on your PATH (or set `OPENCHALK_FFMPEG`). Nothing is uploaded: the recording is read and transcribed on your computer.
-
-Settings shows which parts of the engine are running.
-
-## Layout
-
-| Path | What |
+| | |
 |---|---|
-| `apps/web` | Next.js app: study sets, notes, flashcards (FSRS), quizzes, tutor, live chalkboard, Solve, tests |
-| `services/engine` | Python service: SymPy answer checks, Kokoro text-to-speech with word timings, Moonshine speech-to-text |
-| `docs/` | Feature spec and design notes |
+| **Study sets** | PDFs (scanned ones too), slides with speaker notes, Word files, photos, pasted text, web pages, YouTube captions, and lecture recordings, transcribed on your computer. You can also record the lecture in the app; it is saved every few seconds. |
+| **Cited notes and mind map** | Three depths: just what I missed, standard, exam cram. Every claim links to a quote. |
+| **Flashcards** | FSRS scheduling and mastery levels. New cards are suggestions you keep or skip. Picture cards cover the labels on a diagram. Import from Anki text exports, Quizlet, CSV or JSON; export to Anki, CSV or JSON. |
+| **Quizzes** | Multiple choice and fill in the blank. You say how sure you are first, so you can see when you are over-confident. Misses become cards. |
+| **Live tutor** | Talks while its chalk writes: equations, matrices, plots, circuits, free-body diagrams, beams, networks and tables. Interrupt with Space or by speaking. Choose lessons with questions, explanation only, or a quiz. Pick up the chalk yourself to circle what you do not follow or write your answer. |
+| **Tutor chat** | Grounded in your material: a worked example, one you finish, then one alone. |
+| **Solve** | Type or photograph a problem. You get the givens, a hint, then one step at a time, with every number from the calculator. **Find my mistake** reads your working and points at the first wrong line without giving the fix away. |
+| **Teach it back** | Explain a topic to Dev, a classmate who missed the lecture and asks about whatever was vague. |
+| **Written tests** | Semester-style questions marked against a scheme, point by point, with an appeal button. |
+| **Podcast** | Two hosts talk through your material. Pause to ask your own question; every few minutes it checks what you remember. |
+| **Exam prep** | A plan for every day until the exam, timed mock papers, and an **exam map** from past papers showing which topics carry the most marks. Short of time? It works out what to learn, skim and leave. |
+| **Formula sheet, focus, progress** | A one-page formula sheet, a focus timer, a five-minute starter task, and progress against your own past. |
+| **Sharing** | Save a subject as one file and send it to a classmate. Your results and chats never go in it. |
 
-## Checks
+## Privacy
+
+Everything is stored in `apps/web/data` on your computer. There is no login, so the app answers only on the computer it runs on, and refuses requests from other devices and websites. To put it behind your own login on another address, set `OPENCHALK_ALLOWED_HOSTS`. More in [SECURITY.md](SECURITY.md).
+
+Two things can leave your machine: text sent to a cloud model if you choose one, and your speech if you use the browser's speech recognition instead of the engine.
+
+## If something does not work
+
+| Problem | Try |
+|---|---|
+| "Ollama is not running" | Open the Ollama app, or run `ollama serve`. Check with `ollama list`. |
+| The first answer takes a minute | The model is loading. Later answers are quicker. |
+| Answers are very slow | The model may not fit your graphics memory. `ollama ps` shows how much runs on the GPU; try a smaller one. |
+| A solution says "answer not checked" on matrices or calculus | Start the engine (see above). |
+| The tutor cannot hear you | Allow the microphone in the address bar. You can always type. |
+| A YouTube video has no captions | Copy the transcript from the video page and paste it as text. |
+
+## Development
 
 ```bash
+npm run dev                                                   # http://localhost:3000
 npm run lint && npm run typecheck && npm test && npm run build
 cd services/engine && .venv/Scripts/ruff check . && .venv/Scripts/pytest -q
 ```
 
-CI runs the same on every push and pull request.
+| Path | What |
+|---|---|
+| `apps/web` | The app (Next.js, SQLite) |
+| `services/engine` | Checked maths (SymPy) and speech (Kokoro, Moonshine) |
+| `docs/` | Roadmap and design notes |
+
+Help is welcome: start with [CONTRIBUTING.md](CONTRIBUTING.md). AI can make mistakes, so check anything important against your course material.
 
 ## License
 
-[Apache-2.0](LICENSE)
+[Apache-2.0](LICENSE). Fonts, speech models and libraries keep their own licenses: see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

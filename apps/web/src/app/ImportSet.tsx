@@ -39,7 +39,7 @@ export function ImportSet() {
           }}
         />
       </label>
-      {error && <p className="notice bad small" style={{ marginTop: 10 }}>{error}</p>}
+      {error && <p className="notice bad small" role="alert" style={{ marginTop: 10 }}>{error}</p>}
     </div>
   );
 }

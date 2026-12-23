@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Icon } from "@/components/Icon";
 import { studentNow } from "@/lib/clock";
 import { getDb, listStudySets } from "@/lib/db";
-import { PROVIDERS } from "@/lib/llm/providers";
+import { listOllamaModels, PROVIDERS, type ProviderConfig } from "@/lib/llm/providers";
 import { getProviderConfig } from "@/lib/settings";
 import { byUrgency, homeTasks, todayFor, type SetToday } from "@/lib/today";
 import { DayBoard } from "./DayBoard";
@@ -19,10 +19,18 @@ function lead(first: SetToday, many: boolean): string {
   return many ? `${first.title} comes first: its exam is ${inDays(first.daysLeft)}.` : `Your exam is ${inDays(first.daysLeft)}.`;
 }
 
+/** What is missing before the AI can answer, or null when it looks ready. */
+async function modelProblem(cfg: ProviderConfig): Promise<string | null> {
+  if (cfg.provider !== "ollama") return PROVIDERS[cfg.provider].needsKey && !cfg.apiKey ? `${PROVIDERS[cfg.provider].label} needs your key.` : null;
+  const models = await listOllamaModels(cfg.baseUrl).catch(() => null);
+  if (!models) return "Ollama is not running.";
+  return models.some((m) => m === cfg.model || m === `${cfg.model}:latest`) ? null : `Ollama does not have ${cfg.model} yet.`;
+}
+
 export default async function Home() {
   const db = getDb();
   const cfg = getProviderConfig(db);
-  const now = await studentNow();
+  const [now, problem] = await Promise.all([studentNow(), modelProblem(cfg)]);
   const sets = byUrgency(listStudySets(db).map((s) => todayFor(db, s, now)));
   const tasks = homeTasks(sets).map(({ set, task }) => ({ setId: set.id, date: set.date, task, note: sets.length > 1 ? set.title : undefined }));
 
@@ -63,6 +71,11 @@ export default async function Home() {
             </li>
           ))}
         </ul>
+        {problem && (
+          <p className="notice warn small">
+            {problem} Notes, quizzes and the tutor need a model. <Link href="/settings">Set one up</Link>
+          </p>
+        )}
         <NewSetForm first={sets.length === 0} />
         <ImportSet />
         <div className="home-foot small">

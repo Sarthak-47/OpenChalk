@@ -54,7 +54,7 @@ export function ShareView({ setId, title, sources, cards }: { setId: string; tit
           ) : (
             <div><button onClick={() => setSure(true)}>Delete this subject</button></div>
           )}
-          {error && <p className="notice bad small">{error}</p>}
+          {error && <p className="notice bad small" role="alert">{error}</p>}
         </section>
       </div>
     </>

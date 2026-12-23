@@ -1,3 +1,4 @@
+import { fetchLink } from "./address";
 import type { Segment } from "./chunk";
 
 /**
@@ -146,7 +147,7 @@ async function readUpTo(res: Response, max: number, message: string): Promise<Ui
 }
 
 async function fetchText(url: string, signal?: AbortSignal): Promise<{ text: string; type: string; finalUrl: string }> {
-  const res = await fetch(url, { headers: { "user-agent": UA, "accept-language": "en" }, signal: patience(signal), redirect: "follow" });
+  const res = await fetchLink(url, { headers: { "user-agent": UA, "accept-language": "en" }, signal: patience(signal) });
   if (!res.ok) throw new Error(`The page answered ${res.status}.`);
   const buf = await readUpTo(res, MAX_PAGE_BYTES, "The page is too large.");
   return { text: new TextDecoder().decode(buf), type: res.headers.get("content-type") ?? "", finalUrl: res.url || url };
@@ -165,7 +166,7 @@ export async function fetchSource(raw: string, signal?: AbortSignal): Promise<Fe
   const vid = youtubeId(u.href);
   if (vid) return fetchYoutube(vid, signal);
 
-  const res = await fetch(u.href, { headers: { "user-agent": UA, "accept-language": "en" }, signal: patience(signal) }).catch((e: Error) => {
+  const res = await fetchLink(u.href, { headers: { "user-agent": UA, "accept-language": "en" }, signal: patience(signal) }).catch((e: Error) => {
     throw e.name === "TimeoutError" ? new Error("The site did not answer in time.") : e;
   });
   if (!res.ok) throw new Error(`The page answered ${res.status}.`);

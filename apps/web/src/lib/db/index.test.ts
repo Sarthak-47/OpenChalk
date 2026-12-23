@@ -10,6 +10,7 @@ import {
   listStudySets,
   openDb,
   recordAttempt,
+  remarkAttempt,
   saveArtifact,
   searchChunks,
   tutorThread,
@@ -61,5 +62,7 @@ describe("local database", () => {
     recordAttempt(db, { setId: s.id, activity: "quiz", question: "q1", correct: true, confidence: 5 });
     recordAttempt(db, { setId: s.id, activity: "quiz", question: "q2", correct: false, confidence: 5 });
     expect(calibration(db, s.id)).toEqual([{ confidence: 5, n: 2, accuracy: 0.5 }]);
+    remarkAttempt(db, { setId: s.id, activity: "quiz", question: "q2", correct: true, score: 0.8 });
+    expect(calibration(db, s.id)).toEqual([{ confidence: 5, n: 2, accuracy: 1 }]);
   });
 });

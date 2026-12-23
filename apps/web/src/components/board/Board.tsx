@@ -487,14 +487,16 @@ const WrittenItem = memo(function WrittenItem({ item, html, onPen }: { item: Ite
 });
 
 const MarkView = memo(function MarkView({ m, onPen }: { m: Mark; onPen: PenFn }) {
-  const pad = 10;
+  // Over a line of writing this is a marker pen; over a whole drawing it would be a slab, so that gets a frame.
+  const op = m.op === "highlight" && m.rect.h > 130 ? "box" : m.op;
+  const pad = op === "box" ? 18 : 10;
   const r = { x: m.rect.x - pad, y: m.rect.y - pad, w: m.rect.w + 2 * pad, h: m.rect.h + 2 * pad };
   const strokes: Stroke[] =
-    m.op === "circle"
+    op === "circle"
       ? [{ kind: "ellipse", c: [r.x + r.w / 2, r.y + r.h / 2], w: r.w * 1.12, h: r.h * 1.25, color: PINK }]
-      : m.op === "underline"
+      : op === "underline"
         ? [{ kind: "line", pts: [[r.x, r.y + r.h], [r.x + r.w, r.y + r.h - 4]], color: PINK, width: 3 }]
-        : m.op === "box"
+        : op === "box"
           ? [{ kind: "rect", x: r.x, y: r.y, w: r.w, h: r.h, color: YELLOW }]
           : [];
   const pathInfos = useMemo(() => strokes.flatMap((s, i) => roughPaths(s, hash(m.id) + i)), [m.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -502,7 +504,7 @@ const MarkView = memo(function MarkView({ m, onPen }: { m: Mark; onPen: PenFn })
   useLayoutEffect(() => traceAll(pathsIn(lines.current), m.start, m.dur, onPen), [m, onPen]);
   const [t, setT] = useState(0);
   useEffect(() => {
-    if (m.op !== "highlight") return;
+    if (op !== "highlight") return;
     let raf = 0;
     const tick = () => {
       const p = Math.min(1, Math.max(0, (performance.now() - m.start) / m.dur));
@@ -513,7 +515,7 @@ const MarkView = memo(function MarkView({ m, onPen }: { m: Mark; onPen: PenFn })
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, [m, onPen]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (m.op === "highlight") return <rect x={r.x} y={r.y} width={r.w * t} height={r.h} fill={YELLOW} opacity={0.22} rx={6} />;
+  if (op === "highlight") return <rect x={r.x} y={r.y} width={r.w * t} height={r.h} fill={YELLOW} opacity={0.22} rx={6} />;
   return (
     <g ref={lines}>
       {pathInfos.map((p, i) => (

@@ -8,6 +8,7 @@ import { Icon } from "@/components/Icon";
 import { Md } from "@/components/Md";
 import { NeedSources, PageHead } from "@/components/PageHead";
 import { browserSttAvailable, listenOnce } from "@/lib/live/mic";
+import { speakable } from "@/lib/tutor/speakable";
 import { BrowserSpeaker, EngineSpeaker, listVoices, splitWords, type Speaker } from "@/lib/live/speaker";
 import { HOSTS, listeningFor, minutesLeft, PODCAST_LENGTHS, type Host, type Listening, type Podcast, type Recall, type RecallResult } from "@/lib/podcast-shared";
 import { readLocal, useLocal, writeLocal } from "@/lib/useLocal";
@@ -115,7 +116,7 @@ export function PodcastPlayer({ setId, initial, hasSources, engineTts }: { setId
       keep(podcast, { index: i });
       setWord(-1);
       const line = podcast.lines[i];
-      await speaker(line.host).speak(line.text, setWord, ctl.signal);
+      await speaker(line.host).speak(speakable(line.text), setWord, ctl.signal);
       if (ctl.signal.aborted) return;
 
       const m = readLocal<RecallMode>(MODE_KEY, "wait");
@@ -124,12 +125,12 @@ export function PodcastPlayer({ setId, initial, hasSources, engineTts }: { setId
       const handsfree = m === "handsfree";
       setRecall({ q, shown: false, handsfree });
       if (!handsfree) setPlaying(false);
-      await speaker("A").speak(`Quick check. ${q.question}`, () => {}, ctl.signal);
+      await speaker("A").speak(speakable(`Quick check. ${q.question}`), () => {}, ctl.signal);
       if (!handsfree || ctl.signal.aborted) return;
       await sleep(THINK_SECONDS * 1000, ctl.signal);
       if (ctl.signal.aborted) return;
       setRecall({ q, shown: true, handsfree });
-      await speaker("A").speak(q.answer, () => {}, ctl.signal);
+      await speaker("A").speak(speakable(q.answer), () => {}, ctl.signal);
       if (ctl.signal.aborted) return;
       keep(podcast, { results: { ...current(podcast).results, [i]: "heard" } });
       setRecall(null);
@@ -197,7 +198,7 @@ export function PodcastPlayer({ setId, initial, hasSources, engineTts }: { setId
       }
       const ctl = new AbortController();
       abort.current = ctl;
-      await speaker("A").speak(forSpeech(text), () => {}, ctl.signal);
+      await speaker("A").speak(forSpeech(speakable(text)), () => {}, ctl.signal);
     } catch (e) {
       setAnswer((e as Error).message);
     } finally {

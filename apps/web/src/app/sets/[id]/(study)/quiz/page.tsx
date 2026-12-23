@@ -2,6 +2,8 @@ import { getArtifact, getDb, listSources } from "@/lib/db";
 import type { QuizQuestion } from "@/lib/generate";
 import { QuizView } from "./QuizView";
 
+export const metadata = { title: "Quiz" };
+
 export default async function QuizPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ topic?: string }> }) {
   const { id } = await params;
   const db = getDb();

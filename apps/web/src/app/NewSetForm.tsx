@@ -42,7 +42,7 @@ export function NewSetForm({ first }: { first: boolean }) {
         <button className="primary" disabled={busy || !title.trim()}>{busy && <span className="spinner" />} Create</button>
         {!first && <button type="button" className="ghost" onClick={() => setOpen(false)}>Cancel</button>}
       </div>
-      {error && <p className="notice bad small" style={{ marginTop: 14 }}>{error}</p>}
+      {error && <p className="notice bad small" role="alert" style={{ marginTop: 14 }}>{error}</p>}
     </form>
   );
 }

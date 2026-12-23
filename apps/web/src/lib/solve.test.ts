@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answerNames, checkFinalAnswer, givenLine, isLiteral, linesOf, nice, redactAnswers, type Solution, undefinedNames } from "./solve";
+import { askedNames, fixedNames, strayNames, wantsSeveral, answerNames, checkFinalAnswer, givenLine, isLiteral, linesOf, nice, redactAnswers, type Solution, typedNumbers, undefinedNames } from "./solve";
 import { UnitCalculator } from "./math/verify";
 
 describe("find-my-mistake never gives the answer away", () => {
@@ -57,6 +57,48 @@ describe("names in the final answer", () => {
     expect(givenLine("\\eta", "0.1")).toBe("eta = 0.1");
     expect(givenLine("V", "12 V")).toBe("V = 12 V");
     expect(givenLine("P", "[0.5, 0.5]")).toBe("P = [0.5, 0.5]");
-    expect(givenLine("f(x)", "x^2")).toBeNull();
+    expect(givenLine("f(x)", "x^2")).toBe("f(x) = x^2");
+    expect(givenLine("f(x)", "the loss function")).toBeNull();
+    expect(givenLine("b", "(1, 2, 3)")).toBe("b = [1, 2, 3]");
+  });
+  it("knows which letters the question fixes and when it wants several values", () => {
+    expect(fixedNames("Find the Jacobian of u = x^2, v = 2xy at (x,y) = (1,2).")).toEqual(["x", "y"]);
+    expect(fixedNames("find dL/dw and dL/db at w = 0, b = 0.")).toEqual(["w", "b"]);
+    expect(fixedNames("Maximise f(x,y) = x*y subject to x + 2y = 8")).toEqual([]);
+    expect(wantsSeveral("find the minimising w and the minimum value.")).toBe(true);
+    expect(wantsSeveral("Find the angle between the wall and the floor.")).toBe(false);
+    expect(wantsSeveral("Find the current. The source and the load share a ground.")).toBe(false);
+  });
+  it("uses the names of the question for one list of values", () => {
+    const beta = ["\\beta_{1}", "\\beta_{2}"];
+    expect(askedNames("Fit y = b0 + b1 x. Find b0 and b1.", beta)).toEqual(["b_{0}", "b_{1}"]);
+    expect(askedNames("Find the slope and the intercept.", beta)).toEqual(beta);
+    expect(askedNames("Find a and b.", ["m", "c"])).toEqual(["m", "c"]);
+  });
+  it("notices letters nothing defines", () => {
+    expect(strayNames("f + x", "Taylor polynomial of ln(1+x) around 0")).toEqual(["f"]);
+    expect(strayNames("x**2*exp(-lam*x)", "with rate lambda, at x = 2")).toEqual([]);
+  });
+});
+
+describe("list items in an answer", () => {
+  it("counts from one, as people do", () => {
+    expect(answerNames(["x"], "[lam[0], lam[1], ratio]", new Set(["lam", "ratio"]))).toEqual(["\\lambda_{1}", "\\lambda_{2}", "\\text{ratio}"]);
+  });
+});
+
+describe("numbers the model worked out itself", () => {
+  const problem = "Fit a line to (1,2), (2,3), (3,5), (4,6) at 95% confidence";
+  it("spots them, and lets data, counts and known constants through", () => {
+    expect(typedNumbers("b = [16, 35]", problem)).toEqual([16, 35]);
+    expect(typedNumbers("p = 0.3775", problem)).toEqual([0.3775]);
+    for (const line of ["X = [[1,1],[1,2],[1,3],[1,4]]", "n = 8", "z = 1.96", "a = 0.05", "b = transpose(X) @ y", "y = [2, 3, 5, 6]"]) expect(typedNumbers(line, problem), line).toEqual([]);
+  });
+});
+
+describe("linesOf", () => {
+  it("splits assignments written with a comma, but nothing else", () => {
+    expect(linesOf("a = m / (1 - 0.9), b = f(x, y)")).toEqual(["a = m / (1 - 0.9)", "b = f(x, y)"]);
+    expect(linesOf("x, y = solve([x - 1, y - 2], [x, y])")).toHaveLength(1);
   });
 });

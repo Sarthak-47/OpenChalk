@@ -105,7 +105,7 @@ export function PictureCards({ setId }: { setId: string }) {
                 ))}
               </ol>
             )}
-            {error && <p className="notice bad small">{error}</p>}
+            {error && <p className="notice bad small" role="alert">{error}</p>}
             <button className="primary" disabled={!ready || busy} onClick={save}>
               {busy && <span className="spinner" />} {boxes.length > 0 ? `Make ${boxes.length} card${boxes.length === 1 ? "" : "s"}` : "Make cards"}
             </button>

@@ -2,6 +2,8 @@ import { PageHead } from "@/components/PageHead";
 import { getDb, listSources } from "@/lib/db";
 import { Sources } from "./Sources";
 
+export const metadata = { title: "Sources" };
+
 export default async function SourcesPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const sources = listSources(getDb(), id);

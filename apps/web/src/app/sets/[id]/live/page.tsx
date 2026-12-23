@@ -7,6 +7,8 @@ import { LiveTutor } from "./LiveTutor";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "Live tutor" };
+
 export default async function LivePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ topic?: string }> }) {
   const { id } = await params;
   const { topic } = await searchParams;

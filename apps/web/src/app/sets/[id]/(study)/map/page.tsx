@@ -4,6 +4,8 @@ import { MapView } from "./MapView";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "Exam map" };
+
 export default async function MapPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const db = getDb();
