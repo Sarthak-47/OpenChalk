@@ -35,7 +35,8 @@ const Cell = z.union([z.string(), z.number()]).transform(String);
 
 export const CircuitElement = z.object({
   kind: z.enum(["R", "C", "L", "V", "I", "SW", "wire"]),
-  label: z.string().default(""),
+  // Drawings carry plain text, not LaTeX.
+  label: z.string().default("").transform((s) => s.replace(/\\Omega\b/g, "Ω").replace(/\\mu\b\s*/g, "µ").replace(/\\(?:text|mathrm)\{([^{}]*)\}/g, "$1").replace(/\\[,;! ]|\$/g, " ").trim()),
   /** From the top wire to the bottom one, for circuits that are partly parallel. */
   across: z.boolean().optional().catch(undefined),
 });
@@ -88,7 +89,7 @@ export const Draw = z.discriminatedUnion("shape", [
   // Engineering diagrams, drawn by dedicated renderers.
   DrawBase.extend({
     shape: z.literal("circuit"),
-    layout: z.enum(["series", "parallel"]).default("series"),
+    layout: z.enum(["series", "parallel"]).catch("series"), // a model may copy "series|parallel" as it stands
     elements: z.array(CircuitElement).min(1).max(8),
   }),
   DrawBase.extend({

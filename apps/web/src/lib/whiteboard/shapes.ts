@@ -151,7 +151,7 @@ function circuit(d: Extract<Draw, { shape: "circuit" }>, r: Rect): Geometry {
   strokes.push(...element(source, [x0, y1], [x0, y0]));
   if (source.label) labels.push({ x: x0 - 34, y: (y0 + y1) / 2 + 8, text: source.label, anchor: "end", color: YELLOW });
 
-  if (d.layout !== "parallel" && others.some((e) => e.across)) {
+  if (others.some((e) => e.across)) {
     // Left to right: along the top wire, or across from the top wire to the bottom one. Neighbours across are in parallel.
     const widths = others.map((e, i): number => (!e.across ? 1 : i > 0 && !others[i - 1].across ? 0 : 0.8));
     const unit = (x1 - 60 - x0) / widths.reduce((a, b) => a + b, 0);

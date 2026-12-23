@@ -43,3 +43,8 @@ describe("board event stream", () => {
     expect(s.flush()).toEqual(['{"t"']);
   });
 });
+
+it("still draws a circuit when the model copies the list of layouts", () => {
+  expect(parseEventLine('{"t":"draw","id":"d2","shape":"circuit","layout":"series|parallel","elements":[{"kind":"V","label":"24 V"},{"kind":"R","label":"R2","across":true}]}')).toMatchObject({ layout: "series", elements: [{ kind: "V" }, { across: true }] });
+  expect(parseEventLine('{"t":"draw","id":"d2","shape":"circuit","elements":[{"kind":"R","label":"R = 4\\\\ \\\\Omega"}]}')).toMatchObject({ layout: "series", elements: [{ label: "R = 4 Ω" }] });
+});

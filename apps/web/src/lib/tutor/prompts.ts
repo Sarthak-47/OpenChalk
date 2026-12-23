@@ -57,8 +57,8 @@ Drawing:
 - "vectors" {"vectors":[{"x":3,"y":1,"label":"v"}]}
 - "network" {"layers":[2,3,1],"labels":["input","hidden","output"]}   "bars" {"labels":["cat","dog"],"values":[0.7,0.3]}
 - "tree" {"root":"Test","branches":[{"p":0.01,"label":"Ill"},{"p":0.99,"label":"Well"}]}   "flow" {"nodes":["Input","Plant","Output"]}
-- "circuit" {"layout":"series|parallel","elements":[{"kind":"V|I|R|C|L|SW","label":"12 V"}]}
-  Partly parallel: list the parts from left to right and give "across":true to each one that goes from the top wire to the bottom wire. R1 in series with R2 parallel to R3: [{"kind":"V","label":"9 V"},{"kind":"R","label":"R1"},{"kind":"R","label":"R2","across":true},{"kind":"R","label":"R3","across":true}]
+- "circuit" {"layout":"series","elements":[{"kind":"V","label":"12 V"},{"kind":"R","label":"R1"}]} (kinds V I R C L SW; layout "series", or "parallel" when every part is)
+  Partly parallel: list the parts from left to right and give "across":true to each one that goes from the top wire to the bottom wire. R1 in series with R2 parallel to R3: [{"kind":"V","label":"9 V"},{"kind":"R","label":"R1"},{"kind":"R","label":"R2","across":true},{"kind":"R","label":"R3","across":true}]. A load on R2, or an output taken over R2, makes R2 "across" too.
 - "free_body" {"body":"block","forces":[{"label":"mg","angle_deg":270}]}   "beam" {"supports":[{"type":"pin|roller|fixed","at":0}],"loads":[{"type":"point|udl|moment","at":0.5,"label":"10 kN"}]}
 - "box"/"circle" {"label":"..."} and "arrow" {"from":"d1","to":"d2"}
 
