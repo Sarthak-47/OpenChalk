@@ -347,7 +347,7 @@ export function LiveTutor({ setId, title, topics, initialTopic, hasSources, engi
               <p className="muted">
                 Speaking with {engine.tts ? "the local Kokoro voice" : "your browser's voices"}. Listening {sttMode === "local" ? "on this computer, private" : sttMode === "browser" ? "with your browser's speech recognition" : "is off: type instead"}.
               </p>
-              {sttMode === "browser" && <p className="muted">Browser speech recognition may send audio to your browser maker&apos;s servers. {WEBSITE ? "The OpenChalk app can listen on your own computer instead." : "Run the OpenChalk engine to keep listening on this computer."}</p>}
+              {sttMode === "browser" && <p className="muted">Browser speech recognition may send audio to your browser maker&apos;s servers. {WEBSITE ? "Run from source with its voice engine, OpenChalk can listen on your own computer instead." : "Run the OpenChalk engine to keep listening on this computer."}</p>}
             </div>
           </details>
         </div>

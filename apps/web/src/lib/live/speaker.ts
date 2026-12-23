@@ -33,83 +33,113 @@ export function anchorIndex(text: string, word: string): number {
 
 /* ---------- browser speechSynthesis ---------- */
 
+const NOVELTY = /\b(?:Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Good News|Jester|Organ|Superstar|Trinoids|Whisper|Wobble|Zarvox|Fred|Junior|Ralph|Kathy|Eddy|Flo|Grandma|Grandpa|Reed|Rocko|Sandy|Shelley)\b/;
+
+/** English voices, best first. Voices on this device lead: the others send the text to the browser's maker. */
+export function rankVoices(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice[] {
+  const score = (v: SpeechSynthesisVoice) =>
+    (v.localService ? 100 : 0) + (/natural|premium|enhanced|neural|siri/i.test(v.name) ? 40 : 0) + (v.default ? 5 : 0) - (NOVELTY.test(v.name) ? 200 : 0) - (/compact|espeak/i.test(v.name) ? 20 : 0);
+  return voices.filter((v) => /^en\b/.test(v.lang.toLowerCase().replace("_", "-"))).sort((a, b) => score(b) - score(a));
+}
+
 export function listVoices(): SpeechSynthesisVoice[] {
-  if (typeof speechSynthesis === "undefined") return [];
-  return speechSynthesis.getVoices().filter((v) => v.lang.toLowerCase().startsWith("en"));
+  return typeof speechSynthesis === "undefined" ? [] : rankVoices(speechSynthesis.getVoices());
+}
+
+/** Split at the ends of sentences, and long ones at a comma: Chrome cuts some voices off after 15 seconds. */
+export function pieces(words: string[], most = 24): { from: number; words: string[] }[] {
+  const out: { from: number; words: string[] }[] = [];
+  for (let from = 0; from < words.length; ) {
+    const part = words.slice(from, from + most);
+    const stop = part.findIndex((w, i) => i >= 3 && /[.!?]["')\]]?$/.test(w) && !/^(?:e\.g|i\.e|etc|vs|Dr|Mr|Ms|Fig|Eq)\.$/i.test(w));
+    const comma = from + most < words.length ? part.findLastIndex((w, i) => i >= 6 && /[,;:]$/.test(w)) : -1;
+    const n = stop >= 0 ? stop + 1 : comma >= 0 ? comma + 1 : part.length;
+    out.push({ from, words: part.slice(0, n) });
+    from += n;
+  }
+  return out;
 }
 
 export class BrowserSpeaker implements Speaker {
   readonly kind = "browser" as const;
+  /** Chrome may throw away an utterance nothing refers to, and its "end" then never comes. */
+  private current: SpeechSynthesisUtterance | null = null;
+  /** Learned from each piece, for voices that do not say where they are. */
+  private msPerChar = 68;
   constructor(
     private voiceName: string | null = null,
     private rate = 1,
   ) {}
 
-  speak(text: string, onWord: (i: number) => void, signal: AbortSignal): Promise<void> {
+  async speak(text: string, onWord: (i: number) => void, signal: AbortSignal): Promise<void> {
+    const words = splitWords(text);
+    let last = -1;
+    const fire = (i: number) => {
+      while (last < Math.min(i, words.length - 1)) onWord(++last);
+    };
+    for (const p of pieces(words)) {
+      if (typeof speechSynthesis === "undefined" || signal.aborted) return;
+      const heard = await this.say(p.words, (i) => fire(p.from + i), signal);
+      // No voice could play it (no audio device, or none installed): keep the captions moving at reading speed.
+      if (!heard && !signal.aborted) await new SilentSpeaker().speak(p.words.join(" "), (i) => fire(p.from + i), signal);
+      if (!signal.aborted) fire(p.from + p.words.length - 1);
+    }
+  }
+
+  /** One piece. False when it was never spoken. */
+  private say(words: string[], fire: (i: number) => void, signal: AbortSignal): Promise<boolean> {
     return new Promise((resolve) => {
-      if (typeof speechSynthesis === "undefined" || signal.aborted) return resolve();
-      const words = splitWords(text);
-      // Character offset where each word starts.
-      const starts: number[] = [];
-      let pos = 0;
-      for (const w of words) {
-        const at = text.indexOf(w, pos);
-        starts.push(at);
-        pos = at + w.length;
-      }
-      const u = new SpeechSynthesisUtterance(text);
-      const voice = listVoices().find((v) => v.name === this.voiceName);
+      const text = words.join(" ");
+      const starts = words.map((_, i) => words.slice(0, i).join(" ").length + (i ? 1 : 0));
+      const wordAt = (char: number) => Math.max(0, starts.findLastIndex((s) => s <= char));
+      const voices = listVoices();
+      const voice = voices.find((v) => v.name === this.voiceName) ?? voices[0];
+      const u = (this.current = new SpeechSynthesisUtterance(text));
+      u.lang = voice?.lang ?? "en-US"; // Android chooses by this
       if (voice) u.voice = voice;
       u.rate = this.rate;
-      let gotBoundary = false;
-      let last = -1;
-      const fire = (i: number) => {
-        for (let k = last + 1; k <= Math.min(i, words.length - 1); k++) onWord(k);
-        last = Math.max(last, i);
+
+      let from = 0;
+      let exact = false;
+      let tick: ReturnType<typeof setInterval> | undefined;
+      const finish = (heard: boolean) => {
+        clearInterval(tick);
+        clearTimeout(late);
+        signal.removeEventListener("abort", stop);
+        if (this.current === u) this.current = null;
+        resolve(heard);
       };
-      // Some voices give no word boundaries: estimate from speaking rate.
-      const perWord = 360 / this.rate;
-      let est: ReturnType<typeof setInterval> | null = null;
-      let started = false;
+      const stop = () => {
+        speechSynthesis.cancel();
+        finish(true);
+      };
+      // Some voices never start, or never say that they have ended. The lesson must go on.
+      const giveUp = (heard: boolean) => () => {
+        finish(heard); // first, so that cancel()'s own events find nothing to do
+        speechSynthesis.cancel();
+      };
+      let late = setTimeout(giveUp(false), 5000);
       u.onstart = () => {
-        started = true;
+        from = performance.now();
         fire(0);
-        let i = 0;
-        est = setInterval(() => {
-          if (gotBoundary) return;
-          i++;
-          if (i < words.length) fire(i);
-        }, perWord);
+        clearTimeout(late);
+        late = setTimeout(giveUp(true), (text.length * this.msPerChar * 2.5) / this.rate + 3000);
+        tick = setInterval(() => {
+          if (!exact) fire(wordAt(((performance.now() - from) * this.rate) / this.msPerChar));
+        }, 60);
       };
       u.onboundary = (e) => {
-        if (e.name !== "word") return;
-        gotBoundary = true;
-        let i = 0;
-        while (i + 1 < starts.length && starts[i + 1] <= e.charIndex) i++;
-        fire(i);
+        if (e.name && e.name !== "word") return;
+        exact = true;
+        fire(wordAt(e.charIndex));
       };
-      const finish = () => {
-        if (est) clearInterval(est);
-        fire(words.length - 1);
-        resolve();
-      };
-      // Some setups (no audio device) report "end" at once without ever
-      // starting: treat that as silent and pace the captions instead.
       u.onend = () => {
-        if (started || signal.aborted) return finish();
-        new SilentSpeaker().speak(text, (i) => fire(i), signal).then(finish);
+        const pace = ((performance.now() - from) * this.rate) / text.length;
+        if (from && text.length > 20 && pace > 25 && pace < 200) this.msPerChar = (this.msPerChar + pace) / 2;
+        finish(from > 0);
       };
-      // No voice could play it (no audio device, or voices still loading):
-      // keep the captions moving at reading speed instead of skipping ahead.
-      u.onerror = (e) => {
-        if (est) clearInterval(est);
-        if (e.error === "interrupted" || e.error === "canceled" || signal.aborted) return finish();
-        new SilentSpeaker().speak(text, (i) => fire(i), signal).then(finish);
-      };
-      signal.addEventListener("abort", () => {
-        speechSynthesis.cancel();
-        finish();
-      });
+      u.onerror = (e) => finish(from > 0 || e.error === "interrupted" || e.error === "canceled");
+      signal.addEventListener("abort", stop);
       speechSynthesis.speak(u);
     });
   }
