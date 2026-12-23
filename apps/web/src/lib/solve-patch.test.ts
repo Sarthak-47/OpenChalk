@@ -29,13 +29,15 @@ afterEach(() => void vi.unstubAllGlobals());
 it("asks for the broken line only, not for the whole solution again", async () => {
   const replies = [raw, { steps: [{ step: 1, compute: "s = 2 + 3" }] }];
   const asked: string[] = [];
+  const stages: string[] = [];
   vi.stubGlobal("fetch", async (url: string | URL, init?: RequestInit) => {
     if (!String(url).includes("model.test")) throw new TypeError("nothing is listening");
     asked.push(String(init?.body));
     return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: JSON.stringify(replies[asked.length - 1]) } }] })}\n\ndata: [DONE]\n\n`, { headers: { "content-type": "text/event-stream" } });
   });
-  const s = await solveProblem({ provider: "lmstudio", model: "m", baseUrl: "http://model.test/v1" }, "Find 2 + 3.");
+  const s = await solveProblem({ provider: "lmstudio", model: "m", baseUrl: "http://model.test/v1" }, "Find 2 + 3.", "", undefined, (m) => stages.push(m));
   expect(asked).toHaveLength(2);
+  expect(stages.map((m) => m.split(" ").slice(0, 2).join(" "))).toEqual(["Writing the", "The calculator"]);
   expect(asked[1]).toContain("Send only the corrections");
   expect(s.answer).toContain("5");
 });

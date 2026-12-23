@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { getDb, getStudySet } from "@/lib/db";
-import { jsonError } from "@/lib/http";
+import { jsonError, ndjson } from "@/lib/http";
 import { transcribeImage } from "@/lib/ingest";
 import { chat } from "@/lib/llm/providers";
 import { retrieve } from "@/lib/rag";
@@ -11,7 +11,7 @@ const DataUrl = z.string().regex(/^data:image\/(png|jpe?g|webp|gif);base64,/).ma
 
 const Body = z.discriminatedUnion("action", [
   z.object({ action: z.literal("problem"), topic: z.string().max(200) }),
-  z.object({ action: z.literal("solve"), problem: z.string().max(6000).optional(), image: DataUrl.optional() }),
+  z.object({ action: z.literal("solve"), problem: z.string().max(6000).optional(), image: DataUrl.optional(), progress: z.boolean().optional() }),
   z.object({ action: z.literal("answer"), solution: z.custom<Solution>(), answer: z.string().min(1).max(500) }),
   z.object({ action: z.literal("working"), solution: z.custom<Solution>(), working: z.string().max(8000).optional(), image: DataUrl.optional() }),
 ]);
@@ -39,11 +39,18 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       return Response.json({ problem: problem.trim() });
     }
     if (b.action === "solve") {
-      let problem = b.problem?.trim() ?? "";
-      if (b.image) problem = `${problem}\n${await transcribeImage(cfg, b.image)}`.trim();
-      if (!problem) return jsonError("Type the problem or add a photo of it.");
-      const ctx = retrieve(db, id, problem, 4);
-      return Response.json({ solution: await solveProblem(cfg, problem, ctx.text, req.signal), problem });
+      if (!b.problem?.trim() && !b.image) return jsonError("Type the problem or add a photo of it.");
+      const work = async (onStage?: (text: string) => void, signal = req.signal) => {
+        let problem = b.problem?.trim() ?? "";
+        if (b.image) {
+          onStage?.("Reading the photo…");
+          problem = `${problem}\n${await transcribeImage(cfg, b.image)}`.trim();
+        }
+        if (!problem) throw new Error("Nothing could be read in the photo. Type the problem instead.");
+        return { solution: await solveProblem(cfg, problem, retrieve(db, id, problem, 4).text, signal, onStage), problem };
+      };
+      // Half a minute is long to look at a spinner, so the page can ask to hear what is happening.
+      return b.progress ? ndjson((send, signal) => work((message) => send({ type: "progress", message }), signal), req.signal) : Response.json(await work());
     }
     if (b.action === "answer") return Response.json(await checkFinalAnswer(b.solution, b.answer));
     let working = b.working?.trim() ?? "";

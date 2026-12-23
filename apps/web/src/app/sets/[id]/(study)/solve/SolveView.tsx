@@ -5,7 +5,7 @@ import { Icon } from "@/components/Icon";
 import { Md } from "@/components/Md";
 import { PageHead } from "@/components/PageHead";
 import { PhotoInput } from "@/components/PhotoInput";
-import { postJson } from "@/lib/client";
+import { postJson, readNdjson } from "@/lib/client";
 import type { Solution, WorkCheck } from "@/lib/solve";
 
 /**
@@ -41,14 +41,15 @@ export function SolveView({ setId, topic }: { setId: string; /** From the study 
   }
 
   async function solve() {
-    setBusy("Setting it up and running the calculator…");
+    setBusy("Setting it up…");
     setError("");
     setSol(null);
     setVerdict(null);
     setCheck(null);
     setShown(0);
     try {
-      const r = await postJson<{ solution: Solution; problem: string }>(`/api/sets/${setId}/solve`, { action: "solve", problem, image: photo ?? undefined });
+      const res = await fetch(`/api/sets/${setId}/solve`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "solve", problem, image: photo ?? undefined, progress: true }) });
+      const r = await readNdjson<{ solution: Solution; problem: string }>(res, (o) => setBusy(String(o.message ?? "")));
       setSol(r.solution);
       if (!problem.trim()) setProblem(r.problem);
     } catch (e) {
@@ -106,7 +107,7 @@ export function SolveView({ setId, topic }: { setId: string; /** From the study 
           <PhotoInput onChange={setPhoto} label="Photo of the problem" />
           <button className={sol ? "" : "primary"} onClick={solve} disabled={!!busy || (!problem.trim() && !photo)}>{sol ? "Start again" : "Set it up"}</button>
         </div>
-        {busy && <p className="notice small"><span className="spinner" /> {busy}</p>}
+        {busy && <p className="notice small" aria-live="polite"><span className="spinner" /> {busy}</p>}
         {error && <p className="notice bad small" role="alert">{error}</p>}
       </div>
 

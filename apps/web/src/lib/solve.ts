@@ -421,13 +421,14 @@ async function anotherRoute(cfg: ProviderConfig, problem: string, temperature: n
  * is worked out again from scratch; when that disagrees, two more tries vote,
  * and the solution gets one chance to put itself right.
  */
-async function crossCheck(cfg: ProviderConfig, problem: string, best: Verified, redo: (note: string) => Promise<Verified | null>, follow: (code: string) => Promise<Verified>, signal?: AbortSignal): Promise<Verified> {
+async function crossCheck(cfg: ProviderConfig, problem: string, best: Verified, redo: (note: string) => Promise<Verified | null>, follow: (code: string) => Promise<Verified>, signal?: AbortSignal, onStage: (text: string) => void = () => {}): Promise<Verified> {
   const values = (v: Verified) => v.solution.answerValues ?? (v.solution.answerCheck?.computed && !v.solution.answerCheck.computed.unit ? [v.solution.answerCheck.computed.value] : []);
   const mine = values(best);
   const broken = (v: Verified) => v.problems.filter((p) => !p.startsWith(ROUTES));
   /** The whole solution once more, for what a correction of single lines did not cure. */
   const rewritten = async (right?: number[]): Promise<Verified> => {
     if (!broken(best).length) return best;
+    onStage("Writing the steps again, without the mistake…");
     const next = await redo(best.problems.slice(0, 8).join("\n"));
     if (!next || (best.solution.answerCheck && !next.solution.answerCheck)) return best;
     if (right && !(agrees(values(next), right) && values(next).length >= right.length)) return best;
@@ -449,6 +450,7 @@ async function crossCheck(cfg: ProviderConfig, problem: string, best: Verified, 
   const votes: { code: string; numbers: number[] }[] = [];
   let careful: (typeof votes)[number] | undefined;
   for (const temperature of [0.2, 0.7, 0.9]) {
+    onStage(votes.length ? "The two ways disagree. Working it out once more…" : "Working it out a second way, to be sure…");
     const vote = await anotherRoute(cfg, problem, temperature, signal);
     if (!vote) continue;
     // One value of the two that were asked for is not the whole answer.
@@ -466,6 +468,7 @@ async function crossCheck(cfg: ProviderConfig, problem: string, best: Verified, 
   // The check inside the solution often repeats its own mistake, so it does not count as a second calculation.
   if (!careful && !votes.length) return best.problems.length ? rewritten() : unsure("A second, separate calculation did not succeed, so nothing confirms this one.");
   if (!careful) return unsure(`Working it out again gave something else: ${votes.map((v) => v.numbers.slice(0, 6).join(", ")).join("; ")}.`);
+  onStage("Writing the steps again, without the mistake…");
   const next = await redo(`Working the problem out independently gives ${careful.numbers.slice(0, 9).map((n) => Number(n.toPrecision(6))).join(", ")}, with this calculation:\n${careful.code}\n${mine.length ? `Your steps give ${mine.slice(0, 9).join(", ")}.` : "Your steps give no value."} Two separate attempts got this, so your steps are probably wrong. Write the steps so that they follow this calculation, and explain each one.${broken(best).length ? `\n${broken(best).slice(0, 4).join("\n")}` : ""}`);
   const whole = next && (values(next).length >= careful.numbers.length || !wantsSeveral(problem));
   if (next && whole && agrees(values(next), careful.numbers) && next.problems.every((p) => p.startsWith(ROUTES))) return settled(next);
@@ -475,7 +478,8 @@ async function crossCheck(cfg: ProviderConfig, problem: string, best: Verified, 
   return unsure(`Two independent calculations give ${careful.numbers.slice(0, 9).join(", ")} instead, from "${careful.code}".`);
 }
 
-export async function solveProblem(cfg: ProviderConfig, problem: string, context = "", signal?: AbortSignal): Promise<Solution> {
+export async function solveProblem(cfg: ProviderConfig, problem: string, context = "", signal?: AbortSignal, onStage: (text: string) => void = () => {}): Promise<Solution> {
+  onStage("Writing the steps, then running each one through the calculator…");
   const messages = [
     { role: "system" as const, content: SYSTEM + (context ? `\n\nPassages from the student's material, for notation only when relevant:\n${context}` : "") },
     { role: "user" as const, content: problem },
@@ -517,6 +521,7 @@ export async function solveProblem(cfg: ProviderConfig, problem: string, context
   };
   // Tell the model which lines the calculator could not use. When that does not leave fewer problems, asking again seldom does.
   for (let round = 0; round < 2 && best.problems.some((p) => !p.startsWith(ROUTES)); round++) {
+    onStage("The calculator could not use a step. Correcting it…");
     const next = await mend(best.problems.slice(0, 8).join("\n"));
     if (!next || next.result.problems.length > best.problems.length || (best.solution.answerCheck && !next.result.solution.answerCheck)) break;
     const fewer = next.result.problems.length < best.problems.length;
@@ -532,7 +537,7 @@ export async function solveProblem(cfg: ProviderConfig, problem: string, context
     const steps = (name || lines.length === 0 ? [...lines, last] : lines).map((l, i) => ({ title: `Line ${i + 1} of the calculation`, explain: i === 0 ? raw.concept : "", compute: l }));
     return work({ ...raw, steps, final: { names: [], compute: name ?? last } }, problem);
   };
-  return (await crossCheck(cfg, problem, best, async (note) => (await redo(note))?.result ?? null, follow, signal)).solution;
+  return (await crossCheck(cfg, problem, best, async (note) => (await redo(note))?.result ?? null, follow, signal, onStage)).solution;
 }
 
 /** Check a student's final answer: numbers with units, lists and matrices, or algebra via SymPy. */
