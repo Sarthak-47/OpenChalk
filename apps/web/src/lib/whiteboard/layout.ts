@@ -58,7 +58,7 @@ export function sizeOf(d: Draw): Size {
     case "vectors":
       return { w: 420, h: 340 };
     case "circuit":
-      return { w: d.layout === "parallel" ? Math.min(COL_W, 180 + d.elements.length * 120) : 500, h: 300 };
+      return { w: d.layout === "parallel" || d.elements.some((e) => e.across) ? Math.min(COL_W, 180 + d.elements.length * 120) : 500, h: 300 };
     case "free_body":
       return { w: 420, h: 330 };
     case "beam":

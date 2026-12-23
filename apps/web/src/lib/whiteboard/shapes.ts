@@ -60,7 +60,7 @@ export function subscripts(text: string): { text: string; sub?: true }[] {
   return out;
 }
 
-type Elem = { kind: "R" | "C" | "L" | "V" | "I" | "SW" | "wire"; label: string };
+type Elem = { kind: "R" | "C" | "L" | "V" | "I" | "SW" | "wire"; label: string; across?: boolean };
 
 /** Map local (u along the segment, v across it) to board points. */
 function frame(p: Pt, q: Pt) {
@@ -151,7 +151,26 @@ function circuit(d: Extract<Draw, { shape: "circuit" }>, r: Rect): Geometry {
   strokes.push(...element(source, [x0, y1], [x0, y0]));
   if (source.label) labels.push({ x: x0 - 34, y: (y0 + y1) / 2 + 8, text: source.label, anchor: "end", color: YELLOW });
 
-  if (d.layout === "parallel") {
+  if (d.layout !== "parallel" && others.some((e) => e.across)) {
+    // Left to right: along the top wire, or across from the top wire to the bottom one. Neighbours across are in parallel.
+    const widths = others.map((e, i): number => (!e.across ? 1 : i > 0 && !others[i - 1].across ? 0 : 0.8));
+    const unit = (x1 - 60 - x0) / widths.reduce((a, b) => a + b, 0);
+    let x = x0;
+    others.forEach((e, i) => {
+      const next = x + widths[i] * unit;
+      if (!e.across) {
+        strokes.push(...element(e, [x, y0], [next, y0]));
+        if (e.label) labels.push({ x: (x + next) / 2, y: y0 - 30, text: e.label, anchor: "middle", color: YELLOW });
+      } else {
+        if (next > x) strokes.push({ kind: "line", pts: [[x, y0], [next, y0]] });
+        strokes.push(...element(e, [next, y0], [next, y1]));
+        if (e.label) labels.push({ x: next + 20, y: (y0 + y1) / 2 + 8, text: e.label, color: YELLOW });
+      }
+      x = next;
+    });
+    if (!others.at(-1)!.across) strokes.push({ kind: "line", pts: [[x, y0], [x, y1]] });
+    strokes.push({ kind: "line", pts: [[x0, y1], [x, y1]] });
+  } else if (d.layout === "parallel") {
     const n = Math.max(others.length, 1);
     const xs = Array.from({ length: n }, (_, i) => x0 + ((i + 1) * (x1 - x0)) / n);
     strokes.push({ kind: "line", pts: [[x0, y0], [xs[n - 1], y0]] });

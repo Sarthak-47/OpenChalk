@@ -36,6 +36,8 @@ const Cell = z.union([z.string(), z.number()]).transform(String);
 export const CircuitElement = z.object({
   kind: z.enum(["R", "C", "L", "V", "I", "SW", "wire"]),
   label: z.string().default(""),
+  /** From the top wire to the bottom one, for circuits that are partly parallel. */
+  across: z.boolean().optional().catch(undefined),
 });
 
 export const Draw = z.discriminatedUnion("shape", [

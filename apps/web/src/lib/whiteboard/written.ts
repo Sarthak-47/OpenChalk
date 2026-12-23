@@ -1,5 +1,6 @@
 import katex from "katex";
 import type { Draw } from "./events";
+import { subscripts } from "./shapes";
 
 /**
  * Everything on the board that is writing (words and maths) as HTML. Diagrams
@@ -15,7 +16,7 @@ const tex = (latex: string, display = true) =>
 function words(text: string): string {
   return text
     .split(/(\$[^$]+\$)/)
-    .map((part) => (part.length > 2 && part.startsWith("$") && part.endsWith("$") ? tex(part.slice(1, -1), false) : esc(part)))
+    .map((part) => (part.length > 2 && part.startsWith("$") && part.endsWith("$") ? tex(part.slice(1, -1), false) : subscripts(part).map((p) => (p.sub ? `<sub>${esc(p.text)}</sub>` : esc(p.text))).join("")))
     .join("");
 }
 
