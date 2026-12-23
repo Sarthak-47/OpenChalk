@@ -546,6 +546,7 @@ def _binary(op, a, b):
 
 # "g = diff(f, x) evaluated at x = 1"
 EVALUATED = re.compile(r"((?:^|[;\n])\s*(?:[A-Za-z]\w*\s*=(?!=)\s*)?)([^;\n]+?)\s+(?:evaluated\s+)?at\s+([A-Za-z]\w*)\s*=\s*([^;,\n]+)")
+PRODUCT = re.compile(r"(?<![\w.])(\d+(?:\.\d+)?)([a-z]{2,3})(?![\w(])")
 DEFINITION = re.compile(r"(^|[;\n])\s*([A-Za-z]\w*)\(\s*([A-Za-z]\w*(?:\s*,\s*[A-Za-z]\w*)*)\s*\)\s*=(?!=)")
 
 HINTS = {
@@ -572,11 +573,15 @@ class Program:
         self.names: dict[str, object] = {}
         # The unknowns of functions defined as f(x) = ...
         self.made: dict[str, list[sp.Symbol]] = {}
+        # Single letters met so far, to read 2xy as 2*x*y.
+        self.letters: set[str] = set()
 
     def run(self, source: str):
         """Evaluate a line or several (split by newline or ';'). Returns the last value."""
         text = PREFIX.sub("", source).replace("^", "**").replace("−", "-").replace("×", "*").replace("·", "*").replace("π", "pi")
         text = re.sub(r"\blambda\b", "lam", text)  # a reserved word to the parser
+        self.letters |= set(re.findall(r"(?<![A-Za-z_])[a-z](?!\w)", text))
+        text = PRODUCT.sub(self._product, text)
         text = IMPLICIT.sub(r"\1*", text)
         text = EVALUATED.sub(r"\1subs(\2, \3, \4)", text)
         text = DEFINITION.sub(r"\1\2 = lambda \3: ", text)  # f(x) = x^2
@@ -674,7 +679,9 @@ class Program:
                 except TypeError as e:
                     raise ComputeError(f"wrong arguments for {name}") from e
             case ast.Call(func=ast.Attribute(value=v, attr=name), args=args, keywords=[]) if name in FUNCS:
-                # f.subs(x, 1) means subs(f, x, 1).
+                # f.subs(x, 1) means subs(f, x, 1), and so does f.subs({x: 1}).
+                if name == "subs" and len(args) == 1 and isinstance(args[0], ast.Dict):
+                    args = [a for pair in zip(args[0].keys, args[0].values, strict=True) for a in pair if a is not None]
                 try:
                     return FUNCS[name](go(v), *[go(a) for a in args])
                 except TypeError as e:
@@ -682,6 +689,15 @@ class Program:
             case ast.Call():
                 raise ComputeError("only plain function calls like det(A) are allowed")
         raise ComputeError("this is not supported")
+
+    def _product(self, m: re.Match) -> str:
+        """2xy is 2*x*y when x and y are letters of the problem and xy is not."""
+        word = m[2]
+        if word in self.names or word in FUNCS or word in CONSTS:
+            return m[0]
+        if all(c in self.names or c in self.letters for c in word):
+            return f"{m[1]}*{'*'.join(word)}"
+        return m[0]
 
     def _define(self, name: str, unknown: list[str], body: ast.expr):
         """f(x) = x^2: the x is an unknown, whatever it was before."""
@@ -719,6 +735,10 @@ class Program:
         names = [each.target] if isinstance(each.target, ast.Name) else getattr(each.target, "elts", [])
         if each.ifs or not names or not all(isinstance(t, ast.Name) for t in names):
             raise ComputeError("only simple loops like x^2 for x in data are allowed")
+        # sum((x - mu)^2 for i in range(3)) with x a list adds the same thing three times.
+        used = {n.id for n in ast.walk(body) if isinstance(n, ast.Name)}
+        if used and not used & {t.id for t in names}:
+            raise ComputeError(f"the loop never uses {names[0].id}; write x[{names[0].id}], or loop over the data: (x - mu)^2 for x in data")
         rows = go(each.iter)
         rows = rows if isinstance(rows, list) else _items(rows)
         if len(rows) > 200:

@@ -235,8 +235,6 @@ export function wantsSeveral(problem: string): boolean {
 const ROUTES = "The two routes disagree:";
 
 interface Verified {
-  /** A second route inside the solution arrived at the same place. */
-  twice?: boolean;
   solution: Solution;
   problems: string[];
 }
@@ -341,7 +339,6 @@ async function work(raw: Raw, asked: string): Promise<Verified> {
   }
   return {
     problems,
-    twice: agree === true,
     solution: {
       problem: raw.problem,
       givens: raw.givens,
@@ -426,7 +423,8 @@ async function crossCheck(cfg: ProviderConfig, problem: string, best: Verified, 
     const issue = "Only one calculation gave a result, so nothing confirms it.";
     return { problems: [issue], solution: { ...shown.solution, verified: false, issues: [...shown.problems, issue] } };
   }
-  if (!careful && !votes.length) return best.twice || best.problems.length ? best : unsure("A second, separate calculation did not succeed, so nothing confirms this one.");
+  // The check inside the solution often repeats its own mistake, so it does not count as a second calculation.
+  if (!careful && !votes.length) return best.problems.length ? best : unsure("A second, separate calculation did not succeed, so nothing confirms this one.");
   if (!careful) return unsure(`Working it out again gave something else: ${votes.map((v) => v.numbers.slice(0, 6).join(", ")).join("; ")}.`);
   const next = await redo(`Working the problem out independently gives ${careful.numbers.slice(0, 9).map((n) => Number(n.toPrecision(6))).join(", ")}, with this calculation:\n${careful.code}\n${mine.length ? `Your steps give ${mine.slice(0, 9).join(", ")}.` : "Your steps give no value."} Two separate attempts got this, so your steps are probably wrong. Write the steps so that they follow this calculation, and explain each one.`);
   if (next && agrees(values(next), careful.numbers) && next.problems.every((p) => p.startsWith(ROUTES))) return settled(next);

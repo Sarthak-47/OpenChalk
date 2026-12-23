@@ -30,8 +30,8 @@ const nextConfig: NextConfig = {
       ],
     },
   ],
-  // Standalone output keeps the Docker image small.
-  output: "standalone",
+  // Standalone output keeps the Docker image small; "npm start" does not use it.
+  output: process.env.OPENCHALK_STANDALONE ? "standalone" : undefined,
   // Monorepo root, so tracing finds hoisted node_modules.
   outputFileTracingRoot: path.resolve(process.cwd(), "../.."),
   // A student's library must never end up inside a build.

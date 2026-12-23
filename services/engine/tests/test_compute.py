@@ -141,6 +141,18 @@ def test_notation_models_use():
     assert run_steps(["dot([1, 2], [3, 4])"])[0]["numbers"] == [11]
 
 
+def test_letters_next_to_each_other():
+    out = run_steps(["fxy = diff(diff(x^3 + 2xy + y^2, x), y)", "g = diff(2xy, x)", "g.subs({x: 1, y: 2})", "xy = 5", "2xy"])
+    assert [out[i]["numbers"] for i in (0, 2, 4)] == [[2], [4], [10]]
+
+
+def test_a_loop_that_ignores_its_variable_is_an_error():
+    out = run_steps(["x = [2, 0, 1]", "sum((x - 1)^2 for i in range(3)) / 3", "sum((x[i] - 1)^2 for i in range(3)) / 3", "sum(1 for i in range(3))"])
+    assert not out[1]["ok"] and "never uses i" in out[1]["error"]
+    assert out[2]["numbers"][0] == pytest.approx(2 / 3)
+    assert out[3]["numbers"] == [3]
+
+
 def test_one_solution_is_a_number():
     out = run_steps(["w = solve(3*w - 6, w)", "v = (w - 3)^2 + 0.5*w^2", "w[0]"])
     assert [s["numbers"] for s in out] == [[2], [3], [2]]
