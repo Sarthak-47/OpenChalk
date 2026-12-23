@@ -48,6 +48,18 @@ export function arrow(a: Pt, b: Pt, color = CHALK, head = 16): Stroke[] {
 
 /* ---------- circuit symbols, drawn along a segment from p to q ---------- */
 
+/** "V_th" on a drawing is a V with a small "th" below. Names like max_iter stay as they are. */
+export function subscripts(text: string): { text: string; sub?: true }[] {
+  const out: { text: string; sub?: true }[] = [];
+  let at = 0;
+  for (const m of text.matchAll(/(?<![\p{L}\d_])(\p{L}{1,2})_(?:\{([^{}]{1,8})\}|([\p{L}\d]{1,6})(?![\p{L}\d_]))/gu)) {
+    out.push({ text: text.slice(at, m.index) + m[1] }, { text: m[2] ?? m[3], sub: true });
+    at = m.index + m[0].length;
+  }
+  if (at < text.length || out.length === 0) out.push({ text: text.slice(at) });
+  return out;
+}
+
 type Elem = { kind: "R" | "C" | "L" | "V" | "I" | "SW" | "wire"; label: string };
 
 /** Map local (u along the segment, v across it) to board points. */

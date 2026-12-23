@@ -40,7 +40,7 @@ export function Dictate({ local, onText, disabled }: { /** Speech-to-text runs o
       setOn(true);
       return;
     }
-    const h = listenOnce(() => {});
+    const h = listenOnce(() => {}, setError);
     stop.current = h.stop;
     setOn(true);
     const text = await h.done;

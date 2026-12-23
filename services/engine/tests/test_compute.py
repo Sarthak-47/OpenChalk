@@ -166,3 +166,11 @@ def test_numeric_eigenvalues_and_vectors_come_in_one_fixed_form():
     columns = [v[i::3] for i in range(3)]
     assert all(max(c, key=abs) > 0 and abs(sum(x * x for x in c) - 1) < 1e-9 for c in columns)
     assert abs(sum(a * b for a, b in zip(columns[0], columns[1], strict=True))) < 1e-9
+
+
+def test_taylor_order_is_the_textbook_one():
+    # "Second order" includes x^2.
+    r = run_steps(["taylor(log(1+x), x, 0, 2)", "taylor(sin(x), x, 0, 3)"])
+    assert [s["ok"] for s in r] == [True, True]
+    assert r[0]["text"] == "-x^2/2 + x"
+    assert r[1]["text"] == "-x^3/6 + x"

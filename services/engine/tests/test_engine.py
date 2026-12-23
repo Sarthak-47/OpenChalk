@@ -160,3 +160,9 @@ def test_transcribe_endpoint_streams_progress_then_passages(monkeypatch):
     assert events[-1]["seconds"] == 45.0
     bad = client.post("/transcribe?name=x.mp3", content=b"junk")
     assert [json.loads(x)["type"] for x in bad.text.splitlines()] == ["error"]
+
+
+def test_equal_only_for_positive_numbers_is_not_called_equal():
+    assert mathcheck.equivalent("sqrt(x^2)", "x") is None
+    assert mathcheck.equivalent("log(x*y)", "log(x) + log(y)") is True
+    assert mathcheck.equivalent("1/sqrt(L*C)", "1/(sqrt(L)*sqrt(C))") is True

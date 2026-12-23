@@ -1052,7 +1052,7 @@
   "job": "compute",
   "args": [
    [
-    "t = taylor(log(1+x), x, 0, 3)",
+    "t = taylor(log(1+x), x, 0, 2)",
     "subs(t, x, 0.2)"
    ]
   ],

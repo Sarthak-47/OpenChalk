@@ -26,8 +26,9 @@ function lead(first: SetToday, many: boolean): string {
 async function modelProblem(cfg: ProviderConfig): Promise<string | null> {
   if (WEBSITE && !cfg.apiKey) return "No AI is connected yet. Cards, reviews, imports and the demo work without one.";
   if (cfg.provider !== "ollama") return PROVIDERS[cfg.provider].needsKey && !cfg.apiKey ? `${PROVIDERS[cfg.provider].label} needs your key.` : null;
-  const models = await listOllamaModels(cfg.baseUrl).catch(() => null);
-  if (!models) return "Ollama is not running.";
+  // Ollama answers this in a few milliseconds, except while it starts. The page does not wait for that.
+  const models = await listOllamaModels(cfg.baseUrl, 700).catch((e: Error) => e.name);
+  if (typeof models === "string") return models === "TimeoutError" ? "Ollama is still starting, or busy." : "Ollama is not running.";
   return models.some((m) => m === cfg.model || m === `${cfg.model}:latest`) ? null : `Ollama does not have ${cfg.model} yet.`;
 }
 

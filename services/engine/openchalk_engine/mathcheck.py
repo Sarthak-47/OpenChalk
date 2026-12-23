@@ -83,4 +83,15 @@ def equivalent(a: str, b: str) -> bool | None:
             return None
         if abs(va - vb) > 1e-7 * max(1.0, abs(va), abs(vb)):
             return False
+    # sqrt(x^2) and x agree for a length but not for every number. That is not ours to decide.
+    # One negative at a time, so that sqrt(L*C) stays equal to sqrt(L)*sqrt(C).
+    for negative in syms:
+        point = {s: rng.uniform(0.3, 2.7) * (-1 if s == negative else 1) for s in syms}
+        try:
+            va, vb = complex(sp.N(ea.subs(point))), complex(sp.N(eb.subs(point)))
+        except (TypeError, ZeroDivisionError):
+            continue
+        real = abs(va.imag) + abs(vb.imag) < 1e-9
+        if real and abs(va - vb) > 1e-7 * max(1.0, abs(va), abs(vb)):
+            return None
     return True

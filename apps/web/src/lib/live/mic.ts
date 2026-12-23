@@ -135,8 +135,15 @@ export function browserSttAvailable(): boolean {
   return typeof window !== "undefined" && !("openchalkDesktop" in window) && ("SpeechRecognition" in window || "webkitSpeechRecognition" in window);
 }
 
+const PROBLEMS: Record<string, string> = {
+  "not-allowed": "The microphone is blocked. Allow it in the address bar, or type.",
+  "audio-capture": "No microphone was found. Type instead.",
+  network: "Your browser could not reach its speech service. Type instead.",
+  "service-not-allowed": "This browser does not offer speech recognition here. Type instead.",
+};
+
 /** Listen for one utterance. Resolves with the final text ("" if nothing heard). */
-export function listenOnce(onInterim: (t: string) => void, lang = navigator.language || "en-US"): { done: Promise<string>; stop: () => void } {
+export function listenOnce(onInterim: (t: string) => void, onProblem: (text: string) => void = () => {}, lang = navigator.language || "en-US"): { done: Promise<string>; stop: () => void } {
   const Ctor = (window as unknown as { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition }).SpeechRecognition ??
     (window as unknown as { webkitSpeechRecognition: new () => Recognition }).webkitSpeechRecognition;
   const rec = new Ctor();
@@ -155,7 +162,10 @@ export function listenOnce(onInterim: (t: string) => void, lang = navigator.lang
       onInterim(finalText + interim);
     };
     rec.onend = () => resolve(finalText.trim());
-    rec.onerror = () => resolve(finalText.trim());
+    rec.onerror = (e) => {
+      if (PROBLEMS[e.error]) onProblem(PROBLEMS[e.error]);
+      resolve(finalText.trim());
+    };
   });
   rec.start();
   return { done, stop: () => rec.stop() };

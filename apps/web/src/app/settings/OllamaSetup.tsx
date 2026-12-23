@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useState } from "react";
 import type { Desktop, OllamaStatus } from "@/lib/desktop";
 
 /** In the desktop app: what is missing before a model can run here, and one button for the next step. */
@@ -13,6 +13,19 @@ export function OllamaSetup({ app, onChange }: { app: Desktop; onChange: (model?
   const look = useCallback(() => app.ollama.status().then(setS, (e: Error) => setError(e.message)), [app]);
   useEffect(() => void look(), [look]);
   useEffect(() => app.ollama.onProgress((p) => setPart(p.fraction)), [app]);
+
+  // It may be starting, or being installed: notice when it is there, without a click.
+  const waiting = s !== null && s.state !== "ready" && s.state !== "no-models";
+  const ready = s?.state === "ready";
+  useEffect(() => {
+    if (!waiting) return;
+    const t = setInterval(() => void look(), 4000);
+    return () => clearInterval(t);
+  }, [waiting, look]);
+  const tell = useEffectEvent(() => onChange());
+  useEffect(() => {
+    if (ready) tell();
+  }, [ready]);
 
   const go = (work: () => Promise<unknown>) => async () => {
     setBusy(true);
@@ -55,7 +68,7 @@ export function OllamaSetup({ app, onChange }: { app: Desktop; onChange: (model?
       )}
       {s?.state === "not-responding" && (
         <>
-          <p>Ollama is open but does not answer. Quit it from the icons beside the clock, open it again, then check again.</p>
+          <p><span className="spinner" /> Ollama is open but does not answer yet. If this stays, quit it from the icons beside the clock, open it again, then check again.</p>
           <div>{again}</div>
         </>
       )}

@@ -12,7 +12,7 @@ import { postJson } from "@/lib/client";
 import { DEMO } from "@/lib/live/demo";
 import { browserSttAvailable, listenOnce, Mic } from "@/lib/live/mic";
 import { LivePlayer } from "@/lib/live/player";
-import { BrowserSpeaker, EngineSpeaker, listVoices, SilentSpeaker, splitWords, type Speaker } from "@/lib/live/speaker";
+import { BrowserSpeaker, EngineSpeaker, listVoices, SilentSpeaker, splitWords, type Speaker, unlockSpeech } from "@/lib/live/speaker";
 import { useLocal } from "@/lib/useLocal";
 import type { Mode } from "@/lib/tutor/policy";
 import type { SessionSummary } from "@/lib/tutor/session";
@@ -120,20 +120,24 @@ export function LiveTutor({ setId, title, topics, initialTopic, hasSources, engi
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const beginListening = () => {
-    setPhase("listening");
     setHeard("");
-    if (engine.stt && mic.current) return; // the mic's voice detector records the next utterance
-    if (browserSttAvailable()) {
-      stopListening();
-      const h = listenOnce(setHeard);
-      listen.current = h;
-      h.done.then((text) => {
-        if (listen.current !== h) return;
-        listen.current = null;
-        if (text) void ask(text);
-        else if (phaseRef.current === "listening") setPhase("idle");
-      });
-    } else inputRef.current?.focus();
+    const detector = engine.stt && mic.current; // it records the next utterance by itself
+    if (!detector && !browserSttAvailable()) {
+      setPhase("idle");
+      inputRef.current?.focus();
+      return;
+    }
+    setPhase("listening");
+    if (detector) return;
+    stopListening();
+    const h = listenOnce(setHeard, setError);
+    listen.current = h;
+    h.done.then((text) => {
+      if (listen.current !== h) return;
+      listen.current = null;
+      if (text) void ask(text);
+      else if (phaseRef.current === "listening") setPhase("idle");
+    });
   };
 
   const newPlayer = () =>
@@ -257,6 +261,7 @@ export function LiveTutor({ setId, title, topics, initialTopic, hasSources, engi
   }
 
   async function start(demo = false) {
+    unlockSpeech();
     thread.current = `live:${Date.now()}`;
     setStarted(true);
     if (demo) return playDemo();
@@ -417,17 +422,17 @@ export function LiveTutor({ setId, title, topics, initialTopic, hasSources, engi
               }
             }}
           >
-            <button
+            {(sttMode !== "none" || busyTurn) && <button
               type="button"
               className={`mic ${phase === "listening" ? "on" : ""}`}
               onClick={() => (busyTurn ? interrupt() : phase === "listening" ? (stopListening(), setPhase("idle")) : beginListening())}
               title="Space does the same"
             >
               <Icon name={busyTurn ? "hand" : "mic"} /> {PHASE_BUTTON[phase]}
-            </button>
+            </button>}
             <button type="button" className="pen" aria-pressed={pen} onClick={() => setPen(!pen)}><Icon name="solve" /> {pen ? "Chalk down" : "Use the chalk"}</button>
             {inkWaiting && <button type="button" className="ghost" onClick={inkApi.undo}>Undo</button>}
-            <input ref={inputRef} className="grow" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={heard || "Or type your answer or question"} aria-label="Your answer or question" />
+            <input ref={inputRef} className="grow" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={heard || (sttMode === "none" ? "Type your answer or question" : "Or type your answer or question")} aria-label="Your answer or question" />
             <button className="primary" disabled={!typed.trim() && !inkWaiting}>{inkWaiting ? "Show the tutor" : "Send"}</button>
             {prompt && !typed.trim() && !inkWaiting && !busyTurn && turns.length > 0 && <button type="button" onClick={() => void ask("Go on")}>Go on</button>}
             {turns.length === 0 && phase === "idle" && <button type="button" onClick={() => playDemo()}>Watch again</button>}

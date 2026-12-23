@@ -339,9 +339,9 @@ export function chatStream(cfg: ProviderConfig, messages: ChatMessage[], opts: C
 }
 
 /** Models installed in a local Ollama, for the Settings picker. */
-export async function listOllamaModels(baseUrl?: string): Promise<string[]> {
+export async function listOllamaModels(baseUrl?: string, waitMs = 3000): Promise<string[]> {
   const root = resolveBaseUrl({ provider: "ollama", model: "x", baseUrl }).replace(/\/v1\/?$/, "");
-  const res = await fetch(`${root}/api/tags`, { signal: AbortSignal.timeout(3000) });
+  const res = await fetch(`${root}/api/tags`, { signal: AbortSignal.timeout(waitMs) });
   if (!res.ok) return [];
   const body = (await res.json()) as { models?: { name: string }[] };
   return (body.models ?? []).map((m) => m.name);

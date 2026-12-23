@@ -6,7 +6,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import type { Annotate } from "@/lib/whiteboard/events";
 import { describeDraw, type InkStroke, type OnBoard, type Pt } from "@/lib/whiteboard/ink";
 import { BOARD_H, BOARD_W, BoardLayout, COL_W, type Rect } from "@/lib/whiteboard/layout";
-import { arrow, CHALK, connector, geometry, PINK, YELLOW, type BoardDraw, type Label, type Stroke } from "@/lib/whiteboard/shapes";
+import { arrow, CHALK, connector, geometry, PINK, subscripts, YELLOW, type BoardDraw, type Label, type Stroke } from "@/lib/whiteboard/shapes";
 import { writtenHtml } from "@/lib/whiteboard/written";
 
 /**
@@ -419,7 +419,7 @@ const ShapeItem = memo(function ShapeItem({ item, onPen }: { item: Item; onPen: 
       <g ref={words} mask={done ? undefined : `url(#${id})`} style={{ visibility: writing ? undefined : "hidden" }}>
         {labels.map((l, i) => (
           <text key={i} x={l.x} y={l.y} textAnchor={l.anchor ?? "start"} className="chalk-text" style={{ fontSize: (l.size ?? 24) * 1.1, fill: l.color ?? CHALK }}>
-            {l.text}
+            {subscripts(l.text).map((p, k) => (p.sub ? <tspan key={k} dy="0.28em" fontSize="0.72em">{p.text}</tspan> : <tspan key={k} dy={k > 0 ? "-0.2em" : undefined}>{p.text}</tspan>))}
           </text>
         ))}
       </g>

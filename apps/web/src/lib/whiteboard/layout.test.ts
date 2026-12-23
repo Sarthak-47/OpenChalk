@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Draw } from "./events";
 import { BOARD_H, BOARD_W, BoardLayout } from "./layout";
+import { subscripts } from "./shapes";
 
 const math = (id: string): Draw => ({ t: "draw", id, shape: "math", latex: "V = IR" });
 const box = (id: string): Draw => ({ t: "draw", id, shape: "box", label: "Node" });
@@ -44,4 +45,11 @@ describe("board layout", () => {
     const r = l.place({ t: "draw", id: "f", shape: "flow", nodes: ["a", "b", "c", "d", "e"] }).rect;
     expect(r.x + r.w / 2).toBeCloseTo(BOARD_W / 2);
   });
+});
+
+it("writes V_th on a drawing with a subscript, and leaves other underscores", () => {
+  expect(subscripts("V_th")).toEqual([{ text: "V" }, { text: "th", sub: true }]);
+  expect(subscripts("R_{1} = 4 Ω")).toEqual([{ text: "R" }, { text: "1", sub: true }, { text: " = 4 Ω" }]);
+  expect(subscripts("max_iter")).toEqual([{ text: "max_iter" }]);
+  expect(subscripts("12 V")).toEqual([{ text: "12 V" }]);
 });

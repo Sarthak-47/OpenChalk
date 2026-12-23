@@ -9,7 +9,7 @@ import { Md } from "@/components/Md";
 import { NeedSources, PageHead } from "@/components/PageHead";
 import { browserSttAvailable, listenOnce } from "@/lib/live/mic";
 import { speakable } from "@/lib/tutor/speakable";
-import { BrowserSpeaker, EngineSpeaker, listVoices, splitWords, type Speaker } from "@/lib/live/speaker";
+import { BrowserSpeaker, EngineSpeaker, listVoices, splitWords, type Speaker, unlockSpeech } from "@/lib/live/speaker";
 import { HOSTS, listeningFor, minutesLeft, PODCAST_LENGTHS, type Host, type Listening, type Podcast, type Recall, type RecallResult } from "@/lib/podcast-shared";
 import { readLocal, useLocal, writeLocal } from "@/lib/useLocal";
 
@@ -105,6 +105,7 @@ export function PodcastPlayer({ setId, initial, hasSources, engineTts }: { setId
   }
 
   async function playFrom(start: number) {
+    unlockSpeech();
     if (!podcast) return;
     stop();
     setAsking(false);

@@ -60,6 +60,16 @@ export function pieces(words: string[], most = 24): { from: number; words: strin
   return out;
 }
 
+let unlocked = false;
+/** iPhones speak only after a tap has said something. Call it first in the tap's handler, before any await. */
+export function unlockSpeech(): void {
+  if (unlocked || typeof speechSynthesis === "undefined") return;
+  unlocked = true;
+  const u = new SpeechSynthesisUtterance(" ");
+  u.volume = 0;
+  speechSynthesis.speak(u);
+}
+
 export class BrowserSpeaker implements Speaker {
   readonly kind = "browser" as const;
   /** Chrome may throw away an utterance nothing refers to, and its "end" then never comes. */

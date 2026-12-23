@@ -383,9 +383,10 @@ def _series_sum(f, k, a, b):
 def _taylor(f, x, a=0, n=4):
     x = _symbols(x)[0]
     n = int(n)
-    if not 0 < n <= 12:
-        raise ComputeError("use 1 to 12 terms")
-    return sp.series(_scalar(f), x, _scalar(a), n).removeO()
+    if not 0 <= n <= 12:
+        raise ComputeError("use an order from 0 to 12")
+    # Order n means up to and including x^n, as in a textbook. SymPy's n is the first power left out.
+    return sp.series(_scalar(f), x, _scalar(a), n + 1).removeO()
 
 
 def _normal_pdf(x, mu=0, sd=1):
