@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Icon } from "@/components/Icon";
+import { WEBSITE } from "@/lib/edition";
 import { studentNow } from "@/lib/clock";
 import { getDb, listStudySets } from "@/lib/db";
 import { listOllamaModels, PROVIDERS, type ProviderConfig } from "@/lib/llm/providers";
@@ -22,6 +23,7 @@ function lead(first: SetToday, many: boolean): string {
 
 /** What is missing before the AI can answer, or null when it looks ready. */
 async function modelProblem(cfg: ProviderConfig): Promise<string | null> {
+  if (WEBSITE && !cfg.apiKey) return "No AI is connected yet. Cards, reviews, imports and the demo work without one.";
   if (cfg.provider !== "ollama") return PROVIDERS[cfg.provider].needsKey && !cfg.apiKey ? `${PROVIDERS[cfg.provider].label} needs your key.` : null;
   const models = await listOllamaModels(cfg.baseUrl).catch(() => null);
   if (!models) return "Ollama is not running.";
@@ -74,14 +76,14 @@ export default async function Home() {
         </ul>
         {problem && (
           <p className="notice warn small">
-            {problem} Notes, quizzes and the tutor need a model. <Link href="/settings">Set one up</Link>
+            {problem} Making notes and quizzes, and the tutor, need a model. <Link href="/settings">Set one up</Link>
           </p>
         )}
         <NewSetForm first={sets.length === 0} />
         <ImportSet />
         {sets.length === 0 && <RestoreBackup label="Bring your work back" />}
         <div className="home-foot small">
-          <span className="muted">{PROVIDERS[cfg.provider].label}, {cfg.model}</span>
+          <span className="muted">{WEBSITE && problem ? "" : `${PROVIDERS[cfg.provider].label}, ${cfg.model}`}</span>
           <Link href="/settings" className="btn ghost"><Icon name="gear" /> Settings</Link>
         </div>
       </section>

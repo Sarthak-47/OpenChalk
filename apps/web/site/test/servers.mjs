@@ -1,0 +1,97 @@
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import http from "node:http";
+import https from "node:https";
+import path from "node:path";
+
+/**
+ * 3210: the built site, as a plain host serves it: files, and 404.html for the rest.
+ * 3212: a stand-in for the OpenAI-style services. 3213: one for Anthropic.
+ */
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".wasm": "application/wasm", ".svg": "image/svg+xml", ".woff2": "font/woff2" };
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const cors = (q) => ({ "access-control-allow-origin": q.headers.origin ?? "*", "access-control-allow-headers": q.headers["access-control-request-headers"] ?? "*", "access-control-allow-methods": "*" });
+async function bodyOf(q) {
+  let s = "";
+  for await (const c of q) s += c;
+  return JSON.parse(s || "{}");
+}
+
+const WORDS = Array.from({ length: 40 }, (_, i) => `word${i} `);
+const NOTES = JSON.stringify({ sections: [{ heading: "Ohm's law", points: [{ text: "Current is proportional to voltage: $V = IR$.", ref: "C1", quote: "the current through a conductor is proportional to the voltage across it" }] }] });
+
+/** Needed because the Anthropic SDK only talks to https. */
+function certificate(dir) {
+  const [key, cert] = [path.join(dir, "key.pem"), path.join(dir, "cert.pem")];
+  if (!existsSync(cert)) {
+    const exe = [process.env.OPENSSL, "C:/Program Files/Git/usr/bin/openssl.exe"].find((f) => f && existsSync(f)) ?? "openssl";
+    spawnSync(exe, ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "3650", "-subj", "/CN=api.anthropic.com", "-keyout", key, "-out", cert], { stdio: "ignore", env: { ...process.env, MSYS_NO_PATHCONV: "1" } });
+  }
+  if (!existsSync(cert)) throw new Error("openssl was not found. Set OPENSSL to its path.");
+  return { key: readFileSync(key), cert: readFileSync(cert) };
+}
+
+export async function serve(dist, dir) {
+  /** What the stand-ins saw. */
+  const seen = [];
+
+  const site = http.createServer((q, r) => {
+    const asked = path.join(dist, decodeURIComponent(new URL(q.url, "http://x").pathname));
+    const hit = asked.startsWith(dist) && existsSync(asked) && statSync(asked).isFile();
+    const root = q.url === "/";
+    const file = hit ? asked : path.join(dist, root ? "index.html" : "404.html");
+    r.writeHead(hit || root ? 200 : 404, { "content-type": TYPES[path.extname(file)] ?? "application/octet-stream" });
+    r.end(readFileSync(file));
+  });
+
+  let busy = 0;
+  const openAi = http.createServer(async (q, r) => {
+    if (q.method === "OPTIONS") return r.writeHead(204, cors(q)).end();
+    const body = await bodyOf(q);
+    const slow = body.model === "slow" ? 200 : 25;
+    seen.push({ to: "openai", auth: q.headers.authorization, body });
+    if (body.model === "busy" && busy++ % 2 === 0) return r.writeHead(429, { ...cors(q), "retry-after": "1", "access-control-expose-headers": "retry-after" }).end("{}");
+    if (body.model === "no-schema" && body.response_format) return r.writeHead(400, cors(q)).end('{"error":{"message":"response_format is not supported"}}');
+    let gone = false;
+    r.on("close", () => {
+      if (r.writableEnded) return;
+      gone = true;
+      seen.push({ to: "openai", aborted: body.model });
+    });
+    const parts = /JSON Schema/.test(JSON.stringify(body.messages)) ? NOTES.match(/.{1,40}/g) : WORDS;
+    if (body.stream === false) {
+      await wait(slow * parts.length);
+      if (!gone) r.writeHead(200, { ...cors(q), "content-type": "application/json" }).end(JSON.stringify({ choices: [{ message: { content: parts.join("") }, finish_reason: "stop" }] }));
+      return;
+    }
+    r.writeHead(200, { ...cors(q), "content-type": "text/event-stream" });
+    for (const w of parts) {
+      if (gone) return;
+      r.write(`data: ${JSON.stringify({ choices: [{ delta: { content: w } }] })}\n\n`);
+      await wait(slow);
+    }
+    r.end("data: [DONE]\n\n");
+  });
+
+  const anthropic = https.createServer(certificate(dir), async (q, r) => {
+    // Like the real one: a browser is only let in when it sends the opt-in header.
+    const name = "anthropic-dangerous-direct-browser-access";
+    const direct = q.method === "OPTIONS" ? (q.headers["access-control-request-headers"] ?? "").includes(name) : q.headers[name] === "true";
+    const h = direct ? cors(q) : {};
+    if (q.method === "OPTIONS") return r.writeHead(204, h).end();
+    seen.push({ to: "anthropic", key: (q.headers["x-api-key"] ?? q.headers.authorization)?.replace("Bearer ", ""), body: await bodyOf(q) });
+    r.writeHead(200, { ...h, "content-type": "text/event-stream" });
+    const event = (o) => r.write(`event: ${o.type}\ndata: ${JSON.stringify(o)}\n\n`);
+    event({ type: "message_start", message: { id: "m", type: "message", role: "assistant", model: "x", content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } } });
+    event({ type: "content_block_start", index: 0, content_block: { type: "text", text: "" } });
+    for (const text of ["Hello ", "from ", "a ", "stand-in"]) event({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text } });
+    event({ type: "content_block_stop", index: 0 });
+    event({ type: "message_delta", delta: { stop_reason: "end_turn", stop_sequence: null }, usage: { output_tokens: 4 } });
+    event({ type: "message_stop" });
+    r.end();
+  });
+
+  const all = [[site, 3210], [openAi, 3212], [anthropic, 3213]];
+  await Promise.all(all.map(([s, port]) => new Promise((ok, no) => s.once("error", no).listen(port, "127.0.0.1", ok))));
+  return { seen, close: () => all.forEach(([s]) => (s.closeAllConnections(), s.close())) };
+}

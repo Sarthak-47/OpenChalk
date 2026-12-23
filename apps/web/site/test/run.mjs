@@ -1,0 +1,280 @@
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { launch, wait } from "./browser.mjs";
+import { serve } from "./servers.mjs";
+
+/**
+ * The built website in a real browser: npm run test:site [-- chrome|edge ...]
+ * Build it with "--mode test" first; that adds the hooks used here to look inside.
+ */
+const here = path.dirname(fileURLToPath(import.meta.url));
+const web = path.join(here, "../..");
+const dir = path.join(web, "../../.cache/site-test");
+mkdirSync(dir, { recursive: true });
+const SITE = "http://localhost:3210";
+const SUBPAGES = ["", "/sources", "/notes", "/mindmap", "/formulas", "/live", "/tutor", "/teach", "/podcast", "/cards", "/cards/picture", "/quiz", "/solve", "/test", "/exam", "/map", "/progress", "/share"];
+
+let bad = 0;
+const ok = (name, pass, detail) => {
+  if (!pass) bad++;
+  console.log(`${pass ? "  ok  " : "  FAIL"} ${name}${pass || detail === undefined ? "" : `\n        ${JSON.stringify(detail)}`}`);
+};
+const part = async (name, f) => {
+  try {
+    await f();
+  } catch (e) {
+    ok(name, false, e.message.slice(0, 900));
+  }
+};
+
+const api = (t, url, body, method = "POST") =>
+  t.eval(
+    async (u, b, m) => {
+      const r = await fetch(u, m === "GET" ? {} : { method: m, headers: { "content-type": "application/json" }, body: JSON.stringify(b) });
+      return { status: r.status, body: await r.json() };
+    },
+    url, body, method,
+  );
+const sql = (t, q, ...args) => t.eval((s, a) => __ask({ kind: "sql", sql: s, args: a }), q, args);
+const heading = (t) => t.until(() => document.querySelector("h1")?.textContent);
+const status = (t) => t.eval(() => __ask({ kind: "status" }));
+/** Every line of a streamed reply, with when it came. */
+const lines = (t, url, body) =>
+  t.eval(
+    async (u, b) => {
+      const start = performance.now();
+      const r = await fetch(u, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) });
+      const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
+      const out = [];
+      for (let x = await reader.read(); !x.done; x = await reader.read()) out.push({ at: performance.now() - start, text: x.value.trim() });
+      return out;
+    },
+    url, body,
+  );
+
+async function run(browser, seen) {
+  let b = await launch({ browser, dir });
+  console.log(`\n${b.version}`);
+  let t = await b.tab(`${SITE}/`);
+  let id;
+  const use = (model, more = {}) => api(t, "/api/settings", { provider: "groq", model, baseUrl: "http://localhost:3212/v1", apiKey: "test-key", under18: false, ...more }, "PUT");
+
+  await part("first visit", async () => {
+    await t.until(() => document.querySelector("h1")?.textContent === "A clean board");
+    ok("opens with an empty library", (await sql(t, "SELECT count(*) n FROM study_sets"))[0].n === 0);
+    ok("has the same tables as the app, up to date", (await sql(t, "PRAGMA user_version"))[0].user_version > 0 && (await sql(t, "PRAGMA foreign_keys"))[0].foreign_keys === 1);
+    ok("says no AI is connected, and that most things work without", /No AI is connected/.test(await t.eval(() => document.querySelector(".notice")?.textContent)));
+  });
+
+  await part("demo", async () => {
+    await t.eval(() => [...document.querySelectorAll("button")].find((x) => /demo/i.test(x.textContent)).click());
+    await t.until(() => location.pathname.startsWith("/sets/") && document.querySelector(".side") && document.querySelector("h1"));
+    id = (await t.eval(() => location.pathname)).split("/")[2];
+    ok("the demo button opens the demo subject", id?.length === 36);
+    ok("a bad request gets the app's own answer", (await api(t, "/api/sets", { title: "" })).status === 400);
+    ok("an unknown subject is a 404", (await api(t, "/api/sets/nope", null, "GET")).status === 404);
+  });
+
+  await part("cards", async () => {
+    const cards = await sql(t, "SELECT id, due FROM cards WHERE study_set_id = ? ORDER BY rowid", id);
+    const r = await api(t, `/api/cards/${cards[0].id}`, { grade: "good" });
+    ok("reviewing a card schedules it for later", r.status === 200 && r.body.fsrs.due > cards[0].due, r);
+  });
+
+  await part("pages", async () => {
+    const wrong = [];
+    for (const p of SUBPAGES) {
+      await t.eval((h) => {
+        performance.clearMarks();
+        history.pushState(null, "", h);
+        dispatchEvent(new PopStateEvent("popstate"));
+      }, `/sets/${id}${p}`);
+      await t.until(() => performance.getEntriesByType("mark").some((m) => m.name.startsWith("shown:")));
+      await wait(60);
+      const h1 = await t.eval(() => document.querySelector("h1")?.textContent);
+      if (!h1 || /broke|wiped/.test(h1)) wrong.push([p, h1]);
+    }
+    ok(`all ${SUBPAGES.length} pages of a subject open`, wrong.length === 0, wrong);
+    await t.go(`${SITE}/sets/not-a-set/cards`);
+    ok("a wrong address says so", /wiped/.test(await heading(t)));
+    await t.go(`${SITE}/sets/${id}/cards`);
+    ok("a link straight to a page works", Boolean(await heading(t)));
+    ok("nothing was blocked or went wrong while opening them", !t.logs.some((l) => /exception|Content Security|^error: (?!Failed to load resource: the server responded with a status of 404)/i.test(l)), t.logs.slice(0, 5));
+  });
+
+  await part("settings", async () => {
+    await t.go(`${SITE}/settings`);
+    await t.until(() => document.querySelector("#provider"));
+    ok("offers online services only", (await t.eval(() => [...document.querySelectorAll("#provider option")].map((o) => o.value))).join() === "openai,anthropic,openrouter,groq");
+    ok("cannot be saved before the age question is answered", await t.eval(() => document.querySelector("button.primary").disabled));
+    await t.eval(() => document.querySelectorAll("input[name=age]")[0].click());
+    ok("under 18 can choose OpenAI", await t.until(() => !document.querySelector("button.primary").disabled));
+    const no = await use("fast", { under18: true });
+    ok("under 18 cannot choose Groq", no.status === 400 && /18 or over/.test(no.body.error), no);
+  });
+
+  await part("taking work out and in", async () => {
+    await t.go(`${SITE}/sets/${id}/share`);
+    await t.until(() => document.querySelector("a[href*='what=share']"));
+    await t.eval(() => document.querySelector("a[href*='what=share']").click());
+    const shared = readFileSync(await b.saved(".openchalk"), "utf8");
+    const back = await t.eval(async (text) => (await fetch("/api/import", { method: "POST", body: new File([text], "x.openchalk") })).json(), shared);
+    ok("a shared subject saves and opens again", back.id?.length === 36, back);
+    ok("cards export for Anki", (await t.eval((u) => fetch(u).then((r) => r.text()), `/api/sets/${id}/export?what=cards&format=anki`)).includes("Ohm"));
+    const round = await t.eval(async () => {
+      const copy = await (await fetch("/api/backup")).blob();
+      const r = await fetch("/api/backup", { method: "POST", body: copy });
+      return { size: copy.size, status: r.status, body: await r.json() };
+    });
+    ok("the whole library saves and joins without doubling", round.status === 200 && round.size > 1000 && (await sql(t, "SELECT count(*) n FROM study_sets WHERE id = ?", id))[0].n === 1, round);
+  });
+
+  await part("files", async () => {
+    for (const [name, type, words] of [["a.pdf", "application/pdf", '"fourier" OR "periodic"'], ["a.pptx", "", '"bernoulli"'], ["a.docx", "", '"entropy"']]) {
+      const said = await t.eval(
+        async (b64, n, ty, u) => {
+          const f = new FormData();
+          f.append("files", new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], n, { type: ty }));
+          return (await (await fetch(u, { method: "POST", body: f })).text()).trim().split("\n").at(-1);
+        },
+        readFileSync(path.join(here, "fixtures", name)).toString("base64"), name, type, `/api/sets/${id}/sources`,
+      );
+      ok(`${name} is read and can be searched`, (await sql(t, "SELECT text FROM chunks_fts WHERE chunks_fts MATCH ?", words)).length === 1, said);
+    }
+    const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    await api(t, `/api/sets/${id}/cards/occlusion`, { title: "Pic", image: `data:image/png;base64,${png}`, boxes: [{ x: 0, y: 0, w: 0.5, h: 0.5, label: "A" }] });
+    const [image] = await sql(t, "SELECT id, length(data) n FROM images");
+    const got = await t.eval((u) => fetch(u).then(async (r) => [r.headers.get("content-type"), (await r.blob()).size]), `/api/images/${image.id}`);
+    ok("a picture card keeps its picture", got[0] === "image/png" && got[1] === image.n, got);
+  });
+
+  await part("AI", async () => {
+    const s = await use("fast");
+    ok("the key is kept and never shown again", s.status === 200 && s.body.config.hasKey && !JSON.stringify(s.body).includes("test-key"), s);
+    const notes = await lines(t, `/api/sets/${id}/generate`, { kind: "notes" });
+    ok("making notes reports as it goes", notes.length >= 2 && notes.at(-1).at - notes[0].at > 100 && notes.at(-1).text.includes('"done"'), notes);
+    const asked = seen.findLast((x) => x.body?.response_format);
+    ok("Groq is held to a schema, without streaming", asked?.body.stream === false && asked.auth === "Bearer test-key", asked?.body);
+    await t.go(`${SITE}/sets/${id}/notes`);
+    ok("the notes appear, with their maths", Boolean(await t.until(() => document.querySelector(".katex"))));
+    const tutor = await lines(t, `/api/sets/${id}/tutor`, { thread: "main", message: "What is the voltage divider?" });
+    ok("the tutor's reply comes word by word", tutor.length > 10, tutor.length);
+    await use("busy");
+    ok("a busy service is asked again", (await lines(t, `/api/sets/${id}/tutor`, { thread: "main", message: "And again?" })).length > 10);
+    await use("no-schema");
+    ok("a model without schemas still makes notes", (await lines(t, `/api/sets/${id}/generate`, { kind: "notes" })).at(-1).text.includes('"done"'));
+
+    await use("slow");
+    const aborted = () => seen.filter((x) => x.aborted).length;
+    const before = aborted();
+    const other = (await api(t, "/api/demo", {})).body.id;
+    const two = await t.eval(
+      async (a, d) => {
+        const go = async (x, signal) => {
+          const r = await fetch(`/api/sets/${x}/generate`, { method: "POST", signal, headers: { "content-type": "application/json" }, body: '{"kind":"notes"}' });
+          const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
+          let out = "";
+          for (let c = await reader.read(); !c.done; c = await reader.read()) out += c.value;
+          return out;
+        };
+        const stop = new AbortController();
+        const one = go(a, stop.signal).catch((e) => e.name);
+        const second = go(d);
+        setTimeout(() => stop.abort(), 400);
+        return [await one, (await second).trim().split("\n").at(-1).slice(0, 60)];
+      },
+      id, other,
+    );
+    await wait(300);
+    ok("stopping one job stops its request and leaves the other alone", two[0] === "AbortError" && two[1].includes('"done"') && aborted() - before === 1, [two, aborted() - before]);
+    ok("a stopped job can be started again", (await lines(t, `/api/sets/${id}/generate`, { kind: "notes" })).at(-1).text.includes('"done"'));
+
+    await api(t, "/api/settings", { provider: "anthropic", model: "claude-haiku-5-5", apiKey: "fake-key", under18: false }, "PUT");
+    const a = await api(t, "/api/settings/test", {});
+    const sent = seen.findLast((x) => x.to === "anthropic");
+    ok("Claude answers straight to the browser", a.body.ok && a.body.reply === "Hello from a stand-in", a.body);
+    ok("Claude Haiku gets only settings it accepts", sent?.key === "fake-key" && sent.body.output_config.effort === "low" && !("temperature" in sent.body) && !("fallbacks" in sent.body), sent);
+  });
+
+  await part("keeping work", async () => {
+    const count = async () => JSON.stringify(await sql(t, "SELECT (SELECT count(*) FROM study_sets) s, (SELECT count(*) FROM cards) c, (SELECT count(*) FROM reviews) r, (SELECT count(*) FROM chunks_fts) f"));
+    const was = await count();
+    await t.reload();
+    await wait(200);
+    await t.until(() => globalThis.__ask && document.querySelector("h1"));
+    ok("everything is there after a reload", (await count()) === was);
+    await b.close();
+    b = await launch({ browser, dir, fresh: false });
+    t = await b.tab(`${SITE}/sets/${id}/cards`);
+    await heading(t);
+    ok("and after the browser is closed and opened", (await count()) === was);
+
+    const q = `SELECT c.id, bm25(chunks_fts) score FROM chunks_fts f JOIN chunks c ON c.id = f.chunk_id WHERE chunks_fts MATCH '"voltage" OR "divider" OR "current"' ORDER BY score`;
+    const inBrowser = await sql(t, q);
+    const b64 = await t.eval(async () => {
+      const u = await __ask({ kind: "backup" });
+      let s = "";
+      for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768));
+      return btoa(s);
+    });
+    const file = path.join(dir, `library-${browser}.db`);
+    writeFileSync(file, Buffer.from(b64, "base64"));
+    const node = new DatabaseSync(file, { readOnly: true });
+    const inApp = node.prepare(q).all();
+    node.close();
+    ok("the app reads the same library and finds the same passages", inApp.length > 0 && inApp.every((x, i) => x.id === inBrowser[i].id && Math.abs(x.score - inBrowser[i].score) < 1e-9));
+  });
+
+  await part("several tabs", async () => {
+    await use("slow");
+    const t2 = await b.tab(`${SITE}/sets/${id}/cards`);
+    await heading(t2);
+    const first = (await status(t)).leader;
+    ok("a second tab works, through the first", (await status(t2)).leader === first);
+    const made = await api(t2, "/api/sets", { title: "From tab two" });
+    ok("what one tab saves, the other sees", (await sql(t, "SELECT count(*) n FROM study_sets WHERE id = ?", made.body.id))[0].n === 1);
+
+    await t2.eval((u) => {
+      globalThis.__job = fetch(u, { method: "POST", headers: { "content-type": "application/json" }, body: '{"kind":"notes"}' })
+        .then(async (r) => {
+          const reader = r.body.getReader();
+          while (!(await reader.read()).done);
+          return "finished";
+        })
+        .catch((e) => e.message);
+    }, `/api/sets/${id}/generate`);
+    await wait(700);
+    await t.close();
+    const said = await t2.eval(() => __job);
+    await t2.until(() => __ask({ kind: "status" }).then((s) => s.leader));
+    const second = (await status(t2)).leader;
+    ok("closing the first tab during a job: the second takes over and says what happened", second !== first && /closed while/.test(said), said);
+    ok("nothing is damaged", (await api(t2, "/api/sets", { title: "After" })).status === 200 && (await sql(t2, "PRAGMA integrity_check"))[0].integrity_check === "ok");
+
+    const t3 = await b.tab(`${SITE}/`);
+    await heading(t3);
+    void t2.send("Page.crash").catch(() => {});
+    const third = await t3.until(async (old) => {
+      const s = await Promise.race([__ask({ kind: "status" }), new Promise((r) => setTimeout(r, 1500))]);
+      return s && s.leader !== old && s.leader;
+    }, 15_000, second);
+    ok("a crashed tab is replaced too", Boolean(third));
+
+    const many = await Promise.all([1, 2, 3, 4].map(() => b.tab(`${SITE}/sets/${id}`)));
+    await Promise.all(many.map(heading));
+    const wrote = await Promise.all(many.map((x, i) => api(x, "/api/sets", { title: `Many ${i}` })));
+    ok("five tabs can save at once", wrote.every((r) => r.status === 200) && (await sql(t3, "SELECT count(*) n FROM study_sets WHERE title LIKE 'Many%'"))[0].n === 4);
+    await t3.shot(`home-${browser}.png`);
+  });
+
+  await b.close();
+}
+
+const servers = await serve(path.join(web, "dist/test"), dir);
+const asked = process.argv.slice(2);
+for (const browser of asked.length ? asked : ["chrome"]) await run(browser, servers.seen);
+servers.close();
+console.log(bad ? `\n${bad} failed` : "\nAll passed");
+process.exit(bad ? 1 : 0);

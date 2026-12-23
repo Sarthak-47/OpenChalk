@@ -25,6 +25,10 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - name: The website, in Chrome
+        run: |
+          npm run build:site -w apps/web
+          npm run test:site -w apps/web
 
   engine:
     runs-on: ubuntu-latest

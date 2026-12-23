@@ -1,6 +1,8 @@
 import { cancelSignal } from "./cancel";
 import { z } from "zod";
 import { claudeComplete, claudeStream } from "./anthropic";
+import { PROVIDERS, type ProviderId } from "./catalog";
+import { ModelError, pauseFor, sleep } from "./errors";
 import { parseModelJson } from "./json";
 
 /**
@@ -10,17 +12,7 @@ import { parseModelJson } from "./json";
  * paste a key in Settings; OpenChalk never pays for compute.
  */
 
-export const PROVIDERS = {
-  ollama: { label: "Ollama (local)", baseUrl: "http://localhost:11434/v1", needsKey: false },
-  lmstudio: { label: "LM Studio (local)", baseUrl: "http://localhost:1234/v1", needsKey: false },
-  groq: { label: "Groq", baseUrl: "https://api.groq.com/openai/v1", needsKey: true },
-  openrouter: { label: "OpenRouter", baseUrl: "https://openrouter.ai/api/v1", needsKey: true },
-  gemini: { label: "Google Gemini", baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", needsKey: true },
-  openai: { label: "OpenAI", baseUrl: "https://api.openai.com/v1", needsKey: true },
-  anthropic: { label: "Anthropic Claude", baseUrl: "https://api.anthropic.com", needsKey: true },
-} as const;
-
-export type ProviderId = keyof typeof PROVIDERS;
+export { PROVIDERS, type ProviderId };
 
 export const ProviderConfig = z.object({
   provider: z.enum(Object.keys(PROVIDERS) as [ProviderId, ...ProviderId[]]),
@@ -36,6 +28,8 @@ export const ProviderConfig = z.object({
    * (Ollama treats "low" like "medium" for Qwen, so only off/medium/high are offered.)
    */
   thinkEffort: z.enum(["none", "medium", "high"]).optional(),
+  /** The student said they are under 18. Only asked, and only used, for online models. */
+  under18: z.boolean().optional(),
 });
 export type ProviderConfig = z.infer<typeof ProviderConfig>;
 
@@ -52,6 +46,8 @@ export interface CallOpts {
   /** Use the vision model if one is configured. */
   vision?: boolean;
   temperature?: number;
+  /** Nobody is watching the words arrive, so a busy provider may be waited for. */
+  patient?: boolean;
   /** Let reasoning models think first. Slower; off by default on local models. */
   think?: boolean;
 }
@@ -76,7 +72,20 @@ function prepare(cfg: ProviderConfig, opts: CallOpts) {
   return { parsed, model };
 }
 
+/** Ask again when an online provider is busy: a couple of seconds for a live reply, longer for background work. */
 async function post(url: string, body: unknown, parsed: ProviderConfig, model: string, opts: CallOpts): Promise<Response> {
+  for (let tries = 0; ; tries++) {
+    try {
+      return await postOnce(url, body, parsed, model, opts);
+    } catch (e) {
+      const ms = PROVIDERS[parsed.provider].needsKey ? pauseFor(e, tries, opts.patient) : null;
+      if (ms === null) throw e;
+      await sleep(ms, opts.signal);
+    }
+  }
+}
+
+async function postOnce(url: string, body: unknown, parsed: ProviderConfig, model: string, opts: CallOpts): Promise<Response> {
   const name = PROVIDERS[parsed.provider].label.replace(" (local)", "");
   const res = await (opts.fetchImpl ?? fetch)(url, {
     method: "POST",
@@ -93,9 +102,12 @@ async function post(url: string, body: unknown, parsed: ProviderConfig, model: s
   if (res.ok) return res;
   const detail = (await res.text().catch(() => "")).slice(0, 300);
   if (res.status === 404 && parsed.provider === "ollama") throw new Error(`The model ${model} is not installed in Ollama. Run "ollama pull ${model}" in a terminal, or choose another model in Settings.`);
-  if (res.status === 401 || res.status === 403) throw new Error(`${name} did not accept the API key. Check it in Settings.`);
-  if (res.status === 429) throw new Error(`${name} says you have reached its limit for now. Wait a minute, or choose another model in Settings.`);
-  throw new Error(`${name} returned an error (${res.status}). ${detail}`);
+  const wait = Number(res.headers.get("retry-after")) || undefined;
+  if (res.status === 401) throw new ModelError(`${name} did not accept the API key. Check it in Settings.`, 401);
+  if (res.status === 402) throw new ModelError(`Your ${name} account has no credit left. Add some there, or choose another model in Settings.`, 402);
+  if (res.status === 403) throw new ModelError(`${name} refused this request. ${detail}`, 403);
+  if (res.status === 429) throw new ModelError(`${name} says you have reached its limit for now. Try again later, or choose another model in Settings.`, 429, wait);
+  throw new ModelError(`${name} returned an error (${res.status}). ${detail}`, res.status, wait);
 }
 
 async function* linesOf(res: Response): AsyncGenerator<string> {
@@ -161,9 +173,28 @@ async function* ollamaDeltas(cfg: ProviderConfig, messages: ChatMessage[], opts:
   }
 }
 
+/** Each service has its own idea of temperature and of how to ask for less thinking. */
+function habits(cfg: ProviderConfig, model: string, opts: CallOpts): Record<string, unknown> {
+  const temperature = opts.temperature ?? 0.3;
+  if (cfg.provider === "openai" && /^(gpt-[5-9]|o\d)/.test(model)) return /^gpt-(5\.[1-9]|[6-9])/.test(model) ? { reasoning_effort: opts.think ? "medium" : "none" } : {};
+  if (/gpt-oss/.test(model) && cfg.provider === "groq") return { temperature, reasoning_effort: opts.think ? "medium" : "low" };
+  return { temperature };
+}
+
+const YOUNG = "The student is under 18. Keep everything suitable for a school classroom. If they seem to be in distress or danger, tell them kindly to talk to an adult they trust or a local helpline.";
+const suited = (cfg: ProviderConfig, messages: ChatMessage[]): ChatMessage[] =>
+  cfg.under18 && PROVIDERS[cfg.provider].needsKey ? [{ role: "system", content: YOUNG }, ...messages] : messages;
+
 async function* openAiDeltas(cfg: ProviderConfig, messages: ChatMessage[], opts: CallOpts, extra: Record<string, unknown> = {}): AsyncGenerator<string> {
   const { parsed, model } = prepare(cfg, opts);
-  const res = await post(`${resolveBaseUrl(parsed)}/chat/completions`, { model, messages, stream: true, temperature: opts.temperature ?? 0.3, ...extra }, parsed, model, opts);
+  const body = { model, messages: suited(parsed, messages), stream: true, ...habits(parsed, model, opts), ...extra };
+  const res = await post(`${resolveBaseUrl(parsed)}/chat/completions`, body, parsed, model, opts);
+  if (!body.stream) {
+    const { choices } = (await res.json()) as { choices?: { message?: { content?: string }; finish_reason?: string }[] };
+    if (choices?.[0]?.finish_reason === "length") throw new Error(CUT_OFF);
+    yield choices?.[0]?.message?.content ?? "";
+    return;
+  }
   for await (const line of linesOf(res)) {
     if (!line.startsWith("data:")) continue;
     const data = line.slice(5).trim();
@@ -179,21 +210,32 @@ async function* openAiDeltas(cfg: ProviderConfig, messages: ChatMessage[], opts:
   }
 }
 
-/** The whole reply. Always streamed underneath, so a slow model never times out. */
-async function completeRaw(cfg: ProviderConfig, messages: ChatMessage[], opts: CallOpts, schema?: unknown) {
-  opts = { ...opts, signal: opts.signal ?? cancelSignal(cfg) };
+async function completeOnce(cfg: ProviderConfig, messages: ChatMessage[], opts: CallOpts, schema?: unknown): Promise<string> {
   if (cfg.provider === "anthropic") {
     const { parsed, model } = prepare(cfg, opts);
-    return claudeComplete(parsed.apiKey!, model, messages, opts.signal);
+    return claudeComplete(parsed.apiKey!, model, suited(parsed, messages), opts, schema);
   }
-  const constrained = schema && (cfg.provider === "lmstudio" || cfg.provider === "openai");
+  const format = schema ? { response_format: { type: "json_schema", json_schema: { name: "output", schema, strict: false } } } : {};
   const deltas =
     cfg.provider === "ollama"
       ? ollamaDeltas(cfg, messages, opts, schema)
-      : openAiDeltas(cfg, messages, opts, constrained ? { response_format: { type: "json_schema", json_schema: { name: "output", schema, strict: false } } } : {});
+      : // Groq cannot stream a reply that is held to a schema.
+        openAiDeltas(cfg, messages, opts, schema && cfg.provider === "groq" ? { ...format, stream: false } : format);
   let out = "";
   for await (const d of deltas) out += d;
   return out;
+}
+
+/** The whole reply. Streamed underneath wherever possible, so a slow model never times out. */
+async function completeRaw(cfg: ProviderConfig, messages: ChatMessage[], opts: CallOpts, schema?: unknown) {
+  opts = { ...opts, patient: opts.patient ?? true, signal: opts.signal ?? cancelSignal(cfg) };
+  try {
+    return await completeOnce(cfg, messages, opts, schema);
+  } catch (e) {
+    // Not every model can be held to a schema, and some reject a detail of one. The prompt still describes it.
+    if (schema && e instanceof ModelError && (e.status === 400 || e.status === 422)) return completeOnce(cfg, messages, opts);
+    throw e;
+  }
 }
 
 export async function chat(cfg: ProviderConfig, messages: ChatMessage[], opts: CallOpts = {}): Promise<string> {
@@ -291,7 +333,7 @@ export function chatStream(cfg: ProviderConfig, messages: ChatMessage[], opts: C
   opts = { ...opts, signal: opts.signal ?? cancelSignal(cfg) };
   if (cfg.provider === "anthropic") {
     const { parsed, model } = prepare(cfg, opts);
-    return claudeStream(parsed.apiKey!, model, messages, opts.signal);
+    return claudeStream(parsed.apiKey!, model, suited(parsed, messages), opts);
   }
   return filterThinking(cfg.provider === "ollama" ? ollamaDeltas(cfg, messages, opts) : openAiDeltas(cfg, messages, opts));
 }

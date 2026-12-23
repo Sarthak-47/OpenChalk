@@ -6,20 +6,15 @@ import { Icon } from "@/components/Icon";
 import { LetteringChoice } from "@/components/Lettering";
 import { YourData } from "./YourData";
 import { postJson } from "@/lib/client";
+import { HERE, OFFERED, WEBSITE } from "@/lib/edition";
+import { providerInfo, type ProviderId } from "@/lib/llm/catalog";
 
-const PROVIDERS = {
-  ollama: { label: "Ollama (local, free)", needsKey: false, models: "" },
-  lmstudio: { label: "LM Studio (local, free)", needsKey: false, models: "" },
-  groq: { label: "Groq (free tier, your key)", needsKey: true, models: "openai/gpt-oss-120b" },
-  gemini: { label: "Google Gemini (free tier, your key)", needsKey: true, models: "gemini-3.5-flash-lite" },
-  openrouter: { label: "OpenRouter (your key)", needsKey: true, models: "" },
-  openai: { label: "OpenAI (your key)", needsKey: true, models: "" },
-  anthropic: { label: "Anthropic Claude (your key)", needsKey: true, models: "claude-opus-5-5" },
-} as const;
-type Pid = keyof typeof PROVIDERS;
+type Pid = ProviderId;
+const LOCAL = OFFERED.filter((id) => !providerInfo(id).needsKey);
+const ONLINE = OFFERED.filter((id) => providerInfo(id).needsKey);
 
 interface Loaded {
-  config: { provider: Pid; model: string; visionModel?: string; gradingModel?: string; baseUrl?: string; thinkEffort?: string; hasKey: boolean };
+  config: { provider: Pid; model: string; visionModel?: string; gradingModel?: string; baseUrl?: string; thinkEffort?: string; under18?: boolean; hasKey: boolean };
   ollamaModels: string[];
   engine: { ok: boolean; stt: boolean; tts: boolean; sympy: boolean };
 }
@@ -27,7 +22,7 @@ interface Loaded {
 export default function SettingsPage() {
   const [data, setData] = useState<Loaded | null>(null);
   const [failed, setFailed] = useState(false);
-  const [form, setForm] = useState({ provider: "ollama" as Pid, model: "", visionModel: "", gradingModel: "", baseUrl: "", apiKey: "", thinkEffort: "" });
+  const [form, setForm] = useState({ provider: OFFERED[0], model: "", visionModel: "", gradingModel: "", baseUrl: "", apiKey: "", thinkEffort: "", under18: undefined as boolean | undefined });
   const [status, setStatus] = useState<{ kind: "ok" | "bad" | "info"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -36,19 +31,21 @@ export default function SettingsPage() {
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error("Settings could not be read"))))
       .then((d: Loaded) => {
         setData(d);
-        setForm({ provider: d.config.provider, model: d.config.model, visionModel: d.config.visionModel ?? "", gradingModel: d.config.gradingModel ?? "", baseUrl: d.config.baseUrl ?? "", apiKey: "", thinkEffort: d.config.thinkEffort ?? "" });
+        setForm({ provider: d.config.provider, model: d.config.model, visionModel: d.config.visionModel ?? "", gradingModel: d.config.gradingModel ?? "", baseUrl: d.config.baseUrl ?? "", apiKey: "", thinkEffort: d.config.thinkEffort ?? "", under18: d.config.under18 });
       })
       .catch(() => setFailed(true));
   }, []);
 
-  const p = PROVIDERS[form.provider];
+  const p = providerInfo(form.provider);
+  const tooYoung = p.needsKey && form.under18 === true && !p.under18;
+  const ready = Boolean(form.model) && !tooYoung && (!p.needsKey || form.under18 !== undefined);
   const local = form.provider === "ollama" ? data?.ollamaModels ?? [] : [];
 
   /** Model names and addresses belong to one provider, so they do not move along to the next. */
   function choose(provider: Pid) {
     const was = data?.config;
     if (was?.provider === provider) setForm({ ...form, provider, model: was.model, visionModel: was.visionModel ?? "", gradingModel: was.gradingModel ?? "", baseUrl: was.baseUrl ?? "", apiKey: "" });
-    else setForm({ ...form, provider, model: PROVIDERS[provider].models || (provider === "ollama" ? data?.ollamaModels[0] ?? "" : ""), visionModel: "", gradingModel: "", baseUrl: "", apiKey: "" });
+    else setForm({ ...form, provider, model: providerInfo(provider).model || (provider === "ollama" ? data?.ollamaModels[0] ?? "" : ""), visionModel: "", gradingModel: "", baseUrl: "", apiKey: "" });
   }
 
   async function save(test: boolean) {
@@ -58,7 +55,7 @@ export default function SettingsPage() {
       await postJson("/api/settings", form, "PUT");
       if (!test) setStatus({ kind: "ok", text: "Saved." });
       else {
-        setStatus({ kind: "info", text: "Saved. Testing the model (a local model can take a minute to load)…" });
+        setStatus({ kind: "info", text: p.needsKey ? "Saved. Testing the model…" : "Saved. Testing the model (it can take a minute to load)…" });
         const r = await postJson<{ ok: boolean; reply?: string; error?: string; ms: number }>("/api/settings/test", {});
         setStatus(r.ok ? { kind: "ok", text: `Works. Replied in ${(r.ms / 1000).toFixed(1)} s: “${r.reply}”` } : { kind: "bad", text: r.error ?? "Failed." });
       }
@@ -69,7 +66,7 @@ export default function SettingsPage() {
     }
   }
 
-  if (failed) return <main className="page"><h1>Settings</h1><p className="notice bad" role="alert">Settings could not be loaded. Check that OpenChalk is still running, then reload this page.</p></main>;
+  if (failed) return <main className="page"><h1>Settings</h1><p className="notice bad" role="alert">Settings could not be loaded. {WEBSITE ? "Reload this page to try again." : "Check that OpenChalk is still running, then reload this page."}</p></main>;
   if (!data) return <main className="page"><span className="spinner" /></main>;
 
   return (
@@ -77,20 +74,46 @@ export default function SettingsPage() {
       <Link className="btn ghost" style={{ marginLeft: -12 }} href="/"><Icon name="back" /> Home</Link>
       <h1 style={{ marginTop: 18 }}>Settings</h1>
       <p className="muted">
-        OpenChalk is free. It runs on a model on your own computer, or with your own API key. Your study sets stay on this machine; keys are
-        stored only in your local database.
+        Your subjects, results and keys are kept {HERE}. OpenChalk has no server of its own and never sees them.
       </p>
 
       <section className="section stack">
-        <h2>AI model</h2>
+        <h2>Choose how OpenChalk thinks</h2>
+        <p className="muted">
+          Cards, reviews, imports and the demo work without AI. Making notes and quizzes, and the tutor, need a model
+          {WEBSITE ? " from an online service, with your own account there." : ": one on this computer, or an online service with your own account there."}
+        </p>
         <div className="field">
-          <label htmlFor="provider">Provider</label>
+          <label htmlFor="provider">Where the model runs</label>
           <select id="provider" value={form.provider} onChange={(e) => choose(e.target.value as Pid)}>
-            {Object.entries(PROVIDERS).map(([id, v]) => (
-              <option key={id} value={id}>{v.label}</option>
-            ))}
+            {LOCAL.length > 0 && (
+              <optgroup label="On this computer: private and free">
+                {LOCAL.map((id) => <option key={id} value={id}>{providerInfo(id).choice}</option>)}
+              </optgroup>
+            )}
+            <optgroup label="Online">
+              {ONLINE.map((id) => <option key={id} value={id}>{providerInfo(id).choice}</option>)}
+            </optgroup>
           </select>
+          {p.needsKey && <p className="small muted">Your notes and questions are sent to {p.label} to be answered. {p.note}</p>}
+          {WEBSITE && <p className="small muted">To use a free model on your own computer instead, get the OpenChalk app.</p>}
         </div>
+        {p.needsKey && (
+          <fieldset className="field">
+            <legend>What is your age?</legend>
+            <div className="row">
+              <label className="check"><input type="radio" name="age" checked={form.under18 === true} onChange={() => setForm({ ...form, under18: true })} /> Under 18</label>
+              <label className="check"><input type="radio" name="age" checked={form.under18 === false} onChange={() => setForm({ ...form, under18: false })} /> 18 or over</label>
+            </div>
+            <p className="small muted">These companies have different age rules. Your answer is kept {HERE}.</p>
+            {tooYoung && (
+              <p className="notice warn small">
+                {p.label} is only for people who are 18 or over. {WEBSITE ? "" : "A model on this computer has no such rule. "}
+                {ONLINE.filter((id) => providerInfo(id).under18).map((id) => providerInfo(id).label).join(" or ")} can be used with a parent&apos;s permission, from the age that company sets in your country.
+              </p>
+            )}
+          </fieldset>
+        )}
         <div className="field">
           <label htmlFor="model">Model</label>
           {local.length > 0 ? (
@@ -99,7 +122,7 @@ export default function SettingsPage() {
               {local.map((m) => <option key={m} value={m}>{m}</option>)}
             </select>
           ) : (
-            <input id="model" value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })} placeholder={p.models || "model name"} />
+            <input id="model" value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })} placeholder={p.model || "model name"} />
           )}
           {form.provider === "ollama" && local.length === 0 && (
             <div className="notice small">
@@ -109,7 +132,7 @@ export default function SettingsPage() {
                 <li>Get a model that fits your graphics card: <code>ollama pull qwen3.5:9b</code> (8 GB) or <code>ollama pull qwen3.5:4b</code> (less).</li>
                 <li>Reload this page and pick it.</li>
               </ol>
-              <p>No strong graphics card? Choose Groq or Gemini above; both have a free tier.</p>
+              <p>No strong graphics card? Choose an online service above. It needs an account there, and most cost a little.</p>
             </div>
           )}
         </div>
@@ -123,7 +146,7 @@ export default function SettingsPage() {
           ) : (
             <input id="vision" value={form.visionModel} onChange={(e) => setForm({ ...form, visionModel: e.target.value })} placeholder="Leave empty to use the main model" />
           )}
-          <p className="small muted">Must accept images (for example Gemma 3/4, Qwen 3.5, Qwen-VL, LLaVA, or any Claude/Gemini model).</p>
+          <p className="small muted">Must accept images (for example Qwen 3.5, Gemma 4, or any OpenAI or Claude model). On Groq, use qwen/qwen3.8-27b.</p>
         </div>
         <div className="field">
           <label htmlFor="grading">Grading model for written tests (optional)</label>
@@ -152,18 +175,19 @@ export default function SettingsPage() {
           <div className="field">
             <label htmlFor="key">API key</label>
             <input id="key" type="password" autoComplete="off" value={form.apiKey} onChange={(e) => setForm({ ...form, apiKey: e.target.value })} placeholder={data.config.hasKey && data.config.provider === form.provider ? "Saved. Leave empty to keep it" : "Paste your key"} />
+            {p.keyUrl && <p className="small muted">Make one at <a href={p.keyUrl} target="_blank" rel="noreferrer">{p.keyUrl.replace("https://", "")}</a>. Set a spending limit there too, so a mistake cannot cost much.</p>}
           </div>
         )}
-        <details>
+        {!WEBSITE && <details>
           <summary className="small muted">Advanced</summary>
           <div className="field" style={{ marginTop: 8 }}>
             <label htmlFor="base">Base URL override</label>
             <input id="base" value={form.baseUrl} onChange={(e) => setForm({ ...form, baseUrl: e.target.value })} placeholder="e.g. http://192.168.1.20:11434/v1" />
           </div>
-        </details>
+        </details>}
         <div className="row">
-          <button className="primary" disabled={busy || !form.model} onClick={() => save(true)}>{busy && <span className="spinner" />} Save and test</button>
-          <button disabled={busy || !form.model} onClick={() => save(false)}>Save</button>
+          <button className="primary" disabled={busy || !ready} onClick={() => save(true)}>{busy && <span className="spinner" />} Save and test</button>
+          <button disabled={busy || !ready} onClick={() => save(false)}>Save</button>
         </div>
         {status && <p role="status" className={`notice ${status.kind === "bad" ? "bad" : status.kind === "info" ? "warn" : ""}`}>{status.text}</p>}
       </section>
@@ -176,7 +200,7 @@ export default function SettingsPage() {
         <p className="small muted">Easier to read for some people, for example with dyslexia. The tutor still writes on the board by hand.</p>
       </section>
 
-      <section className="section stack">
+      {!WEBSITE && <section className="section stack">
         <h2>Local engine (voice and algebra checks)</h2>
         <p className="muted">
           The optional OpenChalk engine adds private, on-device speech for the live tutor and SymPy checks for algebra. Without it, the live
@@ -189,7 +213,7 @@ export default function SettingsPage() {
           <span className={`badge ${data.engine.sympy ? "ok" : "warn"}`}>SymPy: {data.engine.sympy ? "on" : "off"}</span>
         </div>
         {!data.engine.ok && <p className="small muted">Start it from <code>services/engine</code>. The README shows how.</p>}
-      </section>
+      </section>}
     </main>
   );
 }

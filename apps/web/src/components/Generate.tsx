@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { readNdjson } from "@/lib/client";
+import { WEBSITE } from "@/lib/edition";
 
 /** A button that runs a generation job and shows its progress. */
 export function useGenerate<T>(setId: string) {
@@ -13,7 +14,7 @@ export function useGenerate<T>(setId: string) {
   async function run(body: Record<string, unknown>): Promise<T | null> {
     setBusy(true);
     setError("");
-    setProgress("Starting… (local models can take a while on long material)");
+    setProgress(WEBSITE ? "Starting…" : "Starting… (local models can take a while on long material)");
     try {
       const res = await fetch(`/api/sets/${setId}/generate`, {
         method: "POST",

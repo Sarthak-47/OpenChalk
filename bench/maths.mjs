@@ -19,6 +19,7 @@ function numbersIn(text) {
 }
 
 let right = 0;
+let unanswered = 0;
 let verified = 0;
 let wrongButVerified = 0;
 for (const p of problems) {
@@ -29,12 +30,18 @@ for (const p of problems) {
     body: JSON.stringify({ action: "solve", problem: p.question }),
   });
   const body = await res.json();
+  if (!res.ok || body.error) {
+    // No key, no credit, a busy service: that says nothing about the maths.
+    unanswered++;
+    console.log(`no answer               ${p.name}: ${body.error ?? res.status}`);
+    continue;
+  }
   const sol = body.solution ?? body;
   const found = numbersIn(sol.answer ?? "");
   const ok = p.expected.every((v) => found.some((n) => Math.abs(n - v) <= Math.max(0.02 * Math.abs(v), 0.0051)));
   right += ok;
   verified += !!sol.verified;
   wrongButVerified += !!sol.verified && !ok;
-  console.log(`${ok ? "right" : "WRONG"}  ${sol.verified ? "verified  " : "unverified"}  ${String(Math.round((Date.now() - start) / 1000)).padStart(3)} s  ${p.name}: ${(sol.answer ?? body.error ?? "").slice(0, 100)}`);
+  console.log(`${ok ? "right" : "WRONG"}  ${sol.verified ? "verified  " : "unverified"}  ${String(Math.round((Date.now() - start) / 1000)).padStart(3)} s  ${p.name}: ${(sol.answer ?? "").slice(0, 100)}`);
 }
-console.log(`\n${right} of ${problems.length} right, ${verified} marked verified, ${wrongButVerified} of those wrong`);
+console.log(`\n${right} of ${problems.length - unanswered} right, ${verified} marked verified, ${wrongButVerified} of those wrong${unanswered ? `. ${unanswered} had no answer because of an error` : ""}`);

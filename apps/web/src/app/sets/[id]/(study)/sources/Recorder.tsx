@@ -1,5 +1,6 @@
 "use client";
 
+import { HERE } from "@/lib/edition";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/Icon";
 import { deleteRecording, LectureRecorder, recordingFile, savedRecordings, type RecordingMeta } from "@/lib/live/recordings";
@@ -103,7 +104,7 @@ export function Recorder({ setId, busy, onAdd }: { setId: string; busy: boolean;
               {state === "paused" ? "Resume" : "Pause"}
             </button>
             <button className="primary" onClick={finish}>Stop and add</button>
-            <span className="muted small">Saved on this computer every few seconds. Ask your lecturer before recording.</span>
+            <span className="muted small">Saved {HERE} every few seconds. Ask your lecturer before recording.</span>
           </>
         )}
       </div>

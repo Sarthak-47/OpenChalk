@@ -1,0 +1,41 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "incremental": false,
+    "types": [
+      "vite/client",
+      "node"
+    ],
+    "lib": [
+      "dom",
+      "dom.iterable",
+      "esnext",
+      "webworker"
+    ],
+    "plugins": [],
+    "paths": {
+      "@/*": [
+        "../src/*"
+      ],
+      "next/link": [
+        "./shims/link.tsx"
+      ],
+      "next/navigation": [
+        "./shims/navigation.ts"
+      ],
+      "next/headers": [
+        "./shims/headers.ts"
+      ]
+    }
+  },
+  "include": [
+    "./*.ts",
+    "./*.tsx",
+    "./shims/*",
+    "../src/**/*.web.ts",
+    "../src/**/*.web.tsx"
+  ],
+  "exclude": [
+    "../node_modules"
+  ]
+}

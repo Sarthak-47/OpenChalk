@@ -1,12 +1,10 @@
 import type { DatabaseSync } from "node:sqlite";
+import { FIRST_CHOICE } from "./edition";
 import { getSetting, setSetting } from "./db";
 import { withCancel } from "./llm/cancel";
 import { ProviderConfig } from "./llm/providers";
 
-export const DEFAULT_PROVIDER: ProviderConfig = {
-  provider: "ollama",
-  model: process.env.OPENCHALK_MODEL ?? "qwen3.5:9b",
-};
+export const DEFAULT_PROVIDER: ProviderConfig = FIRST_CHOICE;
 
 export function getProviderConfig(db: DatabaseSync, signal?: AbortSignal): ProviderConfig {
   const stored = getSetting<ProviderConfig>(db, "provider");

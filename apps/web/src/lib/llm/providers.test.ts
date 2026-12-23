@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
+import { pauseFor, ModelError } from "./errors";
 import { chat, chatJson, chatStream, extractJson, resolveBaseUrl } from "./providers";
 
 const reply = (content: string) =>
@@ -52,5 +53,59 @@ describe("provider layer", () => {
   it("says so when a reply was cut off, instead of using half of it", async () => {
     const cut = vi.fn(async () => new Response('{"message":{"content":"{\\"n\\":"}}\n{"done":true,"done_reason":"length"}\n'));
     await expect(chat({ provider: "ollama", model: "m" }, [], { fetchImpl: cut as unknown as typeof fetch })).rejects.toThrow(/ran out of room/);
+  });
+
+  const sse = (text: string) => new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: text } }] })}\n\ndata: [DONE]\n`);
+  const whole = (content: string, finish_reason = "stop") => Response.json({ choices: [{ message: { content }, finish_reason }] });
+  const sent = (f: ReturnType<typeof vi.fn>, n = 0) => JSON.parse(String((f.mock.calls[n] as unknown as [string, RequestInit])[1].body));
+  const N = z.object({ n: z.number() });
+  const as = (f: unknown) => ({ fetchImpl: f as typeof fetch });
+
+  it("asks each service for less thinking in its own words", async () => {
+    const f = vi.fn(async () => sse("ok"));
+    await chat({ provider: "openai", model: "gpt-6-luna", apiKey: "k" }, [], as(f));
+    await chat({ provider: "groq", model: "openai/gpt-oss-120b", apiKey: "k" }, [], as(f));
+    await chat({ provider: "openrouter", model: "x/y", apiKey: "k" }, [], as(f));
+    expect(sent(f, 0)).toMatchObject({ reasoning_effort: "none" });
+    expect(sent(f, 0)).not.toHaveProperty("temperature");
+    expect(sent(f, 1)).toMatchObject({ reasoning_effort: "low", temperature: 0.3 });
+    expect(sent(f, 2)).not.toHaveProperty("reasoning_effort");
+  });
+
+  it("holds Groq to a schema without streaming, and notices a cut-off reply", async () => {
+    const f = vi.fn(async () => whole('{"n":4}'));
+    expect(await chatJson({ provider: "groq", model: "m", apiKey: "k" }, [], N, as(f))).toEqual({ n: 4 });
+    expect(sent(f)).toMatchObject({ stream: false, response_format: { type: "json_schema" } });
+    const cut = vi.fn(async () => whole('{"n":', "length"));
+    await expect(chatJson({ provider: "groq", model: "m", apiKey: "k" }, [], N, as(cut))).rejects.toThrow(/ran out of room/);
+  });
+
+  it("asks without the schema when a model cannot take one", async () => {
+    const f = vi.fn().mockResolvedValueOnce(new Response("no schemas here", { status: 400 })).mockResolvedValueOnce(sse('{"n":5}'));
+    expect(await chatJson({ provider: "openrouter", model: "m", apiKey: "k" }, [], N, as(f))).toEqual({ n: 5 });
+    expect(sent(f, 1)).not.toHaveProperty("response_format");
+  });
+
+  it("says what is wrong: key, credit, limit or a refusal", async () => {
+    const say = (status: number) => chat({ provider: "openai", model: "m", apiKey: "k" }, [], { patient: false, ...as(vi.fn(async () => new Response("region not supported", { status, headers: { "retry-after": "3600" } }))) });
+    await expect(say(401)).rejects.toThrow(/did not accept the API key/);
+    await expect(say(402)).rejects.toThrow(/no credit/);
+    await expect(say(403)).rejects.toThrow(/region not supported/);
+    await expect(say(429)).rejects.toThrow(/limit for now/);
+  });
+
+  it("waits for a busy service, but not for tomorrow", () => {
+    const busy = (after?: number) => new ModelError("", 429, after);
+    expect(pauseFor(busy(20), 0, true)).toBeGreaterThanOrEqual(20_000);
+    expect(pauseFor(busy(20), 0, false)).toBeNull();
+    expect(pauseFor(busy(3600), 0, true)).toBeNull();
+    expect(pauseFor(busy(), 4, true)).toBeNull();
+    expect(pauseFor(new ModelError("", 401), 0, true)).toBeNull();
+  });
+
+  it("tells an online model when the student is under 18", async () => {
+    const f = vi.fn(async () => sse("ok"));
+    await chat({ provider: "openai", model: "m", apiKey: "k", under18: true }, [{ role: "user", content: "Hi" }], as(f));
+    expect(sent(f).messages[0]).toMatchObject({ role: "system", content: expect.stringContaining("under 18") });
   });
 });

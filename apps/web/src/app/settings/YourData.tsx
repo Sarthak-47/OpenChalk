@@ -19,7 +19,7 @@ export function YourData() {
       const left = Number(res.headers.get("x-left-out") ?? 0);
       download(`OpenChalk ${new Date().toISOString().slice(0, 10)}.openchalk-backup`, await res.blob());
       if (left) setNote({ bad: true, text: `${left} damaged ${left === 1 ? "item" : "items"} could not be saved in the copy. Everything else is in it.` });
-      else setNote({ bad: false, text: "Your copy is in your downloads. Keep it somewhere other than this computer." });
+      else setNote({ bad: false, text: "Your copy is in your downloads. Keep another somewhere other than this computer." });
     } catch (e) {
       setNote({ bad: true, text: (e as Error).message });
     } finally {

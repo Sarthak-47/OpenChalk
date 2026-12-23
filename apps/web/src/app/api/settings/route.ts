@@ -1,13 +1,15 @@
+import { OFFERED } from "@/lib/edition";
 import { getDb } from "@/lib/db";
 import { jsonError } from "@/lib/http";
 import { engineHealth } from "@/lib/math/engine";
+import { providerInfo } from "@/lib/llm/catalog";
 import { listOllamaModels, ProviderConfig } from "@/lib/llm/providers";
 import { getProviderConfig, publicProviderConfig, saveProviderConfig } from "@/lib/settings";
 
 export async function GET() {
   const cfg = getProviderConfig(getDb());
   const [ollamaModels, engine] = await Promise.all([
-    listOllamaModels(cfg.provider === "ollama" ? cfg.baseUrl : undefined).catch(() => []),
+    OFFERED.includes("ollama") ? listOllamaModels(cfg.provider === "ollama" ? cfg.baseUrl : undefined).catch(() => []) : [],
     engineHealth(),
   ]);
   return Response.json({ config: publicProviderConfig(cfg), ollamaModels, engine });
@@ -31,8 +33,11 @@ export async function PUT(req: Request) {
     baseUrl,
     apiKey,
     thinkEffort: body.thinkEffort || undefined,
+    under18: body.under18,
   });
   if (!next.success) return jsonError("Check the provider, model and URL fields.");
+  const to = providerInfo(next.data.provider);
+  if (to.needsKey && next.data.under18 && !to.under18) return jsonError(`${to.label} is only for people who are 18 or over.`);
   saveProviderConfig(db, next.data);
   return Response.json({ config: publicProviderConfig(next.data) });
 }

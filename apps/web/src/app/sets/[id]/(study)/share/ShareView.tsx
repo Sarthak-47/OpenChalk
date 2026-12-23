@@ -1,5 +1,6 @@
 "use client";
 
+import { WEBSITE } from "@/lib/edition";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { PageHead } from "@/components/PageHead";
@@ -45,7 +46,7 @@ export function ShareView({ setId, title, sources, cards }: { setId: string; tit
         </div>
         <section className="section stack">
           <h2 style={{ margin: 0 }}>Delete this subject</h2>
-          <p className="muted">Removes {title} from this computer: sources, notes, flashcards and all your progress in it. It cannot be undone.</p>
+          <p className="muted">Removes {title} from {WEBSITE ? "this browser" : "this computer"}: sources, notes, flashcards and all your progress in it. It cannot be undone.</p>
           {sure ? (
             <div className="row">
               <button className="delete-now" onClick={() => void remove()}>Delete it for good</button>
