@@ -7,6 +7,7 @@ const post = (m: ToWorker) => worker.postMessage(m);
 export const trouble = new EventTarget();
 worker.onmessage = ({ data }: MessageEvent<FromWorker>) => {
   if (data.id) open.get(data.id)?.(data.answer);
+  else if (data.answer.type === "outdated") trouble.dispatchEvent(new Event("outdated"));
   else if (data.answer.type === "error") trouble.dispatchEvent(new CustomEvent("trouble", { detail: data.answer.error }));
 };
 

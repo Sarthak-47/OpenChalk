@@ -40,7 +40,7 @@ export const PROVIDERS = {
   },
   openrouter: {
     label: "OpenRouter",
-    choice: "OpenRouter, sign in or use your key",
+    choice: "OpenRouter, with your key",
     baseUrl: "https://openrouter.ai/api/v1",
     needsKey: true,
     model: "nvidia/nemotron-3.5-super-vl:free",

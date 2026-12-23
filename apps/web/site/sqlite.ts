@@ -37,6 +37,10 @@ class Wasm {
         s.bind(i + 1, a as never);
       });
       return work(s);
+    } catch (e) {
+      // A full disk comes back as a plain write error here.
+      if (/SQLITE_(IOERR|FULL)/.test((e as Error).message)) throw new Error("Your browser did not save the last change. It may be out of space. Save a copy from Settings, then free some space.");
+      throw e;
     } finally {
       s.reset(true);
     }
@@ -72,7 +76,7 @@ class Wasm {
 const FILE = "/openchalk.db";
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export async function openLibrary(): Promise<{ db: DatabaseSync; pool: SAHPoolUtil; version: string; exportFile: () => Uint8Array }> {
+export async function openLibrary(): Promise<{ db: DatabaseSync; pool: SAHPoolUtil; version: string; exportFile: () => Uint8Array; close: () => void }> {
   const lib = await sqlite3InitModule();
   let pool: SAHPoolUtil | undefined;
   // A tab that has just closed can hold on to its files for a moment longer than its lock.
@@ -86,5 +90,8 @@ export async function openLibrary(): Promise<{ db: DatabaseSync; pool: SAHPoolUt
   }
   const p = pool;
   const db = new Wasm(new p.OpfsSAHPoolDb(FILE), lib);
-  return { db: db as unknown as DatabaseSync, pool: p, version: lib.version.libVersion, exportFile: () => p.exportFile(FILE) as Uint8Array };
+  return { db: db as unknown as DatabaseSync, pool: p, version: lib.version.libVersion, exportFile: () => p.exportFile(FILE) as Uint8Array, close: () => {
+    db.close();
+    p.pauseVfs(); // lets go of the files, so another tab can open them
+  } };
 }

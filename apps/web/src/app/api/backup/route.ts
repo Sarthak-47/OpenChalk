@@ -20,12 +20,14 @@ export async function GET(req: Request) {
   if (no) return no;
   const db = getDb();
   let leftOut = 0;
-  const file = await writeBackup(db, deviceName(db), () => leftOut++);
+  const device = deviceName(db);
+  const file = await writeBackup(db, device, () => leftOut++);
   return new Response(file, {
     headers: {
       "content-type": "application/octet-stream",
       "content-disposition": `attachment; filename="OpenChalk ${new Date().toISOString().slice(0, 10)}.openchalk-backup"`,
       "x-left-out": String(leftOut),
+      "x-device": device,
     },
   });
 }

@@ -75,7 +75,7 @@ export default defineConfig(({ mode }) => ({
   root: site,
   publicDir: path.join(root, "public"),
   resolve: { alias: { "@": src } },
-  define: { "process.env": "{}" },
+  define: { "process.env": "{}", __BUILD__: Date.now() },
   plugins: [webFiles(), clientList(), hosting(mode, outFor(mode))],
   worker: { format: "es", plugins: () => [webFiles(), clientRefs()] },
   server: { port: 3300, fs: { allow: [path.join(root, "../..")] } },

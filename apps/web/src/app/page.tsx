@@ -9,6 +9,7 @@ import { byUrgency, homeTasks, todayFor, type SetToday } from "@/lib/today";
 import { DayBoard } from "./DayBoard";
 import { DemoButton } from "./DemoButton";
 import { ImportSet } from "./ImportSet";
+import { CopyReminder } from "@/components/KeepSafe";
 import { RestoreBackup } from "@/components/RestoreBackup";
 import { NewSetForm } from "./NewSetForm";
 
@@ -79,6 +80,7 @@ export default async function Home() {
             {problem} Making notes and quizzes, and the tutor, need a model. <Link href="/settings">Set one up</Link>
           </p>
         )}
+        <CopyReminder />
         <NewSetForm first={sets.length === 0} />
         <ImportSet />
         {sets.length === 0 && <RestoreBackup label="Bring your work back" />}

@@ -227,6 +227,38 @@ async function run(browser, seen) {
     ok("the app reads the same library and finds the same passages", inApp.length > 0 && inApp.every((x, i) => x.id === inBrowser[i].id && Math.abs(x.score - inBrowser[i].score) < 1e-9));
   });
 
+  await part("copies in a folder", async () => {
+    // A folder of the browser's own stands in for one the student picks: the window for that cannot be driven.
+    const names = () => t.eval(async () => {
+      const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle("picked", { create: true });
+      const out = [];
+      for await (const [n] of dir.entries()) out.push(n);
+      return out;
+    });
+    const folder = () => t.eval(async () => __folder(await (await navigator.storage.getDirectory()).getDirectoryHandle("picked", { create: true })));
+    await folder();
+    const [mine] = await names();
+    ok("a copy is written at once, under this device's name", /^OpenChalk [\w-]+\.openchalk-backup$/.test(mine), mine);
+
+    // Another device's file arrives: the same library plus one subject.
+    const extra = (await api(t, "/api/sets", { title: "From my laptop" })).body.id;
+    await t.eval(async () => {
+      const blob = await (await fetch("/api/backup")).blob();
+      const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle("picked");
+      const w = await (await dir.getFileHandle("OpenChalk laptop.openchalk-backup", { create: true })).createWritable();
+      await w.write(blob);
+      await w.close();
+    });
+    await t.eval(() => __ask({ kind: "sql", sql: "DELETE FROM study_sets WHERE title = 'From my laptop'", args: [] }));
+    await t.eval(() => __ask({ kind: "sql", sql: "DELETE FROM deletions", args: [] }));
+    await folder();
+    ok("work another device saved there is joined in", (await sql(t, "SELECT count(*) n FROM study_sets WHERE id = ?", extra))[0].n === 1);
+    ok("and only this device's own file is written", (await names()).length === 2);
+    await t.go(`${SITE}/settings`);
+    ok("Settings says where copies go", /picked/.test(await t.until(() => [...document.querySelectorAll(".notice")].find((x) => /Copies go to/.test(x.textContent))?.textContent)));
+    await t.shot(`settings-${browser}.png`);
+  });
+
   await part("several tabs", async () => {
     await use("slow");
     const t2 = await b.tab(`${SITE}/sets/${id}/cards`);
@@ -261,6 +293,16 @@ async function run(browser, seen) {
       return s && s.leader !== old && s.leader;
     }, 15_000, second);
     ok("a crashed tab is replaced too", Boolean(third));
+
+    const t4 = await b.tab(`${SITE}/`);
+    await heading(t4);
+    await t4.eval(() => __ask({ kind: "build", build: Date.now() + 1e6 }));
+    ok("a newer version gets the library from a tab left open", Boolean(await t4.until(async (old) => (await __ask({ kind: "status" })).leader !== old, 15_000, third)));
+    ok("and the old tab asks to be reloaded", Boolean(await t3.until(() => document.querySelector(".updated"))));
+    await t4.close();
+    await t3.reload();
+    await wait(300);
+    await heading(t3);
 
     const many = await Promise.all([1, 2, 3, 4].map(() => b.tab(`${SITE}/sets/${id}`)));
     await Promise.all(many.map(heading));
