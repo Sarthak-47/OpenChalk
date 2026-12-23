@@ -8,6 +8,7 @@ import { byUrgency, homeTasks, todayFor, type SetToday } from "@/lib/today";
 import { DayBoard } from "./DayBoard";
 import { DemoButton } from "./DemoButton";
 import { ImportSet } from "./ImportSet";
+import { RestoreBackup } from "@/components/RestoreBackup";
 import { NewSetForm } from "./NewSetForm";
 
 export const dynamic = "force-dynamic";
@@ -78,6 +79,7 @@ export default async function Home() {
         )}
         <NewSetForm first={sets.length === 0} />
         <ImportSet />
+        {sets.length === 0 && <RestoreBackup label="Bring your work back" />}
         <div className="home-foot small">
           <span className="muted">{PROVIDERS[cfg.provider].label}, {cfg.model}</span>
           <Link href="/settings" className="btn ghost"><Icon name="gear" /> Settings</Link>

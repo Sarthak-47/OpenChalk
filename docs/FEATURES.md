@@ -128,6 +128,7 @@ Legend: **[S]** = Studley has it · **[+]** = OpenChalk addition · **[E]** = en
 | Feature | Notes | Phase |
 |---|---|---|
 | Share a study set by link (recipient gets a copy, progress private) **[S]** | ✅ As an exported `.openchalk` file, source text optional. A link needs a hosted instance | 4 |
+| Back up everything and move between devices **[+]** | ✅ One `.openchalk-backup` file with subjects, cards, reviews and chats, never keys. Adding it joins both copies: every review is kept and card schedules are worked out again | 4 |
 | Public library of free study guides **[S]** | Community study sets in a GitHub repo | 6 |
 | Explore section **[S]** | Browse the community library | 6 |
 

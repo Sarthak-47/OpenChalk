@@ -35,7 +35,7 @@ export async function readNdjson<T>(res: Response, onLine: (obj: Record<string, 
   return result as T;
 }
 
-export function download(filename: string, content: string, mime = "text/plain") {
+export function download(filename: string, content: string | Blob, mime = "text/plain") {
   const url = URL.createObjectURL(new Blob([content], { type: mime }));
   const a = Object.assign(document.createElement("a"), { href: url, download: filename });
   a.click();

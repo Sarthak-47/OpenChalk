@@ -8,5 +8,5 @@ export function proxy(req: NextRequest) {
 
 export const config = {
   // Uploads check for themselves: a proxy would hold the whole file in memory.
-  matcher: ["/((?!_next/static|api/import|api/engine|api/sets/[^/]+/sources|api/sets/[^/]+/cards/import).*)"],
+  matcher: ["/((?!_next/static|api/import|api/backup|api/engine|api/sets/[^/]+/sources|api/sets/[^/]+/cards/import).*)"],
 };

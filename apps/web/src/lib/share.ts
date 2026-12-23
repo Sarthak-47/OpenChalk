@@ -21,7 +21,7 @@ const text = z.string().max(20_000);
 const Cite = z.object({ chunkId: z.string().max(100), source: line, locator: line, quote: text, verified: z.boolean() }).nullable();
 const unit = z.number().min(0).max(1);
 
-const ARTIFACTS = {
+export const ARTIFACTS = {
   notes: z.object({
     level: z.enum(Object.keys(NOTE_LEVELS) as [string, ...string[]]),
     generatedAt: line,

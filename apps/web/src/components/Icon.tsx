@@ -36,6 +36,7 @@ const PATHS = {
   voice: "M4 9v6h4l5 4V5L8 9zM16 9a4 4 0 0 1 0 6M18.500 6.500a8 8 0 0 1 0 11",
   menu: "M4 7h16M4 12h16M4 17h16",
   upload: "M12 16V4M7 9l5-5 5 5M4 16v4h16v-4",
+  download: "M12 4v12M7 11l5 5 5-5M4 16v4h16v-4",
 } as const;
 
 export type IconName = keyof typeof PATHS;

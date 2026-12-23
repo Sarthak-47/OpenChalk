@@ -1,5 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
-import { connect } from "./connect";
+import { connect, keepCopy } from "./connect";
+import { migrate } from "./migrate";
 import { looksLikePaper } from "../exam-map";
 
 /**
@@ -7,7 +8,8 @@ import { looksLikePaper } from "../exam-map";
  * Lives in ./data (git-ignored) unless OPENCHALK_DATA_DIR says otherwise.
  */
 
-const SCHEMA = `
+/** The first version of the library. Later changes are steps in migrate.ts. */
+export const SCHEMA = `
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS study_sets (
   id TEXT PRIMARY KEY,
@@ -95,15 +97,10 @@ export function openDb(file?: string): DatabaseSync {
   const db = connect(file);
   db.exec("PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;");
   db.exec(SCHEMA);
-  // Columns added since the first version, for libraries made before them.
-  addColumn(db, "sources", "is_paper", "INTEGER NOT NULL DEFAULT 0");
-  addColumn(db, "cards", "occlusion", "TEXT");
+  migrate(db, undefined, () => {
+    if (db.prepare("SELECT 1 FROM study_sets LIMIT 1").get()) keepCopy(db, "before-update");
+  });
   return db;
-}
-
-function addColumn(db: DatabaseSync, table: string, name: string, type: string): void {
-  const cols = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
-  if (!cols.some((c) => c.name === name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
 }
 
 /** One connection per server process. */
@@ -293,7 +290,7 @@ export function recordAttempt(
 /** An appeal changed the mark: correct the attempt it was about instead of adding one. */
 export function remarkAttempt(db: DatabaseSync, a: { setId: string; activity: string; question: string; correct: boolean; score: number }): void {
   db.prepare(
-    "UPDATE attempts SET correct = ?, score = ? WHERE rowid = (SELECT rowid FROM attempts WHERE study_set_id = ? AND activity = ? AND question = ? ORDER BY rowid DESC LIMIT 1)",
+    "UPDATE attempts SET correct = ?, score = ? WHERE rowid = (SELECT rowid FROM attempts WHERE study_set_id = ? AND activity = ? AND question = ? ORDER BY datetime(created_at) DESC, id DESC LIMIT 1)",
   ).run(a.correct ? 1 : 0, a.score, a.setId, a.activity, a.question);
 }
 
@@ -318,7 +315,7 @@ export function addTutorMessage(db: DatabaseSync, setId: string, thread: string,
 
 export function tutorThread(db: DatabaseSync, setId: string, thread: string): { role: string; content: string }[] {
   const rows = db
-    .prepare("SELECT role, content FROM tutor_messages WHERE study_set_id = ? AND thread = ? ORDER BY id")
+    .prepare("SELECT role, content FROM tutor_messages WHERE study_set_id = ? AND thread = ? ORDER BY datetime(created_at), id")
     .all(setId, thread) as unknown as { role: string; content: string }[];
   // SQLite rows have no prototype, and React refuses to send those to the browser.
   return rows.map((r) => ({ ...r }));
