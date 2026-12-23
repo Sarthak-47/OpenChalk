@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { askedNames, fixedNames, strayNames, wantsSeveral, answerNames, checkFinalAnswer, givenLine, isLiteral, linesOf, nice, redactAnswers, type Solution, typedNumbers, undefinedNames } from "./solve";
+import { describe, expect, it, vi } from "vitest";
+import { askedNames, fixedNames, strayNames, wantsSeveral, answerNames, checkFinalAnswer, givenLine, isLiteral, linesOf, nice, redactAnswers, solveProblem, type Solution, typedNumbers, undefinedNames } from "./solve";
 import { UnitCalculator } from "./math/verify";
 
 describe("find-my-mistake never gives the answer away", () => {
@@ -101,4 +101,28 @@ describe("linesOf", () => {
     expect(linesOf("a = m / (1 - 0.9), b = f(x, y)")).toEqual(["a = m / (1 - 0.9)", "b = f(x, y)"]);
     expect(linesOf("x, y = solve([x - 1, y - 2], [x, y])")).toHaveLength(1);
   });
+});
+
+it("asks the model only once when the maths engine is off", async () => {
+  const answer = {
+    problem: "Find 2 + 3.", givens: [], find: "the sum", concept: "Addition",
+    steps: [{ title: "Add", explain: "Add the two.", compute: "s = 2 + 3" }],
+    final: { names: ["s"], compute: "s", check: "3 + 2" },
+  };
+  let asked = 0;
+  vi.stubGlobal("fetch", async (url: string | URL) => {
+    if (!String(url).includes("model.test")) throw new TypeError("nothing is listening");
+    asked++;
+    const line = `data: ${JSON.stringify({ choices: [{ delta: { content: JSON.stringify(answer) } }] })}\n\ndata: [DONE]\n\n`;
+    return new Response(line, { headers: { "content-type": "text/event-stream" } });
+  });
+  try {
+    const s = await solveProblem({ provider: "lmstudio", model: "m", baseUrl: "http://model.test/v1" }, "Find 2 + 3.");
+    expect(s.answer).toContain("5");
+    expect(s.verified).toBe(false);
+    expect(s.issues?.join()).toContain("engine is not running");
+    expect(asked).toBe(1);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

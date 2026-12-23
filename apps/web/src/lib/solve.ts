@@ -405,6 +405,9 @@ async function crossCheck(cfg: ProviderConfig, problem: string, best: Verified, 
     void _;
     return { problems, solution: { ...solution, verified: problems.length === 0 && v.solution.answerCheck !== null, ...(problems.length > 0 && { issues: problems }) } };
   };
+  const unsure = (issue: string): Verified => ({ problems: [...best.problems, issue], solution: { ...best.solution, verified: false, issues: [...best.problems, issue] } });
+  // Without the engine no second calculation can run: do not spend three more answers from the model to find that out.
+  if (!(await compute(["1"]))) return best.problems.length ? best : unsure("The maths engine is not running, so nothing confirms this one.");
   const votes: { code: string; numbers: number[] }[] = [];
   let careful: (typeof votes)[number] | undefined;
   for (const temperature of [0.2, 0.7, 0.9]) {
@@ -416,7 +419,6 @@ async function crossCheck(cfg: ProviderConfig, problem: string, best: Verified, 
     if (careful) break;
     votes.push(vote);
   }
-  const unsure = (issue: string): Verified => ({ problems: [...best.problems, issue], solution: { ...best.solution, verified: false, issues: [...best.problems, issue] } });
   if (!careful && votes.length && !mine.length) {
     // One calculation that ran is worth more than steps without a result.
     const shown = await follow(votes[0].code);
