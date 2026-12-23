@@ -4,7 +4,7 @@
   "description": "Free, open-source AI tutor that talks and draws.",
   "license": "Apache-2.0",
   "workspaces": [
-    "apps/*"
+    "apps/web"
   ],
   "engines": {
     "node": ">=24"

@@ -150,8 +150,10 @@ describe("migrations", () => {
     openDb(f).close();
     openDb(f).close();
     const dir = path.join(path.dirname(f), "copies");
-    const copies = readdirSync(dir);
+    const copies = readdirSync(dir).filter((x) => x.startsWith("before-update"));
     expect(copies).toHaveLength(1);
+    openDb(f).close();
+    expect(readdirSync(dir).filter((x) => x.startsWith("daily"))).toHaveLength(1); // once a day, however often it opens
     const copy = new DatabaseSync(path.join(dir, copies[0]));
     expect([versionOf(copy), copy.prepare("SELECT COUNT(*) AS n FROM reviews").get()!.n]).toEqual([0, 2]);
     copy.close();

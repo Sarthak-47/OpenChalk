@@ -4,8 +4,10 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Icon } from "@/components/Icon";
 import { LetteringChoice } from "@/components/Lettering";
+import { OllamaSetup } from "./OllamaSetup";
 import { YourData } from "./YourData";
 import { postJson } from "@/lib/client";
+import { useDesktop } from "@/lib/desktop";
 import { HERE, OFFERED, WEBSITE } from "@/lib/edition";
 import { providerInfo, type ProviderId } from "@/lib/llm/catalog";
 
@@ -25,6 +27,9 @@ export default function SettingsPage() {
   const [form, setForm] = useState({ provider: OFFERED[0], model: "", visionModel: "", gradingModel: "", baseUrl: "", apiKey: "", thinkEffort: "", under18: undefined as boolean | undefined });
   const [status, setStatus] = useState<{ kind: "ok" | "bad" | "info"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const app = useDesktop();
+  const [update, setUpdate] = useState<{ version: string } | null>(null);
+  useEffect(() => void app?.checkForUpdate().then(setUpdate, () => {}), [app]);
 
   useEffect(() => {
     fetch("/api/settings")
@@ -77,6 +82,12 @@ export default function SettingsPage() {
         Your subjects, results and keys are kept {HERE}. OpenChalk has no server of its own and never sees them.
       </p>
 
+      {update && app && (
+        <p className="notice row" role="status">
+          OpenChalk {update.version} is out. <button onClick={() => void app.openReleases()}>See what is new and download it</button>
+        </p>
+      )}
+
       <section className="section stack">
         <h2>Choose how OpenChalk thinks</h2>
         <p className="muted">
@@ -124,7 +135,18 @@ export default function SettingsPage() {
           ) : (
             <input id="model" value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })} placeholder={p.model || "model name"} />
           )}
-          {form.provider === "ollama" && local.length === 0 && (
+          {form.provider === "ollama" && local.length === 0 && app && (
+            <OllamaSetup
+              app={app}
+              onChange={(model) =>
+                void fetch("/api/settings").then((r) => r.json()).then((d: Loaded) => {
+                  setData(d);
+                  if (model ?? d.ollamaModels[0]) setForm((f) => ({ ...f, model: model ?? d.ollamaModels[0] }));
+                })
+              }
+            />
+          )}
+          {form.provider === "ollama" && local.length === 0 && !app && (
             <div className="notice small">
               <p><strong>Ollama is not running, or has no models yet.</strong></p>
               <ol>
@@ -200,7 +222,7 @@ export default function SettingsPage() {
         <p className="small muted">Easier to read for some people, for example with dyslexia. The tutor still writes on the board by hand.</p>
       </section>
 
-      {!WEBSITE && <section className="section stack">
+      {!WEBSITE && !app && <section className="section stack">
         <h2>Local engine (voice and algebra checks)</h2>
         <p className="muted">
           The optional OpenChalk engine adds private, on-device speech for the live tutor and SymPy checks for algebra. Without it, the live

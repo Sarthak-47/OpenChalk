@@ -5,9 +5,11 @@ import { Icon } from "@/components/Icon";
 import { FolderCopies } from "@/components/KeepSafe";
 import { RestoreBackup } from "@/components/RestoreBackup";
 import { download } from "@/lib/client";
+import { useDesktop } from "@/lib/desktop";
 
 /** Take the whole library somewhere else, or bring it back. */
 export function YourData() {
+  const app = useDesktop();
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ bad: boolean; text: string } | null>(null);
 
@@ -39,8 +41,10 @@ export function YourData() {
       </p>
       <div className="row">
         <button onClick={save} disabled={busy}>{busy ? <span className="spinner" /> : <Icon name="download" />} Save a copy</button>
+        {app && <button className="ghost" onClick={() => void app.openLibrary()}>Open my library folder</button>}
       </div>
       {note && <p className={`notice small ${note.bad ? "bad" : ""}`} role="status">{note.text}</p>}
+      {app && <p className="small muted">The folder also has a copy from each of the last days you used OpenChalk, under “copies”.</p>}
       <RestoreBackup label="Add a saved copy" />
       <p className="small muted">Your API key and podcast recordings are not in the file. Anyone who has the file can read your notes in it.</p>
     </section>

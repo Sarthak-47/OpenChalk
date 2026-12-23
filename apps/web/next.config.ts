@@ -20,6 +20,8 @@ const CSP = [
 ].join("; ");
 
 const nextConfig: NextConfig = {
+  // An app from the Microsoft Store cannot write to its own folder, so built pages are cached in memory only.
+  experimental: { isrFlushToDisk: false },
   headers: async () => [
     {
       source: "/:path*",

@@ -131,7 +131,8 @@ type Recognition = {
 };
 
 export function browserSttAvailable(): boolean {
-  return typeof window !== "undefined" && ("SpeechRecognition" in window || "webkitSpeechRecognition" in window);
+  // The desktop app has the name but not the service behind it: listening would fail on the first word.
+  return typeof window !== "undefined" && !("openchalkDesktop" in window) && ("SpeechRecognition" in window || "webkitSpeechRecognition" in window);
 }
 
 /** Listen for one utterance. Resolves with the final text ("" if nothing heard). */

@@ -9,3 +9,4 @@ export function connect(): DatabaseSync {
 }
 /** Copies cannot be kept next to the library here: Settings saves them as files instead. A merge or an upgrade is still undone whole if it fails. */
 export function keepCopy(): void {}
+export function keepDaily(): void {}

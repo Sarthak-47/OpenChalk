@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import { connect, keepCopy } from "./connect";
+import { connect, keepCopy, keepDaily } from "./connect";
 import { migrate } from "./migrate";
 import { looksLikePaper } from "../exam-map";
 
@@ -97,9 +97,11 @@ export function openDb(file?: string): DatabaseSync {
   const db = connect(file);
   db.exec("PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;");
   db.exec(SCHEMA);
+  const used = () => Boolean(db.prepare("SELECT 1 FROM study_sets LIMIT 1").get());
   migrate(db, undefined, () => {
-    if (db.prepare("SELECT 1 FROM study_sets LIMIT 1").get()) keepCopy(db, "before-update");
+    if (used()) keepCopy(db, "before-update");
   });
+  if (used()) keepDaily(db);
   return db;
 }
 

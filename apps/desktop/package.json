@@ -1,0 +1,23 @@
+{
+  "name": "openchalk-desktop",
+  "productName": "OpenChalk",
+  "version": "1.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "Free, open-source AI tutor that talks and draws.",
+  "author": "OpenChalk contributors",
+  "homepage": "https://github.com/Sarthak-47/OpenChalk",
+  "main": "src/main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "stage": "node scripts/stage.mjs",
+    "pack": "electron-builder --win --x64 --config electron-builder.cjs --publish never",
+    "test": "node --test test/unit.test.cjs",
+    "test:app": "node test/app.cjs"
+  },
+  "devDependencies": {
+    "@electron/fuses": "^2.1.3",
+    "electron": "45.8.2",
+    "electron-builder": "^26.18.0"
+  }
+}
