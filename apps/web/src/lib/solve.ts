@@ -36,6 +36,32 @@ const SolveOut = z.object({
 });
 type Raw = z.infer<typeof SolveOut>;
 
+/** Only what has to change. Writing the whole solution again takes a model on the student's computer 10 to 20 seconds. */
+const Patch = z.object({
+  steps: z.array(
+    z.object({
+      step: z.number().describe("Number of the step to correct. One more than the last step adds a step"),
+      title: z.string().optional().describe("Only for an added step"),
+      compute: z.string().describe("The corrected calculator input of this step, complete"),
+      explain: z.string().optional().describe("Only when the explanation has to change too"),
+    }),
+  ),
+  final: SolveOut.shape.final.omit({ words: true, names: true }).partial().extend({ names: z.array(z.string()).optional() }).optional().describe("Only the parts of the final answer that change"),
+});
+
+/** The solution with the corrected lines in it, or null when they do not fit. */
+export function patched(raw: Raw, patch: z.infer<typeof Patch>): Raw | null {
+  const steps = [...raw.steps];
+  for (const p of [...patch.steps].sort((a, b) => a.step - b.step)) {
+    const i = p.step - 1;
+    if (!Number.isInteger(i) || i < 0 || i > steps.length) return null;
+    const old = steps[i];
+    steps[i] = old ? { ...old, compute: p.compute, explain: p.explain || old.explain } : { title: p.title || "One more step", explain: p.explain ?? "", compute: p.compute };
+  }
+  const final = Object.fromEntries(Object.entries(patch.final ?? {}).filter(([, v]) => v !== undefined && v !== "" && !(Array.isArray(v) && v.length === 0)));
+  return { ...raw, steps, final: { ...raw.final, ...final } };
+}
+
 export interface SolveStep {
   title: string;
   explain: string;
@@ -229,10 +255,13 @@ export function fixedNames(problem: string): string[] {
 /** "Find the minimising w and the minimum value" wants two values. */
 export function wantsSeveral(problem: string): boolean {
   const ask = [...problem.matchAll(/\b(?:find|give|compute|determine|calculate|evaluate|state)\b([^.?]*)/gi)].at(-1)?.[1] ?? "";
-  return !/\bbetween\b/i.test(ask) && /\b(?:and|as well as)\s+(?:the|its|their|also)\b/i.test(ask);
+  // "Give b0 and b1" too.
+  return !/\bbetween\b/i.test(ask) && (/\b(?:and|as well as)\s+(?:the|its|their|also)\b/i.test(ask) || /^\s*\$?[A-Za-z](?:_?\d)?\$?(?:\s*,\s*\$?[A-Za-z](?:_?\d)?\$?)*,?\s+and\s+\$?[A-Za-z](?:_?\d)?\$?(?!\w)/.test(ask));
 }
 
 const ROUTES = "The two routes disagree:";
+/** "final_val = 2" says nothing to a student. */
+const WORKING_NAME = /^(?:\\text\{)?(?:final|result|ans(?:wer)?|output|res|val(?:ue)?)\b/i;
 
 interface Verified {
   solution: Solution;
@@ -335,7 +364,7 @@ async function work(raw: Raw, asked: string): Promise<Verified> {
     answer =
       v.numbers.length > 1 && names.length === v.numbers.length
         ? `$${names.map((n, i) => `${n} = ${Number(v.numbers[i].toPrecision(5))}`).join(",\\; ")}$`
-        : `$${names.length === 1 ? `${names[0]} = ` : ""}${airy(v.latex)}$`;
+        : `$${names.length === 1 && !WORKING_NAME.test(names[0]) ? `${names[0]} = ` : ""}${airy(v.latex)}$`;
   }
   return {
     problems,
@@ -395,8 +424,17 @@ async function anotherRoute(cfg: ProviderConfig, problem: string, temperature: n
 async function crossCheck(cfg: ProviderConfig, problem: string, best: Verified, redo: (note: string) => Promise<Verified | null>, follow: (code: string) => Promise<Verified>, signal?: AbortSignal): Promise<Verified> {
   const values = (v: Verified) => v.solution.answerValues ?? (v.solution.answerCheck?.computed && !v.solution.answerCheck.computed.unit ? [v.solution.answerCheck.computed.value] : []);
   const mine = values(best);
+  const broken = (v: Verified) => v.problems.filter((p) => !p.startsWith(ROUTES));
+  /** The whole solution once more, for what a correction of single lines did not cure. */
+  const rewritten = async (right?: number[]): Promise<Verified> => {
+    if (!broken(best).length) return best;
+    const next = await redo(best.problems.slice(0, 8).join("\n"));
+    if (!next || (best.solution.answerCheck && !next.solution.answerCheck)) return best;
+    if (right && !(agrees(values(next), right) && values(next).length >= right.length)) return best;
+    return next.problems.length < best.problems.length ? next : best;
+  };
   // Formulas and values with units have their own checks.
-  if (mine.length === 0 && (best.solution.answerCheck || best.problems.length === 0)) return best;
+  if (mine.length === 0 && (best.solution.answerCheck || best.problems.length === 0)) return rewritten();
   // A fresh calculation that agrees outvotes a second route that did not.
   const settled = (v: Verified): Verified => {
     const problems = v.problems.filter((p) => !p.startsWith(ROUTES));
@@ -407,14 +445,14 @@ async function crossCheck(cfg: ProviderConfig, problem: string, best: Verified, 
   };
   const unsure = (issue: string): Verified => ({ problems: [...best.problems, issue], solution: { ...best.solution, verified: false, issues: [...best.problems, issue] } });
   // Without the engine no second calculation can run: do not spend three more answers from the model to find that out.
-  if (!(await compute(["1"]))) return best.problems.length ? best : unsure("The maths engine is not running, so nothing confirms this one.");
+  if (!(await compute(["1"]))) return best.problems.length ? rewritten() : unsure("The maths engine is not running, so nothing confirms this one.");
   const votes: { code: string; numbers: number[] }[] = [];
   let careful: (typeof votes)[number] | undefined;
   for (const temperature of [0.2, 0.7, 0.9]) {
     const vote = await anotherRoute(cfg, problem, temperature, signal);
     if (!vote) continue;
     // One value of the two that were asked for is not the whole answer.
-    if (mine.length >= vote.numbers.length && agrees(mine, vote.numbers)) return settled(best);
+    if (mine.length >= vote.numbers.length && agrees(mine, vote.numbers)) return settled(await rewritten(vote.numbers));
     careful = votes.find((v) => agrees(v.numbers, vote.numbers));
     if (careful) break;
     votes.push(vote);
@@ -426,10 +464,11 @@ async function crossCheck(cfg: ProviderConfig, problem: string, best: Verified, 
     return { problems: [issue], solution: { ...shown.solution, verified: false, issues: [...shown.problems, issue] } };
   }
   // The check inside the solution often repeats its own mistake, so it does not count as a second calculation.
-  if (!careful && !votes.length) return best.problems.length ? best : unsure("A second, separate calculation did not succeed, so nothing confirms this one.");
+  if (!careful && !votes.length) return best.problems.length ? rewritten() : unsure("A second, separate calculation did not succeed, so nothing confirms this one.");
   if (!careful) return unsure(`Working it out again gave something else: ${votes.map((v) => v.numbers.slice(0, 6).join(", ")).join("; ")}.`);
-  const next = await redo(`Working the problem out independently gives ${careful.numbers.slice(0, 9).map((n) => Number(n.toPrecision(6))).join(", ")}, with this calculation:\n${careful.code}\n${mine.length ? `Your steps give ${mine.slice(0, 9).join(", ")}.` : "Your steps give no value."} Two separate attempts got this, so your steps are probably wrong. Write the steps so that they follow this calculation, and explain each one.`);
-  if (next && agrees(values(next), careful.numbers) && next.problems.every((p) => p.startsWith(ROUTES))) return settled(next);
+  const next = await redo(`Working the problem out independently gives ${careful.numbers.slice(0, 9).map((n) => Number(n.toPrecision(6))).join(", ")}, with this calculation:\n${careful.code}\n${mine.length ? `Your steps give ${mine.slice(0, 9).join(", ")}.` : "Your steps give no value."} Two separate attempts got this, so your steps are probably wrong. Write the steps so that they follow this calculation, and explain each one.${broken(best).length ? `\n${broken(best).slice(0, 4).join("\n")}` : ""}`);
+  const whole = next && (values(next).length >= careful.numbers.length || !wantsSeveral(problem));
+  if (next && whole && agrees(values(next), careful.numbers) && next.problems.every((p) => p.startsWith(ROUTES))) return settled(next);
   // Two calculations made separately agree: show theirs rather than steps that lead elsewhere.
   const plain = await follow(careful.code);
   if (plain.problems.length === 0) return plain;
@@ -459,12 +498,31 @@ export async function solveProblem(cfg: ProviderConfig, problem: string, context
     });
     return fixed && { raw: fixed, result: await work(fixed, problem) };
   };
-  // Tell the model what the calculator could not use, twice at most.
+  const mend = async (notes: string): Promise<{ raw: Raw; result: Verified } | null> => {
+    const patch = await chatJson(
+      cfg,
+      [
+        ...messages,
+        { role: "assistant", content: JSON.stringify(raw) },
+        { role: "user", content: `Problems found when running your steps:\n${notes}\nSend only the corrections: the steps whose "compute" has to change, and the parts of "final" that change. Everything else stays as it is.` },
+      ],
+      Patch,
+      { think: false, signal },
+    ).catch((e: Error) => {
+      if (signal?.aborted) throw e;
+      return null;
+    });
+    const fixed = patch && patched(raw, patch);
+    return fixed && { raw: fixed, result: await work(fixed, problem) };
+  };
+  // Tell the model which lines the calculator could not use. When that does not leave fewer problems, asking again seldom does.
   for (let round = 0; round < 2 && best.problems.some((p) => !p.startsWith(ROUTES)); round++) {
-    const next = await redo(best.problems.slice(0, 8).join("\n"));
+    const next = await mend(best.problems.slice(0, 8).join("\n"));
     if (!next || next.result.problems.length > best.problems.length || (best.solution.answerCheck && !next.result.solution.answerCheck)) break;
+    const fewer = next.result.problems.length < best.problems.length;
     raw = next.raw;
     best = next.result;
+    if (!fewer) break;
   }
   /** The calculation itself as the steps, one line each. */
   const follow = (code: string) => {

@@ -28,12 +28,16 @@ export async function launch({ browser, dir, fresh = true, port = 3215 }) {
     "--disable-component-update",
     "--disable-sync",
     "--window-size=1280,900",
+    // Edge lists even headless tabs in Alt+Tab, and Windows keeps them there after Edge has closed.
+    "--disable-features=msWindowTabManagerPublic",
     "--ignore-certificate-errors",
     // Nothing in these tests may reach a real AI service.
     "--host-resolver-rules=MAP api.anthropic.com:443 127.0.0.1:3213, MAP api.openai.com 127.0.0.1:1, MAP api.groq.com 127.0.0.1:1, MAP openrouter.ai 127.0.0.1:1",
     ...(process.env.CI ? ["--no-sandbox"] : []),
     "about:blank",
   ], { stdio: "ignore" });
+  // Also when a test fails half way: a browser left behind shows up in the user's Alt+Tab.
+  process.once("exit", () => proc.kill());
 
   let version;
   for (let i = 0; i < 150 && !version; i++) {
