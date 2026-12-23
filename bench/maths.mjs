@@ -1,0 +1,40 @@
+// Asks the running app to solve the problems in maths.json and counts what comes out right.
+//   node bench/maths.mjs <study set id> [name,name]
+// The app and the engine have to be running. An answer counts when every expected value is in it, within 2%.
+import { readFileSync } from "node:fs";
+
+const [set, only] = process.argv.slice(2);
+if (!set) {
+  console.error("Usage: node bench/maths.mjs <study set id> [name,name]");
+  process.exit(1);
+}
+const problems = JSON.parse(readFileSync(new URL("./maths.json", import.meta.url), "utf8")).filter((p) => !only || only.split(",").includes(p.name));
+
+/** The numbers in an answer, with \frac{a}{b}, a/b and percentages worked out. */
+function numbersIn(text) {
+  const t = text
+    .replace(/\\d?frac\{(-?[\d.]+)\}\{([\d.]+)\}/g, (_, a, b) => String(a / b))
+    .replace(/(?<![\w.])(-?\d+)\/(\d+)/g, (_, a, b) => String(a / b));
+  return [...t.matchAll(/(-?\d+(?:\.\d+)?(?:e-?\d+)?)\s*(\\?%)?/g)].flatMap((m) => (m[2] ? [m[1] / 100, Number(m[1])] : [Number(m[1])]));
+}
+
+let right = 0;
+let verified = 0;
+let wrongButVerified = 0;
+for (const p of problems) {
+  const start = Date.now();
+  const res = await fetch(`http://localhost:3000/api/sets/${set}/solve`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ action: "solve", problem: p.question }),
+  });
+  const body = await res.json();
+  const sol = body.solution ?? body;
+  const found = numbersIn(sol.answer ?? "");
+  const ok = p.expected.every((v) => found.some((n) => Math.abs(n - v) <= Math.max(0.02 * Math.abs(v), 0.0051)));
+  right += ok;
+  verified += !!sol.verified;
+  wrongButVerified += !!sol.verified && !ok;
+  console.log(`${ok ? "right" : "WRONG"}  ${sol.verified ? "verified  " : "unverified"}  ${String(Math.round((Date.now() - start) / 1000)).padStart(3)} s  ${p.name}: ${(sol.answer ?? body.error ?? "").slice(0, 100)}`);
+}
+console.log(`\n${right} of ${problems.length} right, ${verified} marked verified, ${wrongButVerified} of those wrong`);

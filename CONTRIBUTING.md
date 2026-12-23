@@ -35,3 +35,7 @@ cd services/engine && .venv/bin/ruff check . && .venv/bin/pytest -q
 - A new drawing for the board: a schema in `events.ts`, the lines in `shapes.ts`, and a line in the live tutor's prompt.
 - A new calculator function in `services/engine/openchalk_engine/compute.py`.
 - Anything marked "still to do" or without a tick in [docs/FEATURES.md](docs/FEATURES.md).
+
+## Checking the solver
+
+`bench/maths.json` holds 66 machine learning and data science problems with known answers. With the app and the engine running, `node bench/maths.mjs <study set id>` solves them with your model and counts what comes out right. Run it before and after changing `solve.ts` or `compute.py`; results vary by a few problems between runs.
