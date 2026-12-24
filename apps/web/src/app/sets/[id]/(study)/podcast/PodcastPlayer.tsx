@@ -63,7 +63,7 @@ export function PodcastPlayer({ setId, initial, hasSources, engineTts }: { setId
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState("");
   const [answering, setAnswering] = useState(false);
-  const gen = useGenerate<Podcast>(setId);
+  const gen = useGenerate<Podcast>(setId, "podcast");
   const canListen = useSyncExternalStore(noSubscribe, browserSttAvailable, () => false);
 
   const abort = useRef<AbortController | null>(null);

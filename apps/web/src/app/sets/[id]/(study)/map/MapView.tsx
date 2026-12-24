@@ -27,7 +27,7 @@ function knows(r: MapRow): string {
 
 export function MapView({ setId, rows, papers, unread, hasSources }: Props) {
   const router = useRouter();
-  const gen = useGenerate(setId);
+  const gen = useGenerate(setId, "map");
   const base = `/sets/${setId}`;
   const build = async () => {
     if (await gen.run({ kind: "exammap" })) router.refresh();

@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { connect, keepCopy, keepDaily } from "./connect";
 import { migrate } from "./migrate";
+import { transaction } from "./types";
 import { looksLikePaper } from "../exam-map";
 
 /**
@@ -127,6 +128,10 @@ export function setSetting(db: DatabaseSync, key: string, value: unknown): void 
   );
 }
 
+export function deleteSetting(db: DatabaseSync, key: string): void {
+  db.prepare("DELETE FROM settings WHERE key = ?").run(key);
+}
+
 /* ---------- study sets ---------- */
 
 export interface StudySet {
@@ -184,8 +189,7 @@ export function addSource(
   chunks: { locator: string; text: string }[],
 ): Source {
   const srcId = id();
-  db.exec("BEGIN");
-  try {
+  transaction(db, () => {
     db.prepare("INSERT INTO sources (id, study_set_id, kind, name, is_paper) VALUES (?, ?, ?, ?, ?)").run(
       srcId,
       setId,
@@ -200,11 +204,7 @@ export function addSource(
       insChunk.run(cid, srcId, setId, i, c.locator, c.text);
       insFts.run(c.text, cid, setId);
     });
-    db.exec("COMMIT");
-  } catch (e) {
-    db.exec("ROLLBACK");
-    throw e;
-  }
+  });
   return db.prepare("SELECT * FROM sources WHERE id = ?").get(srcId) as unknown as Source;
 }
 

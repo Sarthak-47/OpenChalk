@@ -63,7 +63,7 @@ type Result = { grades: (Grade | null)[]; handedInAt: number };
 
 function MockExam({ setId, mock: initial, minutes, hasSources }: { setId: string; mock: MockPaper | null; minutes: number; hasSources: boolean }) {
   const [mock, setMock] = useState(initial);
-  const gen = useGenerate<MockPaper>(setId);
+  const gen = useGenerate<MockPaper>(setId, "mock");
   const key = mock ? `openchalk:mock:${setId}:${mock.generatedAt}` : "openchalk:mock:none";
   const [startedAt, setStartedAt] = useLocal<number | null>(`${key}:start`, null);
   const [answers, setAnswers] = useLocal<Record<string, string>>(`${key}:answers`, {});

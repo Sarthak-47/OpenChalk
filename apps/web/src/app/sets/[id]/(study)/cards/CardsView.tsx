@@ -98,7 +98,7 @@ function ImportCards({ setId, onDone }: { setId: string; onDone: () => void }) {
 
 export function CardsView({ setId, suggested, active, due, hasSources }: { setId: string; suggested: C[]; active: C[]; due: C[]; hasSources: boolean }) {
   const router = useRouter();
-  const gen = useGenerate<{ added: number }>(setId);
+  const gen = useGenerate<{ added: number }>(setId, "cards");
   const [queue, setQueue] = useState(due);
   const [shown, setShown] = useState(false);
   const [reviewing, setReviewing] = useState(false);

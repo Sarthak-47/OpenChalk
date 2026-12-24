@@ -29,7 +29,7 @@ export function QuizView({ setId, topic, initial, hasSources }: { setId: string;
   const [typed, setTyped] = useState("");
   const [checked, setChecked] = useState<boolean | null>(null);
   const counted = useRef<typeof place | null>(null);
-  const gen = useGenerate<QuizQuestion[]>(setId);
+  const gen = useGenerate<QuizQuestion[]>(setId, "quiz");
 
   const q = questions[i];
 

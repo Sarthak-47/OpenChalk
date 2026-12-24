@@ -106,19 +106,25 @@ async function postOnce(url: string, body: unknown, parsed: ProviderConfig, mode
   if (res.status === 404 && parsed.provider === "ollama") throw new Error(`The model ${model} is not installed in Ollama. Run "ollama pull ${model}" in a terminal, or choose another model in Settings.`);
   const wait = Number(res.headers.get("retry-after")) || undefined;
   if (res.status === 401) throw new ModelError(`${name} did not accept the API key. Check it in Settings.`, 401);
-  if (res.status === 402) throw new ModelError(`Your ${name} account has no credit left. Add some there, or choose another model in Settings.`, 402);
   if (res.status === 403) throw new ModelError(`${name} refused this request. ${detail}`, 403);
+  // Some services say 429 for an empty account too. Waiting does not fill it.
+  if (res.status === 402 || (res.status === 429 && /insufficient_quota|billing|out of credit|credit balance/i.test(detail))) throw new ModelError(`Your ${name} account has no credit left. Add some there, or choose another model in Settings.`, 402);
   if (res.status === 429) throw new ModelError(`${name} says you have reached its limit for now. Try again later, or choose another model in Settings.`, 429, wait);
   throw new ModelError(`${name} returned an error (${res.status}). ${detail}`, res.status, wait);
 }
 
-async function* linesOf(res: Response): AsyncGenerator<string> {
+async function* linesOf(res: Response, cfg: ProviderConfig): AsyncGenerator<string> {
   if (!res.body) throw new Error("The model sent an empty reply.");
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
   let buf = "";
   try {
     for (;;) {
-      const { value, done } = await reader.read();
+      const { value, done } = await reader.read().catch((e: Error) => {
+        if (e.name === "AbortError" || e.name === "TimeoutError") throw e;
+        const { label, needsKey } = PROVIDERS[cfg.provider];
+        const name = label.replace(" (local)", "");
+        throw new Error(`The connection to ${name} was lost before the answer was finished. ${needsKey ? "Check your internet connection" : `Check that ${name} is still running`}, then try again.`);
+      });
       if (done) break;
       buf += value;
       const lines = buf.split("\n");
@@ -166,7 +172,7 @@ async function* ollamaDeltas(cfg: ProviderConfig, messages: ChatMessage[], opts:
     if (body.think && /think/i.test(e.message)) return post(url, { ...body, think: false }, parsed, model, opts);
     throw e;
   });
-  for await (const line of linesOf(res)) {
+  for await (const line of linesOf(res, parsed)) {
     if (!line.trim()) continue;
     const m = JSON.parse(line) as { message?: { content?: string }; error?: string; done_reason?: string };
     if (m.error) throw new Error(`Ollama: ${m.error}`);
@@ -197,7 +203,7 @@ async function* openAiDeltas(cfg: ProviderConfig, messages: ChatMessage[], opts:
     yield choices?.[0]?.message?.content ?? "";
     return;
   }
-  for await (const line of linesOf(res)) {
+  for await (const line of linesOf(res, parsed)) {
     if (!line.startsWith("data:")) continue;
     const data = line.slice(5).trim();
     if (!data || data === "[DONE]") continue;

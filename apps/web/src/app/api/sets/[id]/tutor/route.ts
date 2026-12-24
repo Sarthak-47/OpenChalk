@@ -51,8 +51,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     { role: "user", content: message },
     { role: "system", content: [note && `What is wrong with the student's reply: ${note}`, now].filter(Boolean).join("\n") },
   ];
-  addTutorMessage(db, id, thread, "user", message);
   return textStream(chatStream(cfg, messages, { signal: req.signal }), (full) => {
+    // Saved with its answer: a question that failed is sent again, and must not be there twice.
+    addTutorMessage(db, id, thread, "user", message);
     addTutorMessage(db, id, thread, "assistant", full);
     const asked = questionIn(full);
     saveState(db, id, thread, { ...state, asked, expected: undefined, tries: asked === base.asked || verdict === "wrong" || verdict === "partly" || verdict === "hint" || verdict === "next_step" ? state.tries : 0 });

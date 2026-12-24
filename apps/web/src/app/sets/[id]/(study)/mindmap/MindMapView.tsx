@@ -12,7 +12,7 @@ import { layoutMindMap, MAP_W, SIZES, type MapLeaf, type MindMap } from "@/lib/m
 export function MindMapView({ setId, title, initial, hasSources }: { setId: string; title: string; initial: MindMap | null; hasSources: boolean }) {
   const [map, setMap] = useState(initial);
   const [open, setOpen] = useState<MapLeaf | null>(null);
-  const gen = useGenerate<MindMap>(setId);
+  const gen = useGenerate<MindMap>(setId, "mindmap");
   const layout = useMemo(() => (map ? layoutMindMap(map) : null), [map]);
   const make = async () => {
     const m = await gen.run({ kind: "mindmap" });

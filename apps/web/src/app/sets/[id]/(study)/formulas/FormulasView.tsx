@@ -10,7 +10,7 @@ import type { Formula } from "@/lib/generate";
 export function FormulasView({ setId, initial, hasSources }: { setId: string; initial: Formula[]; hasSources: boolean }) {
   const [formulas, setFormulas] = useState(initial);
   const [filter, setFilter] = useState("");
-  const gen = useGenerate<Formula[]>(setId);
+  const gen = useGenerate<Formula[]>(setId, "formulas");
   const shown = formulas.filter((f) => !filter || `${f.name} ${f.latex} ${f.conditions}`.toLowerCase().includes(filter.toLowerCase()));
 
   return (

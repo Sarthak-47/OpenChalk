@@ -30,7 +30,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const job = `${id}:${body.data.kind}`;
   if (running.has(job)) return jsonError("This is already being made. Wait for it to finish.", 409);
   running.add(job);
-  const progress = (send: (o: unknown) => void) => (message: string) => send({ type: "progress", message });
+  const progress = (send: (o: unknown) => void) => (message: string, kind?: "warning") => send({ type: kind ?? "progress", message });
 
   return ndjson(async (send) => {
     try {

@@ -20,7 +20,7 @@ export function NotesView({ setId, initial, hasSources }: { setId: string; initi
   const [editing, setEditing] = useState<string | null>(null);
   const [problem, setProblem] = useState("");
   const before = useRef<Notes | null>(null);
-  const gen = useGenerate<Notes>(setId);
+  const gen = useGenerate<Notes>(setId, "notes");
 
   const weak = notes?.sections.flatMap((s) => s.points).filter((p) => !p.citation?.verified).length ?? 0;
 

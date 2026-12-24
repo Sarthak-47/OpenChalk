@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Cite } from "@/components/Cite";
 import { useGenerate } from "@/components/Generate";
 import { Md } from "@/components/Md";
 import { NeedSources, PageHead } from "@/components/PageHead";
 import { postJson } from "@/lib/client";
+import { WEBSITE } from "@/lib/edition";
 import { readLocal, useLocal } from "@/lib/useLocal";
 import type { Grade, TestQuestion } from "@/lib/generate";
 
@@ -17,16 +18,18 @@ function QuestionCard({ setId, q, n }: { setId: string; q: TestQuestion; n: numb
   const [appealing, setAppealing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const ctrl = useRef<AbortController | null>(null);
 
   async function submit(withAppeal?: string) {
     setBusy(true);
     setError("");
+    ctrl.current = new AbortController();
     try {
-      const g = await postJson<Grade>(`/api/sets/${setId}/grade`, { questionId: q.id, answer, appeal: withAppeal });
+      const g = await postJson<Grade>(`/api/sets/${setId}/grade`, { questionId: q.id, answer, appeal: withAppeal }, "POST", ctrl.current.signal);
       setGrade(g);
       setAppealing(false);
     } catch (e) {
-      setError((e as Error).message);
+      if (!ctrl.current.signal.aborted) setError((e as Error).message);
     } finally {
       setBusy(false);
     }
@@ -44,6 +47,12 @@ function QuestionCard({ setId, q, n }: { setId: string; q: TestQuestion; n: numb
         <Cite c={q.citation} />
         <button className="primary" onClick={() => submit()} disabled={busy || !answer.trim()}>{busy && <span className="spinner" />} {grade ? "Mark it again" : "Mark my answer"}</button>
       </div>
+      {busy && (
+        <div className="notice small row">
+          <span className="grow" aria-live="polite">{WEBSITE ? "Marking against the scheme…" : "Marking against the scheme. A local model takes a minute or more for this."}</span>
+          <button className="ghost small" onClick={() => ctrl.current?.abort()}>Stop</button>
+        </div>
+      )}
       {error && <p className="notice bad small" role="alert">{error}</p>}
       {grade && (
         <div className="stack">
@@ -84,7 +93,7 @@ function QuestionCard({ setId, q, n }: { setId: string; q: TestQuestion; n: numb
 
 export function TestView({ setId, initial, hasSources }: { setId: string; initial: TestQuestion[]; hasSources: boolean }) {
   const [questions, setQuestions] = useState(initial);
-  const gen = useGenerate<TestQuestion[]>(setId);
+  const gen = useGenerate<TestQuestion[]>(setId, "test");
 
   async function newPaper() {
     const written = questions.some((q) => readLocal(`openchalk:test:${q.id}`, "").trim());
