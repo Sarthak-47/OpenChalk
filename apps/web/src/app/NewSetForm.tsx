@@ -32,11 +32,11 @@ export function NewSetForm({ first }: { first: boolean }) {
     <form onSubmit={create}>
       <div className="field">
         <label htmlFor="title">Subject or topic</label>
-        <input id="title" placeholder="e.g. Strength of Materials, Unit 2" value={title} onChange={(e) => setTitle(e.target.value)} autoFocus={!first} />
+        <input id="title" value={title} onChange={(e) => setTitle(e.target.value)} autoFocus={!first} />
       </div>
       <div className="field">
         <label htmlFor="subject">Branch or course (optional)</label>
-        <input id="subject" placeholder="e.g. Mechanical, sem 3" value={subject} onChange={(e) => setSubject(e.target.value)} />
+        <input id="subject" value={subject} onChange={(e) => setSubject(e.target.value)} />
       </div>
       <div className="actions">
         <button className="primary" disabled={busy || !title.trim()}>{busy && <span className="spinner" />} Create</button>
