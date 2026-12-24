@@ -69,10 +69,12 @@ async function run(browser, seen) {
   });
 
   await part("demo", async () => {
-    await t.eval(() => [...document.querySelectorAll("button")].find((x) => /demo/i.test(x.textContent)).click());
+    ok("the first screen offers no demo and no example text", await t.eval(() => !/demo/i.test(document.body.innerText) && !document.querySelector("[placeholder]")));
+    const made = (await api(t, "/api/demo", {})).body.id;
+    await t.eval((x) => location.assign(new URL(`/sets/${x}`, location.origin)), made);
     await t.until(() => location.pathname.startsWith("/sets/") && document.querySelector(".side") && document.querySelector("h1"));
     id = (await t.eval(() => location.pathname)).split("/")[2];
-    ok("the demo button opens the demo subject", id?.length === 36);
+    ok("the ready-made subject opens", id?.length === 36);
     ok("a bad request gets the app's own answer", (await api(t, "/api/sets", { title: "" })).status === 400);
     ok("an unknown subject is a 404", (await api(t, "/api/sets/nope", null, "GET")).status === 404);
   });

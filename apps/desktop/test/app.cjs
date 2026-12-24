@@ -71,10 +71,11 @@ async function main() {
   await w.until(atHome);
   check("the home page opens", true, `${Math.round(performance.now() - start)} ms`);
   check("pages cannot reach the computer", await w.js("typeof require === 'undefined' && typeof process === 'undefined' && Object.keys(openchalkDesktop).sort().join() === 'checkForUpdate,ollama,openLibrary,openReleases'"));
-  await w.js("localStorage.setItem('kept', 'yes'); [...document.querySelectorAll('button')].find((b) => /demo/i.test(b.textContent)).click()");
+  check("the first screen offers no demo and no example text", await w.js("!/demo/i.test(document.body.innerText) && !document.querySelector('[placeholder]')"));
+  await w.js(`localStorage.setItem('kept', 'yes'); ${post("/api/demo", {})}.then((x) => void (location.href = '/sets/' + x.id))`);
   await w.until("location.pathname.startsWith('/sets/') && /circuit/i.test(document.body.innerText)");
   const subject = await w.js("location.pathname");
-  check("the demo subject opens", true);
+  check("the ready-made subject opens", true);
   check("maths is checked by the engine inside the app", (await w.until(same("(x+1)^2", "x^2+2*x+1"))) === true);
 
   console.log("Permissions");

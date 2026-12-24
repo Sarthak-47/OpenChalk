@@ -18,7 +18,7 @@
 
 ## Get it
 
-OpenChalk is free. The AI model behind it is separate: run one on your own computer for nothing, or use an online service with your own account there, which usually costs about a cent a lesson. Cards, reviews, imports and the demo need no model at all.
+OpenChalk is free. The AI model behind it is separate: run one on your own computer for nothing, or use an online service with your own account there, which usually costs about a cent a lesson. Cards, reviews and imports need no model at all.
 
 | | Good for | Your subjects are kept |
 |---|---|---|
@@ -40,7 +40,7 @@ npm run build
 npm start
 ```
 
-Open <http://localhost:3000> and click **Try a demo set** for a ready-made DC circuits subject.
+Open <http://localhost:3000> and add your first subject.
 
 ### Which model?
 

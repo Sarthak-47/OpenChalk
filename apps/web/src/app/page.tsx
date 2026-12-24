@@ -7,7 +7,6 @@ import { listOllamaModels, PROVIDERS, type ProviderConfig } from "@/lib/llm/prov
 import { getProviderConfig } from "@/lib/settings";
 import { byUrgency, homeTasks, todayFor, type SetToday } from "@/lib/today";
 import { DayBoard } from "./DayBoard";
-import { DemoButton } from "./DemoButton";
 import { ImportSet } from "./ImportSet";
 import { CopyReminder } from "@/components/KeepSafe";
 import { RestoreBackup } from "@/components/RestoreBackup";
@@ -24,7 +23,7 @@ function lead(first: SetToday, many: boolean): string {
 
 /** What is missing before the AI can answer, or null when it looks ready. */
 async function modelProblem(cfg: ProviderConfig): Promise<string | null> {
-  if (WEBSITE && !cfg.apiKey) return "No AI is connected yet. Cards, reviews, imports and the demo work without one.";
+  if (WEBSITE && !cfg.apiKey) return "No AI is connected yet. Cards, reviews and imports work without one.";
   if (cfg.provider !== "ollama") return PROVIDERS[cfg.provider].needsKey && !cfg.apiKey ? `${PROVIDERS[cfg.provider].label} needs your key.` : null;
   // Ollama answers this in a few milliseconds, except while it starts. The page does not wait for that.
   const models = await listOllamaModels(cfg.baseUrl, 700).catch((e: Error) => e.name);
@@ -55,9 +54,8 @@ export default async function Home() {
             <h1>A clean board</h1>
             <p className="lead">
               Add a subject and your own notes, slides or past papers. OpenChalk turns them into notes, flashcards, quizzes and a tutor
-              that talks while it draws. Or look around first: the demo set on DC circuits has everything ready.
+              that talks while it draws.
             </p>
-            <DemoButton primary />
           </>
         )}
       </section>

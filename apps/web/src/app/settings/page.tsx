@@ -91,7 +91,7 @@ export default function SettingsPage() {
       <section className="section stack">
         <h2>Choose how OpenChalk thinks</h2>
         <p className="muted">
-          Cards, reviews, imports and the demo work without AI. Making notes and quizzes, and the tutor, need a model
+          Cards, reviews and imports work without AI. Making notes and quizzes, and the tutor, need a model
           {WEBSITE ? " from an online service, with your own account there." : ": one on this computer, or an online service with your own account there."}
         </p>
         <div className="field">
