@@ -346,6 +346,43 @@ def _solve(eq, x):
     return [[sp.simplify(s.get(v, v)) for v in xs] for s in out[:6]] if len(out) > 1 else [sp.simplify(out[0].get(v, v)) for v in xs]
 
 
+def _dsolve(eq, y, x, start=None, at=0):
+    """The solution of a differential equation. start holds y, y', ... at x = at."""
+    order = sp.ode_order(eq, y)
+    if not order:
+        raise ComputeError("there is no derivative of the unknown; write diff(y, x)")
+    given = [] if start is None else [_scalar(v) for v in _items(start)]
+    if given and len(given) != order:
+        raise ComputeError(f"an equation of order {order} needs {order} starting value(s)")
+    at = _scalar(at)
+    ics = {(y.diff(x, k).subs(x, at) if k else y.subs(x, at)): v for k, v in enumerate(given)}
+    # y' = y(1 - y): separating the variables takes minutes there, the substitution does not.
+    hint = "Bernoulli" if "Bernoulli" in sp.classify_ode(eq, y) else "default"
+    out = sp.dsolve(eq, y, hint=hint, ics=ics or None)
+    if isinstance(out, list):
+        out = out[0]
+    if out.lhs != y or out.rhs.has(sp.Integral, y.func):
+        raise ComputeError("no closed form")
+    return sp.simplify(sp.expand(out.rhs))
+
+
+def _laplace(f, t, s):
+    p, q = sp.Symbol("t", positive=True), sp.Symbol("s", positive=True)
+    out = sp.laplace_transform(sp.expand(_scalar(f)).subs(_symbols(t)[0], p), p, q, noconds=True)
+    if out.has(sp.LaplaceTransform):
+        raise ComputeError("no closed form")
+    return sp.simplify(out).subs(q, _symbols(s)[0])
+
+
+def _inv_laplace(f, s, t):
+    """For t > 0, as tables give it."""
+    p, q = sp.Symbol("t", positive=True), sp.Symbol("s")
+    out = sp.inverse_laplace_transform(sp.apart(sp.together(_scalar(f).subs(_symbols(s)[0], q)), q), q, p)
+    if out.has(sp.InverseLaplaceTransform):
+        raise ComputeError("no closed form")
+    return sp.simplify(out).subs(p, _symbols(t)[0])
+
+
 def _roots(p):
     """Where an expression with one unknown is zero."""
     unknown = sorted(_scalar(p).free_symbols, key=str)
@@ -483,14 +520,14 @@ FUNCS = {
     "eye": lambda n: _eye(n), "eigenvals": _eigs, "eigenvecs": _eigvecs, "singvals": _singvals,
     "solve_linear": _solve_linear, "stationary": _stationary, "tstat": _tstat, "kl_normal": _kl_normal, "roots": _roots, "Eq": lambda a, b: _binary(ast.Sub(), a, b), "lstsq": _lstsq, "design": _design,
     "diff": _diff, "grad": _grad, "hessian": _hessian, "jacobian": _jacobian, "subs": _subs,
-    "zip": _zip, "range": _range, "integrate": _integrate, "integral": _integrate, "int": _integrate, "limit": _limit, "solve": _solve, "series_sum": _series_sum, "taylor": _taylor,
+    "zip": _zip, "range": _range, "integrate": _integrate, "integral": _integrate, "int": _integrate, "limit": _limit, "solve": _solve, "laplace": _laplace, "inv_laplace": _inv_laplace, "series_sum": _series_sum, "taylor": _taylor,
     "simplify": _each(sp.simplify), "expand": _each(sp.expand), "factor": _each(sp.factor),
     "factorial": _factorial, "binomial": lambda n, k: sp.binomial(n, k),
     "normal_pdf": _normal_pdf, "normal_cdf": _normal_cdf, "normal_inv": _normal_inv,
     "binom_pmf": _binom_pmf, "binom_cdf": _binom_cdf, "poisson_pmf": _poisson_pmf,
     "entropy": _entropy, "kl": _kl, "cross_entropy": _cross_entropy,
 }  # fmt: skip
-CALCULUS = {"diff", "grad", "hessian", "jacobian", "integrate", "integral", "int", "limit", "solve", "taylor", "series_sum"}
+CALCULUS = {"laplace", "inv_laplace", "diff", "grad", "hessian", "jacobian", "integrate", "integral", "int", "limit", "solve", "taylor", "series_sum"}
 CONSTS = {"pi": sp.pi, "e": sp.E, "E": sp.E, "oo": sp.oo, "inf": sp.oo, "infinity": sp.oo, "infty": sp.oo}
 # What models write out of habit.
 PREFIX = re.compile(r"\b(?:np|numpy|sp|sympy|math|scipy|stats)\.(?:linalg\.)?")
@@ -579,6 +616,8 @@ HINTS = {
     "eig": "use eigenvals(A) or eigenvecs(A)",
     "svd": "use singvals(A)",
     "derivative": "use diff(f, x)",
+    "inverse_laplace": "use inv_laplace(F, s, t)",
+    "ode": "use dsolve(equation, y, x, [starting values])",
     "percentile": "use normal_inv(p) for a normal distribution",
 }
 
@@ -694,6 +733,8 @@ class Program:
                     return go(args[0]) if args else []
                 if name in self.made or (name in self.names and name not in FUNCS):
                     return self._apply(name, [go(a) for a in args])
+                if name == "dsolve":
+                    return self._ode(args)
                 if name not in FUNCS:
                     raise ComputeError(_unknown(name))
                 try:
@@ -753,6 +794,21 @@ class Program:
         finally:
             self.names = before
         return [*first, *[go(a) for a in args[2:]]]
+
+    def _ode(self, args: list[ast.expr]):
+        """dsolve(diff(y, x) + 2*y - exp(-x), y, x, [3]): inside, y is a function of x."""
+        if not 3 <= len(args) <= 5 or not all(isinstance(a, ast.Name) for a in args[1:3]):
+            raise ComputeError("write dsolve(equation, y, x, [y(0), y'(0)])")
+        y, x = args[1].id, args[2].id
+        sx = sp.Symbol(x, real=True)
+        fy = sp.Function(y)(sx)
+        before = self.names
+        self.names = {**{k: v for k, v in before.items() if k != x}, y: fy}
+        try:
+            eq = _scalar(self._eval(args[0]))
+        finally:
+            self.names = before
+        return _dsolve(eq, fy, sx, *[self._eval(a) for a in args[3:]])
 
     def _each(self, body: ast.expr, each: ast.comprehension, go) -> list:
         """(x - mu)^2 for x in data. One loop over a short list, nothing more."""

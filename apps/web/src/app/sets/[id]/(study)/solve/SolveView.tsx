@@ -6,7 +6,7 @@ import { Md } from "@/components/Md";
 import { PageHead } from "@/components/PageHead";
 import { PhotoInput } from "@/components/PhotoInput";
 import { postJson, readNdjson } from "@/lib/client";
-import type { Solution, WorkCheck } from "@/lib/solve";
+import type { AnswerVerdict, Solution, WorkCheck } from "@/lib/solve";
 
 /**
  * Learn the method, not just the answer: the solution is computed and
@@ -21,7 +21,7 @@ export function SolveView({ setId, topic }: { setId: string; /** From the study 
   // 0 = givens only, 1 = + key idea, 2.. = steps revealed
   const [shown, setShown] = useState(0);
   const [answer, setAnswer] = useState("");
-  const [verdict, setVerdict] = useState<{ ok: boolean; reason?: string } | null>(null);
+  const [verdict, setVerdict] = useState<AnswerVerdict | null>(null);
   const [working, setWorking] = useState("");
   const [workPhoto, setWorkPhoto] = useState<string | null>(null);
   const [check, setCheck] = useState<(WorkCheck & { working: string }) | null>(null);
@@ -63,9 +63,10 @@ export function SolveView({ setId, topic }: { setId: string; /** From the study 
     if (!sol || !answer.trim()) return;
     setBusy("Checking…");
     try {
-      const v = await postJson<{ ok: boolean; reason?: string }>(`/api/sets/${setId}/solve`, { action: "answer", solution: sol, answer });
+      const v = await postJson<AnswerVerdict>(`/api/sets/${setId}/solve`, { action: "answer", solution: sol, answer });
       setVerdict(v);
-      await postJson(`/api/sets/${setId}/attempts`, {
+      // What could not be checked says nothing about the student.
+      if (!v.unsure) await postJson(`/api/sets/${setId}/attempts`, {
         activity: "solve",
         question: sol.problem,
         correct: v.ok,
@@ -96,7 +97,7 @@ export function SolveView({ setId, topic }: { setId: string; /** From the study 
 
   return (
     <>
-      <PageHead title="Solve" sub="Learn the method, not just the answer. The numbers come from a calculator, not from the AI, and the steps are revealed one at a time." />
+      <PageHead title="Solve" sub="Learn the method, not just the answer. Numbers come from a calculator, not from the AI, and are worked out a second way before they get a tick. Steps are revealed one at a time." />
       <div className="read stack">
         {topic && <button disabled={!!busy} onClick={newProblem} style={{ alignSelf: "flex-start" }}>Give me a problem on {topic}</button>}
         <div>
@@ -115,10 +116,10 @@ export function SolveView({ setId, topic }: { setId: string; /** From the study 
         <div className="read">
           <section className="section">
             <div className="row between">
-              <h2 style={{ margin: 0 }}>What you are given</h2>
-              {sol.verified ? <span className="badge ok"><Icon name="check" /> numbers from the calculator</span> : <span className="badge warn">{sol.answerCheck ? "some steps not checked" : "answer not checked: compare with your notes"}</span>}
+              <h2 style={{ margin: 0 }}>{sol.givens.length ? "What you are given" : "The problem"}</h2>
+              {sol.verified ? <span className="badge ok"><Icon name="check" /> numbers from the calculator</span> : <span className="badge warn">{sol.reasoned ? "worked out in words: no calculator checked this" : sol.answerCheck ? "not confirmed: check the steps" : "answer not checked: compare with your notes"}</span>}
             </div>
-            <table className="table" style={{ margin: "10px 0 14px" }}>
+            {sol.givens.length > 0 && <table className="table" style={{ margin: "10px 0 14px" }}>
               <tbody>
                 {sol.givens.map((g, i) => (
                   <tr key={i}>
@@ -128,7 +129,7 @@ export function SolveView({ setId, topic }: { setId: string; /** From the study 
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table>}
             <p><strong>Find</strong> <Md text={sol.find} inline /></p>
             {shown === 0 && !verdict && <p className="muted">Try it yourself first. Reveal help only when you need it.</p>}
           </section>
@@ -160,8 +161,8 @@ export function SolveView({ setId, topic }: { setId: string; /** From the study 
               )}
             </form>
             {verdict && (
-              <p className={`notice ${verdict.ok ? "" : "bad"}`} aria-live="polite">
-                {verdict.ok ? "Correct." : `Not yet. ${verdict.reason ?? ""} Try again, or check your working below.`}
+              <p className={`notice ${verdict.ok ? "" : verdict.unsure ? "warn" : "bad"}`} aria-live="polite">
+                {verdict.ok ? `Correct. ${verdict.reason ?? ""}` : verdict.unsure ? verdict.reason : `Not yet. ${verdict.reason ?? ""} Try again, or check your working below.`}
               </p>
             )}
           </div>

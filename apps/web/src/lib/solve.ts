@@ -1,7 +1,9 @@
 import { z } from "zod";
 import { chatJson, type ProviderConfig } from "./llm/providers";
-import { compute, symbolicEqual, type Computed } from "./math/engine";
-import { checkAgainst, checkAnswer, checkEquation, latexToPlain, numbersIn, UnitCalculator, type CheckResult, type Quantity } from "./math/verify";
+import { compute, symbolicEqual } from "./math/engine";
+import { dialect, Program, type Value } from "./math/program";
+import { normalizeExpr, parseUnit } from "./math/units";
+import { checkAgainst, checkAnswer, checkEquation, closeEnough, latexToPlain, numbersIn, type CheckResult } from "./math/verify";
 
 /**
  * Solve: step-by-step working, engineering style (givens, formula,
@@ -12,6 +14,7 @@ import { checkAgainst, checkAnswer, checkEquation, latexToPlain, numbersIn, Unit
  */
 
 const SolveOut = z.object({
+  kind: z.enum(["calculation", "reasoning"]).default("calculation").describe("calculation: the answer is a number, a formula or a matrix. reasoning: a trace of an algorithm, code, SQL, a schedule, a proof, a design or an explanation"),
   problem: z.string().describe("The problem restated clearly"),
   givens: z.array(z.object({ symbol: z.string(), value: z.string().describe("Value with unit, e.g. 12 V"), meaning: z.string() })),
   find: z.string().describe("What to find"),
@@ -29,12 +32,12 @@ const SolveOut = z.object({
   final: z.object({
     names: z.array(z.string()).describe("LaTeX name of each value in the final answer, e.g. ['b_0', 'b_1']"),
     compute: z.string().optional().describe("The final answer from names defined in the steps, e.g. 'I' or '[b0, b1]'"),
-    unit: z.string().optional(),
+    unit: z.string().optional().describe("Unit of the answer, e.g. kW. One for each value when there are several: 'A, W'"),
     check: z.string().optional().describe("The same answer again in ONE line by a different or more direct route, using only numbers from the problem, e.g. 'inv([[2,1],[1,3]])' or '12 V / (6 kohm)'"),
     words: z.string().optional().describe("Only when the answer is not a value or formula: the answer in one sentence"),
   }),
 });
-type Raw = z.infer<typeof SolveOut>;
+type Raw = Omit<z.infer<typeof SolveOut>, "kind"> & { kind?: "calculation" | "reasoning" };
 
 /** Only what has to change. Writing the whole solution again takes a model on the student's computer 10 to 20 seconds. */
 const Patch = z.object({
@@ -84,10 +87,18 @@ export interface Solution {
   answerCheck: CheckResult | null;
   /** The answer's values, when there are several (a matrix, two roots). */
   answerValues?: number[];
+  /** The same values in the units the student sees. */
+  answerShown?: number[];
+  /** Several answers, measured in units. */
+  answerUnits?: boolean;
+  /** The unit a single answer is shown in. */
+  answerUnit?: string;
   /** A formula answer as plain text, for comparing with SymPy. */
   answerExpr?: string;
   /** True when the answer and every computed step came from the calculator. */
   verified: boolean;
+  /** Worked out in words: there was nothing for the calculator to do. */
+  reasoned?: boolean;
   /** Why not, in the calculator's words. For finding out what went wrong. */
   issues?: string[];
 }
@@ -98,11 +109,12 @@ const SYSTEM = `You solve engineering, maths, statistics and machine learning pr
 You do NOT do arithmetic. A calculator runs your "compute" and shows the result to the student, so never write a computed number yourself: write the formula and what goes into it, and stop before the equals sign of the result.
 
 "compute" is one of two kinds. Name each result, and use the names in later steps:
-1. With units: "I = 12 V / (2 kohm + 4 kohm)", then "P = I^2 * 4 kohm" (V, A, ohm, kohm, N, kN, m, mm, s, kg, Pa, MPa, J, W, deg). Units inside every number.
+1. With units: "I = 12 V / (2 kohm + 4 kohm)", then "P = I^2 * 4 kohm" (V, A, ohm, kohm, N, kN, m, mm, s, kg, Pa, MPa, J, W, deg, degC). Units inside every number, compound ones in brackets: "4186 J/(kg K)". Never convert units yourself: write "50 mm", not "50/1000". Take every value from the problem with its unit, and define constants you need: "g = 9.81 m/s^2". Several answers go in one list, "[I, P]", with "unit": "A, W".
 2. Without units, the maths language. Several lines are separated by ";", e.g. "A = [[4,1],[2,3]]; lam = eigenvals(A)".
    + - * / ^ and @ for matrix product, exp log (natural) log2 sqrt sin cos tan tanh sigmoid relu softmax abs sum prod mean median var std (divide by n: whole population, MLE) svar sstd (divide by n-1: estimates from a sample, t tests) tstat(data, mu) cov corr max min argmax; x[0] is the first item of a list
    matrices: det inv transpose trace rank rref eigenvals eigenvecs singvals solve_linear(A,b) lstsq(X,y) design(x) (adds the column of ones) dot norm cross outer hadamard conv(X,K) stationary(P) (Markov chain, rows are the current state)
    calculus: diff(f,x) diff(f,x,2) grad(f,[x,y]) hessian(f,[x,y]) jacobian subs(f,x,1,y,2) integrate(f,x) integrate(f,x,a,b) limit(f,x,a) solve(eq,x) (means eq = 0), several equations at once as "x, y = solve([x + y - 3, x - y - 1], [x, y])", taylor(f,x,0,2) (up to x^2) series_sum(f,k,1,n); oo is infinity
+   differential equations: dsolve(diff(y,x) + 2*y - exp(-x), y, x, [3]) (equation = 0, then y, x and the values y(0), y'(0), ...), laplace(f,t,s) inv_laplace(F,s,t)
    statistics: normal_pdf normal_cdf(x,mu,sd) normal_inv(p) binom_pmf(k,n,p) binom_cdf poisson_pmf(k,lam) factorial binomial entropy(p) (bits, takes counts too) kl(p,q) (nats) kl_normal(mu1,sd1,mu2,sd2) (between normals, takes standard deviations) cross_entropy(p,q)
 A function may be defined and called: "f(x) = x^3 - 2; df = diff(f, x); x1 = x0 - f(x0)/df(x0)". Lists are indexed from 0 with range(n): "sum(a[i]*b[i] for i in range(4))". corr(x, y) is the correlation. A sum over data may be written sum((x - mu)^2 for x in data).
 Nothing else exists: no other Python, no "from ... to", no words. Write integrals as integrate(f,x,a,b) and derivatives as diff(f,x). A name must be defined ("name = ...") before it is used, the values from the problem too. "final.compute" uses names from the steps, never a number you worked out. It holds everything the question asks for: two eigenvalues and a ratio are "[lam[0], lam[1], ratio]". "final.check" gets the same answer a second way, straight from the numbers in the problem, so that slips show up: use the built-in function when there is one.
@@ -132,7 +144,7 @@ export function linesOf(code: string): string[] {
 
 const near = (a: number, b: number) => Math.abs(a - b) <= Math.max(0.02 * Math.abs(b), 0.0051);
 /** "[0, 0.8]" is a number the model made up, not something to calculate. */
-export const isLiteral = (code: string) => /^(?:[A-Za-z]\w*\s*=(?!=))?[\s\d.,()[\]eE+-]*$/.test(code) && !/\d\s*[-+]\s*\d/.test(code);
+export const isLiteral = (code: string) => /\d/.test(code) && /^(?:[A-Za-z]\w*\s*=(?!=))?[\s\d.,()[\]eE+-]*$/.test(code) && !/\d\s*[-+]\s*\d/.test(code);
 
 const TEXTBOOK = [0, 1, 9.8, 9.81, 3.14, 3.1416, 8.314, 1.96, 1.645, 2.576];
 
@@ -216,17 +228,10 @@ export function typeset(text: string): string {
     .replace(/(?<![\w^$])([A-Za-z]+)_(\d{1,2}|[a-z])(?![\w^])/g, (all, word) => (word.length === 1 || isGreek(word) ? `$${nice(all)}$` : all));
 }
 
-interface Value {
-  latex: string;
-  numbers: number[];
-  text: string;
-  quantity?: Quantity;
-}
-
 /** The same numbers, in any order for a few roots, in order for a matrix. */
 function sameValue(a: Value, b: Value): boolean | null {
   if (a.numbers.length === 0 || b.numbers.length === 0) return null;
-  if (a.quantity && b.quantity && a.quantity.unit !== b.quantity.unit) return null;
+  if (a.quantity && b.quantity && a.quantity.unit !== b.quantity.unit) return a.quantity.unit && b.quantity.unit ? false : null;
   if (a.numbers.length !== b.numbers.length) return b.numbers.length === 1 || a.numbers.length === 1 ? null : false;
   const close = (x: number, y: number) => Math.abs(x - y) <= Math.max(0.01 * Math.abs(y), 1e-9);
   return a.numbers.every((x, i) => close(x, b.numbers[i])) || (a.numbers.length <= 4 && a.numbers.every((x) => b.numbers.some((y) => close(x, y))));
@@ -235,14 +240,16 @@ function sameValue(a: Value, b: Value): boolean | null {
 /** "w_0", "0" as "w_0 = 0": values of the problem, for steps that forget to name them. */
 export function givenLine(symbol: string, value: string): string | null {
   const name = symbol.replace(/[$\\{}\s]/g, "").replace(/^lambda/, "lam");
-  const v = value.replace(/\$/g, "").replace(/\\(?:,|;|text|mathrm)/g, "").replace(/Ω/g, "ohm").trim();
+  const v = normalizeExpr(value.replace(/\$/g, "").replace(/\\(?:,|;|text|mathrm)/g, " ").replace(/\\(?:times|cdot)/g, "*").replace(/\\Omega/g, "ohm").replace(/\^?\s*\{?\\circ\}?/g, " deg").replace(/\bdeg\s*C\b/g, "degC").replace(/[{}]/g, "")).replace(/(\d),(?=\d{3}\b)/g, "$1").replace(/\s+/g, " ").trim();
   // f(x) = ln(1+x), in the calculator's own notation.
   if (/^[A-Za-z]\w*\([A-Za-z]\w*(?:,[A-Za-z]\w*)*\)$/.test(name)) return /^[\w\s+*/^().-]+$/.test(v) && !/[A-Za-z]{2,} [A-Za-z]/.test(v) ? `${name} = ${v}` : null;
   if (!/^[A-Za-z]\w*$/.test(name)) return null;
   // The vector (1, 2, 3).
   if (/^\(\s*-?[\d.]+(?:\s*,\s*-?[\d.]+)+\s*\)$/.test(v)) return `${name} = [${v.slice(1, -1).trim()}]`;
   const plain = /^[-+]?\d+(?:\.\d+)?(?:e-?\d+)?(?:\s*\/\s*\d+(?:\.\d+)?)?(?:\s*[A-Za-zµ]+(?:\^?\d)?(?:\/[A-Za-z]+(?:\^?\d)?)?)?$/.test(v);
-  return plain || (/^\[[\s\d.,[\]eE+-]*\]$/.test(v) && v.length > 2) ? `${name} = ${v}` : null;
+  // "4186 J/kg K", "0.001 Pa s", "25 degC".
+  const measured = /^([-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)\s*([A-Za-z%/].*)$/.exec(v);
+  return plain || (measured && parseUnit(measured[2])) || (/^\[[\s\d.,[\]eE+-]*\]$/.test(v) && v.length > 2) ? `${name} = ${v}` : null;
 }
 
 /** Letters in a result that the problem never mentions: "f + x" for an f that nothing defines. */
@@ -278,56 +285,56 @@ interface Verified {
   problems: string[];
 }
 
-async function work(raw: Raw, asked: string): Promise<Verified> {
-  const problems: string[] = [];
-  const parts = [...raw.steps.map((s) => ({ code: s.compute, unit: s.unit })), { code: raw.final.compute, unit: raw.final.unit }, { code: raw.final.check, unit: raw.final.unit }].map((p) => ({ lines: p.code ? linesOf(p.code) : [], unit: p.unit }));
-  const named = new Set(parts.flatMap((p) => p.lines).flatMap((l) => /^\s*([A-Za-z]\w*)\s*=(?!=)/.exec(l)?.[1] ?? []));
+/** The values of the problem as calculator lines, for the names that no line sets itself. */
+function givenLines(raw: Raw, lines: string[], own: string[], say: (line: string) => string): string[] {
+  const named = new Set(lines.flatMap((l) => /^\s*([A-Za-z]\w*)\s*=(?!=)/.exec(l)?.[1] ?? []));
   // Functions last: they may use the other values.
   const givens = [...raw.givens].sort((a, b) => Number(a.symbol.includes("(")) - Number(b.symbol.includes("(")));
-  const extra = givens.flatMap((g) => {
-    const line = givenLine(g.symbol, g.value);
+  const out = givens.flatMap((g) => {
+    const line = givenLine(g.symbol, say(g.value));
     const [left = "", val = ""] = line?.split(" = ") ?? [];
     const name = left.replace(/\(.*/, "");
-    // Left alone when a step names it, or when it is the unknown of a derivative there (a one-line check keeps its own unknowns).
-    return line && !named.has(name) && !parts.slice(0, -1).some((p) => p.lines.some((l) => new RegExp(`\\b(?:diff|grad|solve|integrate|hessian)\\(.*,\\s*\\[?${name}\\b`).test(l))) ? [line, ...(name.includes("_") ? [`${name.replace(/_/g, "")} = ${val}`] : [])] : [];
+    // Left alone when it is the unknown of a derivative there (a one-line check keeps its own unknowns).
+    return line && !named.has(name) && !own.some((l) => new RegExp(`\\b(?:diff|grad|solve|integrate|hessian)\\(.*,\\s*\\[?${name}\\b`).test(l)) ? [say(line), ...(name.includes("_") ? [say(`${name.replace(/_/g, "")} = ${val}`)] : [])] : [];
   });
+  // Everybody uses g without saying what it is.
+  if (/(?<![\w.])g(?![\w(])/.test(lines.join(";").replace(/\d\s*g\b/g, "")) && ![...named].includes("g") && !out.some((l) => l.startsWith("g ="))) out.push("g = 9.81 m/s^2");
+  return out;
+}
+
+async function work(raw: Raw, asked: string): Promise<Verified> {
+  const problems: string[] = [];
+  const say = dialect(asked);
+  const parts = [...raw.steps.map((s) => ({ code: s.compute, unit: s.unit })), { code: raw.final.compute, unit: raw.final.unit }, { code: raw.final.check, unit: raw.final.unit }].map((p) => ({ lines: p.code ? linesOf(p.code).map(say) : [], unit: p.unit && say(`1 ${p.unit}`).slice(2) }));
+  const extra = givenLines(raw, parts.flatMap((p) => p.lines), parts.slice(0, -1).flatMap((p) => p.lines), say);
   const all = [...extra, ...parts.flatMap((p) => p.lines)].slice(0, 40); // the engine takes no more: MAX_STEPS in compute.py
-  const exact = all.length ? await compute(all) : null;
-  // "12 V": this problem has units, which SymPy does not follow.
-  const hasUnits = all.some((l) => /\d\s*(?:[kmMuµGn]?(?:V|A|W|N|J|Hz|F|H|Pa|C)|k?ohm|mm|cm|km|kg|deg|rad|m|s|K)\b/.test(l));
-  const calc = new UnitCalculator();
+  const program = await Program.start(all, asked, parts.map((p) => p.unit));
   // x in diff(f, x) or solve(eq, x) is an unknown on purpose.
-  const defined = new Set(all.flatMap((l) => [...l.matchAll(/,\s*\[?\s*([A-Za-z]\w*(?:\s*,\s*[A-Za-z]\w*)*)\s*\]?\s*(?=[,)])/g)].filter(() => /\b(?:solve|diff|grad|hessian|jacobian|integrate|limit|subs|taylor|series_sum)\(/.test(l)).flatMap((m) => m[1].split(/\s*,\s*/))));
+  const defined = new Set(all.flatMap((l) => [...l.matchAll(/,\s*\[?\s*([A-Za-z]\w*(?:\s*,\s*[A-Za-z]\w*)*)\s*\]?\s*(?=[,)])/g)].filter(() => /\b(?:solve|dsolve|laplace|inv_laplace|diff|grad|hessian|jacobian|integrate|limit|subs|taylor|series_sum)\(/.test(l)).flatMap((m) => m[1].split(/\s*,\s*/))));
   const given = new Set(raw.givens.filter((g) => /^[-+\d.[]/.test(g.value.trim())).map((g) => g.symbol.replace(/[$\\{}_]/g, "")));
-  let at = 0;
   const run = (p: { lines: string[]; unit?: string }, where: string, quiet = false): Value | null => {
     const problem = (text: string) => !quiet && problems.push(text);
     let value: Value | null = null;
-    for (const line of p.lines) {
-      const sym: Computed | null = exact?.[at++] ?? null;
-      const u = calc.run(line, p.unit);
-      value = null;
+    p.lines.forEach((line, i) => {
       const typed = quiet ? [] : typedNumbers(line, asked);
       if (typed.length) problem(`${where}: "${line}" contains ${typed.slice(0, 4).join(", ")}, which the problem does not give. Do not work numbers out yourself: write the calculation, e.g. "b = transpose(X) @ y".`);
-      const missing = hasUnits && u ? [] : undefinedNames(line, defined, given);
-      if (missing.length) {
-        problem(`${where}: "${line}" uses ${missing.join(", ")}, which no earlier step defines. Write "${missing[0]} = ..." in the step that works it out or takes it from the problem.`);
-        continue;
-      }
-      if (u && (hasUnits || !sym?.ok)) value = { latex: `\\text{${u.text}}`, text: u.text, numbers: [u.quantity.value], quantity: u.quantity };
-      else if (sym?.ok) value = { latex: sym.latex, text: sym.text, numbers: sym.numbers, quantity: sym.numbers.length === 1 ? { value: sym.numbers[0], unit: "" } : undefined };
-      else problem(`${where}: the calculator could not run "${line}"${sym && !sym.ok ? `: ${sym.error}` : ""}.`);
+      const r = program.next(line, i === p.lines.length - 1 ? p.unit : undefined, (l) => undefinedNames(l, defined, given));
+      value = r.value;
+      if (r.missing.length) problem(`${where}: "${line}" uses ${r.missing.join(", ")}, which no earlier step defines. Write "${r.missing[0]} = ..." in the step that works it out or takes it from the problem.`);
+      else if (r.problem) problem(`${where}: ${r.problem}.`);
       // A name whose line failed stays undefined, or it would pass for an unknown.
       if (value) for (const n of /^\s*([A-Za-z]\w*(?:\s*,\s*[A-Za-z]\w*)*)\s*=(?!=)/.exec(line)?.[1].split(",") ?? []) defined.add(n.trim());
-    }
+    });
     return value;
   };
 
   run({ lines: extra }, "Given", true);
   const steps: SolveStep[] = raw.steps.map((s, i) => {
     const where = `Step ${i + 1} (${s.title})`;
+    const before = problems.length;
     const v = run(parts[i], where);
-    let check: CheckResult | null = v ? { ok: true, computed: v.quantity } : null;
+    const mistake = problems.length > before ? problems.slice(before).find((p) => /comes out|mixes numbers/.test(p)) : undefined;
+    let check: CheckResult | null = v ? (mistake ? { ok: false, reason: "The units of this step do not add up, so do not rely on its number." } : { ok: true, computed: v.quantity }) : null;
     // Any arithmetic the model wrote out anyway has to hold.
     for (const m of s.explain.matchAll(/\$\$?([^$]+)\$\$?/g)) {
       const eq = checkEquation(m[1]);
@@ -343,7 +350,7 @@ async function work(raw: Raw, asked: string): Promise<Verified> {
   const code = raw.final.compute;
   const last = parts.at(-2)!;
   const ran = run(last, "Final answer");
-  const circular = ran !== null && ran.text === code?.trim();
+  const circular = ran !== null && ran.formula !== undefined && ran.text === code?.trim();
   if (circular)
     problems.push(`Final answer: "${code}" is not defined in any step. Write "${code} = ..." in the step that works it out.`);
   const v = circular ? null : ran;
@@ -352,14 +359,17 @@ async function work(raw: Raw, asked: string): Promise<Verified> {
   if (!code && (!raw.final.words || /\d/.test(raw.final.words))) problems.push('Final answer: "final.compute" is missing.');
   // The unknowns of solve() are what was asked for, so they cannot be part of the answer.
   const unknowns = new Set(all.flatMap((l) => [...l.matchAll(/\bsolve\(.*,\s*\[?\s*([A-Za-z]\w*(?:\s*,\s*[A-Za-z]\w*)*)\s*\]?\s*\)/g)].flatMap((m) => m[1].split(/\s*,\s*/))));
-  const open = v && !v.quantity?.unit ? [...unknowns].filter((n) => new RegExp(`(?<!\\w)${n}(?!\\w)`).test(v.text)) : [];
+  const letters = v?.formula ?? "";
+  const open = letters ? [...unknowns].filter((n) => new RegExp(`(?<!\\w)${n}(?!\\w)`).test(letters)) : [];
   if (open.length) problems.push(`Final answer: it still contains ${open.join(", ")} instead of a value. Keep what solve finds under those names: "${[...unknowns].join(", ")} = solve([...], [${[...unknowns].join(", ")}])".`);
   // "v" is still in the answer although the problem says v = 0.5.
-  const left = v ? raw.givens.map((g) => givenLine(g.symbol, g.value)?.split(" = ") ?? []).filter(([n]) => n && new RegExp(`(?<!\\w)${n}(?!\\w)`).test(v.text) && !v.quantity?.unit) : [];
+  const left = v ? raw.givens.map((g) => givenLine(g.symbol, g.value)?.split(" = ") ?? []).filter(([n]) => n && new RegExp(`(?<!\\w)${n}(?!\\w)`).test(letters)) : [];
   if (left.length) problems.push(`Final answer: it still contains ${left.map(([n]) => n).join(", ")}. Put in the value from the problem, e.g. subs(${code}, ${left[0][0]}, ${left[0][1]}).`);
-  const stray = v && !v.quantity && /\d/.test(asked) ? strayNames(v.text, asked) : [];
+  // y(t), F(s): the answer to a differential equation is a function, of a letter the problem may not name.
+  const ofFunction = /differential|laplace|transform|\bdy\b|y''?|[a-z]\([a-z]\)/i.test(asked);
+  const stray = letters && /\d/.test(asked) ? strayNames(letters, asked).filter((n) => !(ofFunction && /^[txs]$/.test(n))) : [];
   if (stray.length) problems.push(`Final answer: it contains ${stray.join(", ")}, which neither the problem nor a step defines. Write "${stray[0]} = ..." first.`);
-  const fixed = v && !v.quantity?.unit ? fixedNames(asked).filter((n) => new RegExp(`(?<!\\w)${n}(?!\\w)`).test(v.text)) : [];
+  const fixed = letters ? fixedNames(asked).filter((n) => new RegExp(`(?<!\\w)${n}(?!\\w)`).test(letters)) : [];
   if (fixed.length && !left.length) problems.push(`Final answer: it still contains ${fixed.join(", ")}, but the problem gives their values. Use subs(...) with those values.`);
   if (v && v.numbers.length === 1 && wantsSeveral(asked)) problems.push('Final answer: the question asks for more than one value. Put all of them in final.compute, e.g. "[w_opt, J_min]".');
   // The second route has to arrive at the same place.
@@ -373,7 +383,7 @@ async function work(raw: Raw, asked: string): Promise<Verified> {
   if (v) {
     answer =
       v.numbers.length > 1 && names.length === v.numbers.length
-        ? `$${names.map((n, i) => `${n} = ${Number(v.numbers[i].toPrecision(5))}`).join(",\\; ")}$`
+        ? `$${names.map((n, i) => `${n} = ${v.items?.[i] ?? Number(v.numbers[i].toPrecision(5))}`).join(",\\; ")}$`
         : `$${names.length === 1 && !WORKING_NAME.test(names[0]) ? `${names[0]} = ` : ""}${airy(v.latex)}$`;
   }
   return {
@@ -387,7 +397,10 @@ async function work(raw: Raw, asked: string): Promise<Verified> {
       answer: answer.trim() || steps.at(-1)?.result || steps.at(-1)?.explain || "",
       answerCheck: honest ? { ok: true, computed: v.quantity } : null,
       answerValues: honest && v.numbers.length > 1 ? v.numbers : undefined,
-      answerExpr: honest && v.numbers.length === 0 ? v.text : undefined,
+      answerShown: honest && v.numbers.length > 1 ? v.shown : undefined,
+      answerUnits: honest && v.items !== undefined ? true : undefined,
+      answerUnit: honest ? v.unit : undefined,
+      answerExpr: honest && v.formula ? v.formula : undefined,
       verified: honest && steps.every((s) => s.check === null || s.check.ok) && problems.length === 0,
       ...(problems.length > 0 && { issues: problems }),
     },
@@ -398,14 +411,35 @@ const Route = z.object({
   compute: z.string().describe("The whole calculation, lines separated by ';', ending with the line that gives everything the question asks for"),
 });
 
+/** What a calculation came to: numbers in SI, or a formula. */
+interface Result {
+  numbers: number[];
+  /** The numbers as shown, for a route that worked without units. */
+  shown?: number[];
+  formula?: string;
+}
+
 /** Every value of the shorter list is in the longer one. */
 export function agrees(a: number[], b: number[]): boolean {
   const [few, many] = a.length <= b.length ? [a, b] : [b, a];
-  return few.length > 0 && few.every((x) => many.some((y) => Math.abs(x - y) <= Math.max(0.01 * Math.abs(y), 1e-6)));
+  return few.length > 0 && few.every((x) => many.some((y) => Math.abs(x - y) <= Math.max(0.01 * Math.abs(y), 1e-12)));
 }
 
+/** The same answer, reached twice. Formulas are compared by SymPy, piece by piece. */
+async function sameResult(a: Result, b: Result): Promise<boolean> {
+  if (!a.formula && !b.formula) return agrees(a.numbers, b.numbers) || (a.shown !== undefined && agrees(a.shown, b.numbers)) || (b.shown !== undefined && agrees(a.numbers, b.shown));
+  if (!a.formula || !b.formula) return false;
+  const pieces = (t: string) => t.replace(/[[\]]/g, "").split(/,(?![^(]*\))/).map((x) => x.trim()).filter(Boolean);
+  const [x, y] = [pieces(a.formula), pieces(b.formula)];
+  if (x.length !== y.length || x.length > 9) return false;
+  for (let i = 0; i < x.length; i++) if (x[i] !== y[i] && (await symbolicEqual(x[i], y[i])) !== true) return false;
+  return true;
+}
+
+type Vote = Result & { code: string; says: string };
+
 /** The problem worked out again from nothing, without seeing the first solution. */
-async function anotherRoute(cfg: ProviderConfig, problem: string, temperature: number, signal?: AbortSignal): Promise<{ code: string; numbers: number[] } | null> {
+async function anotherRoute(cfg: ProviderConfig, raw: Raw, problem: string, temperature: number, signal?: AbortSignal): Promise<Vote | null> {
   try {
     const { compute: code } = await chatJson(
       cfg,
@@ -416,10 +450,18 @@ async function anotherRoute(cfg: ProviderConfig, problem: string, temperature: n
       Route,
       { think: false, temperature, signal, maxTokens: SHORT },
     );
-    const lines = linesOf(code);
-    if (lines.some((l) => typedNumbers(l, problem).length)) return null;
-    const out = (await compute(lines))?.at(-1);
-    return out?.ok && out.numbers.length ? { code, numbers: out.numbers } : null;
+    const say = dialect(problem);
+    const lines = linesOf(code).map(say);
+    if (!lines.length || lines.some((l) => typedNumbers(l, problem).length)) return null;
+    const all = [...givenLines(raw, lines, lines, say), ...lines].slice(0, 40);
+    const program = await Program.start(all, problem, [raw.final.unit]);
+    let last: Value | null = null;
+    all.forEach((l, i) => (last = program.next(l, i === all.length - 1 ? raw.final.unit && say(`1 ${raw.final.unit}`).slice(2) : undefined, () => []).value));
+    const v = last as Value | null;
+    if (!v || (!v.numbers.length && !v.formula)) return null;
+    // A name that came back as itself was never worked out.
+    if (v.formula && /^\[?\s*[A-Za-z]\w*\s*\]?$/.test(v.formula)) return null;
+    return { code, numbers: v.numbers, shown: v.shown, formula: v.formula, says: v.text };
   } catch (e) {
     if (signal?.aborted) throw e;
     return null;
@@ -431,21 +473,27 @@ async function anotherRoute(cfg: ProviderConfig, problem: string, temperature: n
  * is worked out again from scratch; when that disagrees, two more tries vote,
  * and the solution gets one chance to put itself right.
  */
-async function crossCheck(cfg: ProviderConfig, problem: string, best: Verified, redo: (note: string) => Promise<Verified | null>, follow: (code: string) => Promise<Verified>, signal?: AbortSignal, onStage: (text: string) => void = () => {}): Promise<Verified> {
-  const values = (v: Verified) => v.solution.answerValues ?? (v.solution.answerCheck?.computed && !v.solution.answerCheck.computed.unit ? [v.solution.answerCheck.computed.value] : []);
-  const mine = values(best);
+async function crossCheck(cfg: ProviderConfig, raw: Raw, problem: string, best: Verified, redo: (note: string) => Promise<Verified | null>, follow: (code: string) => Promise<Verified>, signal?: AbortSignal, onStage: (text: string) => void = () => {}): Promise<Verified> {
+  const result = ({ solution: s }: Verified): Result | null => {
+    const one = s.answerCheck?.computed;
+    if (s.answerExpr) return { numbers: [], formula: s.answerExpr };
+    if (s.answerValues) return { numbers: s.answerValues, shown: s.answerShown };
+    return one ? { numbers: [one.value] } : null;
+  };
+  const mine = result(best);
   const broken = (v: Verified) => v.problems.filter((p) => !p.startsWith(ROUTES));
   /** The whole solution once more, for what a correction of single lines did not cure. */
-  const rewritten = async (right?: number[]): Promise<Verified> => {
+  const rewritten = async (right?: Result): Promise<Verified> => {
     if (!broken(best).length) return best;
     onStage("Writing the steps again, without the mistake…");
     const next = await redo(best.problems.slice(0, 8).join("\n"));
     if (!next || (best.solution.answerCheck && !next.solution.answerCheck)) return best;
-    if (right && !(agrees(values(next), right) && values(next).length >= right.length)) return best;
+    const now = result(next);
+    if (right && !(now && (await sameResult(now, right)) && now.numbers.length >= right.numbers.length)) return best;
     return next.problems.length < best.problems.length ? next : best;
   };
-  // Formulas and values with units have their own checks.
-  if (mine.length === 0 && (best.solution.answerCheck || best.problems.length === 0)) return rewritten();
+  // An answer in words: nothing to calculate twice.
+  if (!mine && best.problems.length === 0) return best;
   // A fresh calculation that agrees outvotes a second route that did not.
   const settled = (v: Verified): Verified => {
     const problems = v.problems.filter((p) => !p.startsWith(ROUTES));
@@ -457,19 +505,19 @@ async function crossCheck(cfg: ProviderConfig, problem: string, best: Verified, 
   const unsure = (issue: string): Verified => ({ problems: [...best.problems, issue], solution: { ...best.solution, verified: false, issues: [...best.problems, issue] } });
   // Without the engine no second calculation can run: do not spend three more answers from the model to find that out.
   if (!(await compute(["1"]))) return best.problems.length ? rewritten() : unsure("The maths engine is not running, so nothing confirms this one.");
-  const votes: { code: string; numbers: number[] }[] = [];
+  const votes: Vote[] = [];
   let careful: (typeof votes)[number] | undefined;
   for (const temperature of [0.2, 0.7, 0.9]) {
     onStage(votes.length ? "The two ways disagree. Working it out once more…" : "Working it out a second way, to be sure…");
-    const vote = await anotherRoute(cfg, problem, temperature, signal);
+    const vote = await anotherRoute(cfg, raw, problem, temperature, signal);
     if (!vote) continue;
     // One value of the two that were asked for is not the whole answer.
-    if (mine.length >= vote.numbers.length && agrees(mine, vote.numbers)) return settled(await rewritten(vote.numbers));
-    careful = votes.find((v) => agrees(v.numbers, vote.numbers));
+    if (mine && mine.numbers.length >= vote.numbers.length && (await sameResult(mine, vote))) return settled(await rewritten(vote));
+    for (const v of votes) if (await sameResult(v, vote)) careful = v;
     if (careful) break;
     votes.push(vote);
   }
-  if (!careful && votes.length && !mine.length) {
+  if (!careful && votes.length && !mine) {
     // One calculation that ran is worth more than steps without a result.
     const shown = await follow(votes[0].code);
     const issue = "Only one calculation gave a result, so nothing confirms it.";
@@ -477,15 +525,15 @@ async function crossCheck(cfg: ProviderConfig, problem: string, best: Verified, 
   }
   // The check inside the solution often repeats its own mistake, so it does not count as a second calculation.
   if (!careful && !votes.length) return best.problems.length ? rewritten() : unsure("A second, separate calculation did not succeed, so nothing confirms this one.");
-  if (!careful) return unsure(`Working it out again gave something else: ${votes.map((v) => v.numbers.slice(0, 6).join(", ")).join("; ")}.`);
+  if (!careful) return unsure(`Working it out again gave something else: ${votes.map((v) => v.says.slice(0, 80)).join("; ")}.`);
   onStage("Writing the steps again, without the mistake…");
-  const next = await redo(`Working the problem out independently gives ${careful.numbers.slice(0, 9).map((n) => Number(n.toPrecision(6))).join(", ")}, with this calculation:\n${careful.code}\n${mine.length ? `Your steps give ${mine.slice(0, 9).join(", ")}.` : "Your steps give no value."} Two separate attempts got this, so your steps are probably wrong. Write the steps so that they follow this calculation, and explain each one.${broken(best).length ? `\n${broken(best).slice(0, 4).join("\n")}` : ""}`);
-  const whole = next && (values(next).length >= careful.numbers.length || !wantsSeveral(problem));
-  if (next && whole && agrees(values(next), careful.numbers) && next.problems.every((p) => p.startsWith(ROUTES))) return settled(next);
+  const next = await redo(`Working the problem out independently gives ${careful.says.slice(0, 200)}, with this calculation:\n${careful.code}\n${mine ? `Your steps give ${mine.formula ?? (mine.shown ?? mine.numbers).slice(0, 9).join(", ")}.` : "Your steps give no value."} Two separate attempts got this, so your steps are probably wrong. Write the steps so that they follow this calculation, and explain each one.${broken(best).length ? `\n${broken(best).slice(0, 4).join("\n")}` : ""}`);
+  const now = next && result(next);
+  if (next && now && (now.numbers.length >= careful.numbers.length || !wantsSeveral(problem)) && (await sameResult(now, careful)) && next.problems.every((p) => p.startsWith(ROUTES))) return settled(next);
   // Two calculations made separately agree: show theirs rather than steps that lead elsewhere.
   const plain = await follow(careful.code);
   if (plain.problems.length === 0) return plain;
-  return unsure(`Two independent calculations give ${careful.numbers.slice(0, 9).join(", ")} instead, from "${careful.code}".`);
+  return unsure(`Two independent calculations give ${careful.says.slice(0, 200)} instead, from "${careful.code}".`);
 }
 
 export async function solveProblem(cfg: ProviderConfig, problem: string, context = "", signal?: AbortSignal, onStage: (text: string) => void = () => {}): Promise<Solution> {
@@ -494,7 +542,11 @@ export async function solveProblem(cfg: ProviderConfig, problem: string, context
     { role: "system" as const, content: SYSTEM + (context ? `\n\nPassages from the student's material, for notation only when relevant:\n${context}` : "") },
     { role: "user" as const, content: problem },
   ];
-  let raw = await chatJson(cfg, messages, SolveOut, { think: false, signal });
+  let raw: Raw = await chatJson(cfg, messages, SolveOut, { think: false, signal });
+  if (raw.kind === "reasoning") {
+    const thought = await reasoned(cfg, problem, context, signal, onStage);
+    if (thought) return thought;
+  }
   let best = await work(raw, problem);
   const redo = async (notes: string): Promise<{ raw: Raw; result: Verified } | null> => {
     const fixed = await chatJson(
@@ -547,33 +599,101 @@ export async function solveProblem(cfg: ProviderConfig, problem: string, context
     const steps = (name || lines.length === 0 ? [...lines, last] : lines).map((l, i) => ({ title: `Line ${i + 1} of the calculation`, explain: i === 0 ? raw.concept : "", compute: l }));
     return work({ ...raw, steps, final: { names: [], compute: name ?? last } }, problem);
   };
-  return (await crossCheck(cfg, problem, best, async (note) => (await redo(note))?.result ?? null, follow, signal, onStage)).solution;
+  const checked = (await crossCheck(cfg, raw, problem, best, async (note) => (await redo(note))?.result ?? null, follow, signal, onStage)).solution;
+  // Nothing the calculator could use came out of it: thinking beats a broken calculation.
+  return checked.answerCheck || (checked.verified && !checked.issues) ? checked : ((await reasoned(cfg, problem, context, signal, onStage)) ?? checked);
+}
+
+const Reasoned = z.object({
+  problem: z.string().describe("The problem restated clearly"),
+  find: z.string().describe("What to find"),
+  concept: z.string().describe("The key idea or method, in one sentence (this is the first hint)"),
+  steps: z.array(z.object({ title: z.string(), explain: z.string().describe("Markdown: the work of this step in full: the table, trace, query or argument, with its result") })).min(1),
+  answer: z.string().describe("Markdown: the complete final answer, with every value or the whole query or code that was asked for"),
+});
+
+/** Traces, SQL, proofs and schedules: nothing to calculate, so the model takes its time, and the page says that no calculator checked it. */
+async function reasoned(cfg: ProviderConfig, problem: string, context: string, signal: AbortSignal | undefined, onStage: (text: string) => void): Promise<Solution | null> {
+  onStage("This one needs reasoning rather than a calculator. Thinking it through…");
+  try {
+    const r = await chatJson(
+      cfg,
+      [
+        { role: "system", content: `You solve problems step by step like a good textbook. Show the work itself in every step: the filled-in table of a dynamic programme, the timeline of a schedule, the running query, each line of a proof. Do sums one at a time and check the final answer against the problem before you give it. At most 8 steps. LaTeX between $ signs for maths, fenced blocks for code and SQL, Markdown tables for traces.${context ? `\n\nPassages from the student's material, for notation only when relevant:\n${context}` : ""}` },
+        { role: "user", content: problem },
+      ],
+      Reasoned,
+      { think: true, signal },
+    );
+    return { problem: r.problem, givens: [], find: r.find, concept: typeset(r.concept), steps: r.steps.map((s) => ({ ...s, check: null })), answer: r.answer, answerCheck: null, verified: false, reasoned: true };
+  } catch (e) {
+    if (signal?.aborted) throw e;
+    return null;
+  }
+}
+
+export interface AnswerVerdict {
+  ok: boolean;
+  reason?: string;
+  /** Neither right nor wrong: it could not be compared, or our own answer is not certain. */
+  unsure?: boolean;
+}
+
+const UNSURE = "My own answer to this one is not confirmed, so compare the steps before you change yours.";
+
+/** What is off about a value, without giving the right one away. */
+function slip(expected: number, given: number): string {
+  if (closeEnough(-expected, given)) return "Check the sign.";
+  const ratio = Math.abs(given / expected);
+  const power = Math.round(Math.log10(ratio));
+  if (Number.isFinite(power) && power !== 0 && closeEnough(ratio, 10 ** power)) return "The digits are right but the size is not. Check the units and prefixes.";
+  return "That is not the value the steps lead to.";
 }
 
 /** Check a student's final answer: numbers with units, lists and matrices, or algebra via SymPy. */
-export async function checkFinalAnswer(solution: Solution, given: string): Promise<{ ok: boolean; reason?: string }> {
+export async function checkFinalAnswer(solution: Solution, given: string): Promise<AnswerVerdict> {
+  const v = await compareAnswer(solution, given);
+  // Calling a right answer wrong is worse than saying "I am not sure".
+  return v.ok || solution.verified || v.unsure ? v : { ok: false, unsure: true, reason: `That is not what my steps give. ${UNSURE}` };
+}
+
+async function compareAnswer(solution: Solution, given: string): Promise<AnswerVerdict> {
+  if (solution.reasoned) return { ok: false, unsure: true, reason: "This answer is in words, so I cannot check it automatically. Compare it with the last step." };
   const values = solution.answerValues;
   if (values && values.length > 1) {
     const mine = numbersIn(given);
-    if (mine.length < values.length) return { ok: false, reason: `The answer has ${values.length} values and I can read ${mine.length} in yours.` };
-    const inOrder = values.every((v, i) => near(mine[i], v));
-    const anyOrder = mine.length === values.length && values.every((v) => mine.some((x) => near(x, v))) && mine.every((x) => values.some((v) => near(x, v)));
-    // The order matters in a matrix, not for two roots.
-    if (inOrder || (anyOrder && values.length <= 3)) return { ok: true };
-    const right = values.filter((v, i) => near(mine[i], v)).length;
+    if (mine.length < values.length) return { ok: false, unsure: true, reason: `The answer has ${values.length} values and I can read ${mine.length} in yours. Write all of them, separated by commas.` };
+    const match = (want: number[]) => {
+      const close = (x: number, y: number) => (solution.answerUnits ? closeEnough(x, y) : near(x, y));
+      const inOrder = want.every((v, i) => close(mine[i], v));
+      const anyOrder = mine.length === want.length && want.every((v) => mine.some((x) => close(x, v))) && mine.every((x) => want.some((v) => close(x, v)));
+      // The order matters in a matrix, not for two roots.
+      return inOrder || (anyOrder && want.length <= 3);
+    };
+    if (match(values) || (solution.answerShown && match(solution.answerShown))) return { ok: true };
+    const right = values.filter((v, i) => near(mine[i], v) || (solution.answerShown && near(mine[i], solution.answerShown[i]))).length;
     return { ok: false, reason: `${right} of the ${values.length} values are right.` };
   }
   // Compare with the calculator's value when there is one, not the model's wording.
-  const verified = solution.answerCheck?.ok ? solution.answerCheck.computed : undefined;
-  const numeric: CheckResult = solution.answerExpr ? { ok: false, reason: "Could not compare as a number" } : verified ? checkAgainst(verified, given) : checkAnswer(solution.answer, given);
+  const expected = solution.answerCheck?.ok ? solution.answerCheck.computed : undefined;
+  const numeric: CheckResult = solution.answerExpr ? { ok: false, reason: "Could not compare as a number" } : expected ? checkAgainst(expected, given) : checkAnswer(solution.answer, given);
   if (numeric.ok) return { ok: true };
-  if (numeric.reason?.startsWith("Could not")) {
-    const side = (t: string) => latexToPlain(t).replace(/^[^=]*=\s*/, "");
-    const sym = await symbolicEqual(solution.answerExpr ?? side(solution.answer), side(given));
-    if (sym !== null) return sym ? { ok: true } : { ok: false, reason: "That expression is not equivalent to the answer." };
-    return { ok: false, reason: "I could not check that automatically. Compare it with the answer in the last step." };
+  if (numeric.computed && numeric.claimed) {
+    const [want, got] = [numeric.computed, numeric.claimed];
+    const unit = parseUnit(solution.answerUnit);
+    if (unit && !got.unit) {
+      // A bare number is meant in the unit the answer is shown in.
+      const shown = (want.value - (unit.celsius ? 273.15 : 0)) / unit.factor;
+      if (closeEnough(shown, got.value)) return want.unit ? { ok: true, reason: `Write the unit too: ${unit.label}.` } : { ok: true };
+      return { ok: false, reason: slip(shown, got.value) };
+    }
+    if (want.unit !== got.unit) return { ok: false, reason: "The unit does not belong to what is asked for." };
+    return { ok: false, reason: slip(want.value, got.value) };
   }
-  return { ok: false, reason: numeric.reason };
+  const side = (t: string) => latexToPlain(t).replace(/^[^=]*=\s*/, "");
+  const sym = await symbolicEqual(solution.answerExpr ?? side(solution.answer), side(given));
+  if (sym !== null) return sym ? { ok: true } : { ok: false, reason: "That expression is not equivalent to the answer." };
+  return { ok: false, unsure: true, reason: "I could not check that automatically. Compare it with the answer in the last step." };
 }
 
 /* ---------- check handwritten or typed working ---------- */

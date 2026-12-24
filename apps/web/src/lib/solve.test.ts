@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { askedNames, fixedNames, strayNames, typeset, wantsSeveral, answerNames, checkFinalAnswer, givenLine, isLiteral, linesOf, nice, redactAnswers, solveProblem, type Solution, typedNumbers, undefinedNames } from "./solve";
-import { UnitCalculator } from "./math/verify";
+import { showQuantity, UnitCalculator } from "./math/units";
 
 describe("find-my-mistake never gives the answer away", () => {
   it("removes the verified values from issues and hints", () => {
@@ -31,8 +31,8 @@ describe("checking against the calculator", () => {
   });
   it("keeps units and names from step to step", () => {
     const c = new UnitCalculator();
-    expect(c.run("I = 12 V / (2 kohm + 4 kohm)", "mA")?.text).toBe("2 mA");
-    expect(c.run("P = I^2 * 4 kohm", "mW")?.text).toBe("16 mW");
+    expect(showQuantity(c.run("I = 12 V / (2 kohm + 4 kohm)", "mA").quantity!, "mA")).toBe("2 mA");
+    expect(showQuantity(c.run("P = I^2 * 4 kohm", "mW").quantity!, "mW")).toBe("16 mW");
   });
   it("marks answers with several values", async () => {
     const sol = { answer: "", answerValues: [5, 2], steps: [] } as unknown as Solution;

@@ -1,0 +1,176 @@
+import { compute, type Computed } from "./engine";
+import { parseUnit, readUnits, showQuantity, UndefinedName, UnitCalculator, unitList, type Quantity } from "./units";
+
+/**
+ * Runs the calculator lines of a solution. Values with units are worked out by
+ * the unit calculator; SymPy gets the same lines in SI numbers, for what that
+ * one cannot do (integrals, equations, matrices).
+ */
+
+export interface Value {
+  latex: string;
+  /** In SI. */
+  numbers: number[];
+  /** The same numbers in the units the student sees. */
+  shown: number[];
+  text: string;
+  quantity?: Quantity;
+  /** One piece of LaTeX per value, for an answer with several. */
+  items?: string[];
+  /** What SymPy found, as text, when the result still has letters in it. */
+  formula?: string;
+  /** The unit of the result, as shown. */
+  unit?: string;
+}
+
+export interface Outcome {
+  value: Value | null;
+  /** Names nothing defined. */
+  missing: string[];
+  /** Why the line cannot be trusted, in words the model can act on. */
+  problem?: string;
+}
+
+const HEAT = /°\s*C|\\circ|\bcelsius\b|\bdeg(?:rees?)?\s*C\b|\btemperature|\bheat(?:ed|ing)?\b/i;
+const CHEMISTRY = /\bpH\b|\bpK|\bK_?\{?[abw]\b|\bbuffer\b|\btitrat/i;
+
+/** What the letters of a line mean depends on the problem: C is a temperature in one and a charge in another. */
+export function dialect(problem: string): (line: string) => string {
+  const heat = HEAT.test(problem) && !/coulomb/i.test(problem);
+  const acid = CHEMISTRY.test(problem);
+  const comma = /\d,\d{1,2}(?!\d)/.test(problem) && !/\d\.\d/.test(problem);
+  return (line) => {
+    let s = line.replace(/(\d),(\d{3})(?=\s*[A-Za-z])/g, "$1$2");
+    if (heat) s = s.replace(/(\d\s*[A-Za-z]+\s*\/\s*\(?\s*(?:kg|g|mol|m\s*\^?\s*[23]|m)\s*[*·]?\s*)(?:°\s*|deg)?C\b/g, "$1K").replace(/(\d)\s*C\b(?!\s*\()/g, "$1 degC");
+    // "25 + 273.15" is a temperature in kelvin, whether or not it says so.
+    if (heat) s = s.replace(/(?<![\w.])(-?\d+(?:\.\d+)?)\s*(?:degC|K)?\s*\+\s*273(?:\.1[56]?)?(?![\d.])(?:\s*K\b)?/g, "$1 degC");
+    // pH and Ka tables take concentrations in mol/L as plain numbers.
+    if (acid) s = s.replace(/(\d)\s*(?:M|mol\s*\/\s*L|mol\s+L\^-1)\b/g, "$1");
+    // "0,25" where the problem writes decimals that way.
+    if (comma) s = s.replace(/^(\s*(?:[A-Za-z]\w*\s*=\s*)?\d+),(\d+)(\s*[A-Za-z].*)?$/, "$1.$2$3");
+    return s;
+  };
+}
+
+/** Units as maths. A plain \text{} cannot hold the ^ of m^2. */
+export function quantityLatex(text: string): string {
+  const m = /^(-?[\d.]+)(?:e([-+]?\d+))?(\s*)([\s\S]*)$/.exec(text);
+  if (!m) return `\\text{${text}}`;
+  const number = m[2] ? `${m[1]} \\times 10^{${Number(m[2])}}` : m[1];
+  if (!m[4]) return number;
+  if (m[4] === "°") return `${number}^\\circ`;
+  const unit = m[4].replace(/%/g, "\\%").replace(/°C/g, "^\\circ C").replace(/·|\s+/g, "\\cdot ").replace(/Ω/g, "\\Omega ").replace(/µ/g, "\\mu ").replace(/\^\(?(-?\d+(?:\.\d+)?)\)?/g, (_, p: string) => (p.length > 1 ? `^{${p}}` : `^${p}`));
+  return `${number}${m[4] === "%" ? "" : "\\ "}\\mathrm{${unit}}`;
+}
+
+function valueOf(quantities: Quantity[], unit: string | undefined): Value {
+  const units = unitList(unit, quantities.length);
+  const texts = quantities.map((q, i) => showQuantity(q, units[i]));
+  const items = texts.map(quantityLatex);
+  return {
+    latex: items.join(",\\; "),
+    items: items.length > 1 ? items : undefined,
+    numbers: quantities.map((q) => q.value),
+    shown: texts.map((t) => Number(/^-?[\d.]+(?:e[-+]?\d+)?/i.exec(t)?.[0] ?? NaN)),
+    text: texts.join(", "),
+    quantity: quantities.length === 1 ? quantities[0] : undefined,
+    unit: quantities.length === 1 ? texts[0].replace(/^-?[\d.]+(?:e[-+]?\d+)?\s*/i, "") || undefined : undefined,
+  };
+}
+
+const MIXED = /do not match|Unexpected type|plain number/;
+
+export class Program {
+  private calc = new UnitCalculator();
+  private at = 0;
+
+  private constructor(
+    private si: string[],
+    private exact: Computed[] | null,
+    /** This problem has units. */
+    readonly unitful: boolean,
+  ) {}
+
+  /** All lines at once: the engine answers them in one go. `asked` lists every unit the solution mentions. */
+  static async start(lines: string[], problem: string, asked: (string | undefined)[]): Promise<Program> {
+    const names = new Set(lines.flatMap((l) => /^\s*([A-Za-z]\w*)\s*=(?!=)/.exec(l)?.[1] ?? []));
+    const has = (n: string) => names.has(n);
+    // "2 m" in a sum over m is no metre: the problem or an answer has to have units too.
+    const unitful = lines.some((l) => safely(() => readUnits(l, has).hasUnits)) && (asked.some((u) => parseUnit(u)) || Boolean(safely(() => readUnits(problem).hasUnits)));
+    const first = new UnitCalculator();
+    const si = unitful ? lines.map((l) => safely(() => first.si(l)) ?? l) : lines;
+    const program = new Program(si, lines.length ? await compute(si) : null, unitful);
+    if (unitful) lines.forEach((l) => safely(() => program.calc.si(l)));
+    return program;
+  }
+
+  /** The next line. `unit` is what its result should be shown in. */
+  next(line: string, unit: string | undefined, undefinedIn: (line: string) => string[]): Outcome {
+    const plain = this.si[this.at] ?? line;
+    const sym = this.exact?.[this.at++] ?? null;
+    let why: unknown;
+    let found: Quantity[] | null = null;
+    try {
+      const r = this.calc.run(line, unit);
+      found = r.list ?? [r.quantity!];
+    } catch (e) {
+      why = e;
+    }
+    if (found && this.unitful) {
+      const value = valueOf(found, unit);
+      const units = unitList(unit, found.length);
+      const wrong = found.findIndex((q, i) => {
+        const want = parseUnit(units[i]);
+        return want !== null && want.unit !== q.unit;
+      });
+      const problem =
+        wrong < 0
+          ? undefined
+          : `"${line}" comes out ${found[wrong].unit ? `in ${showQuantity(found[wrong]).replace(/^\S+\s/, "")}` : "without a unit"}, not in ${units[wrong]}. Either the formula is wrong or a number is missing its unit. Write units inside every number`;
+      return { value, missing: [], problem };
+    }
+    const missing = undefinedIn(plain);
+    if (missing.length) return { value: null, missing };
+    if (this.unitful && why instanceof UndefinedName && !sym?.ok) return { value: null, missing: why.names };
+    if (sym?.ok) return this.exactly(line, sym, unit, why);
+    if (found) return { value: valueOf(found, unit), missing: [] };
+    return { value: null, missing: [], problem: `the calculator could not run "${line}"${sym && !sym.ok ? `: ${sym.error}` : why ? `: ${(why as Error).message}` : ""}` };
+  }
+
+  private exactly(line: string, sym: Extract<Computed, { ok: true }>, unit: string | undefined, why: unknown): Outcome {
+    const letters = /[A-Za-z]/.test(sym.text.replace(/\d(?:\.\d+)?e[-+]?\d+/g, ""));
+    const formula = letters ? sym.text : undefined;
+    const units = unitList(unit, sym.numbers.length).map((u) => parseUnit(u));
+    if (!sym.numbers.length || letters || !units.length || units.some((u) => !u)) {
+      if (this.unitful && !letters && sym.numbers.length === 1) this.remember(line, { value: sym.numbers[0], unit: "" });
+      const value: Value = { latex: sym.latex, text: sym.text, numbers: sym.numbers, shown: sym.numbers, formula, quantity: sym.numbers.length === 1 && !letters ? { value: sym.numbers[0], unit: "" } : undefined };
+      return { value, missing: [], problem: this.mixed(line, why) };
+    }
+    // Lines in SI give SI numbers. Without any units in the lines, the number already is in the unit asked for.
+    const quantities = sym.numbers.map((n, i): Quantity => {
+      const u = units[i]!;
+      if (u.label === "%") return { value: Math.abs(n) > 1.5 ? n / 100 : n, unit: "" };
+      return { value: this.unitful ? n : n * u.factor + (u.celsius ? 273.15 : 0), unit: u.unit };
+    });
+    if (quantities.length === 1) this.remember(line, quantities[0]);
+    return { value: valueOf(quantities, unit), missing: [], problem: this.mixed(line, why) };
+  }
+
+  private mixed(line: string, why: unknown): string | undefined {
+    if (!this.unitful || !why || /\b(?:max|min)\(/.test(line) || !MIXED.test((why as Error).message)) return undefined;
+    return `"${line}" mixes numbers with and without units, or different kinds of units. Write the unit inside every number, e.g. "(30 m/s)^2"`;
+  }
+
+  private remember(line: string, q: Quantity) {
+    const name = /^\s*([A-Za-z]\w*)\s*=(?!=)/.exec(line)?.[1];
+    if (name && this.unitful) this.calc.set(name, q);
+  }
+}
+
+function safely<T>(f: () => T): T | undefined {
+  try {
+    return f();
+  } catch {
+    return undefined;
+  }
+}

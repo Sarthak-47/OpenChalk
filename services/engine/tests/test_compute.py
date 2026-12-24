@@ -3,6 +3,7 @@ import math
 import pytest
 
 from openchalk_engine.compute import run_steps
+from openchalk_engine.mathcheck import equivalent
 from openchalk_engine.worker import TooSlow, Worker
 
 
@@ -174,3 +175,26 @@ def test_taylor_order_is_the_textbook_one():
     assert [s["ok"] for s in r] == [True, True]
     assert r[0]["text"] == "-x^2/2 + x"
     assert r[1]["text"] == "-x^3/6 + x"
+
+
+@pytest.mark.parametrize(
+    ("steps", "want"),
+    [
+        (["dsolve(diff(y,x) + 2*y - exp(-x), y, x, [3])"], "exp(-x) + 2*exp(-2*x)"),
+        (["dsolve(diff(y,t,2) + 4*diff(y,t) + 3*y, y, t, [1, 0])"], "3*exp(-t)/2 - exp(-3*t)/2"),
+        (["R = 10", "C = 1/1000", "dsolve(R*C*diff(v,t) + v - 5, v, t, [0])"], "5 - 5*exp(-100*t)"),
+        # Separating the variables here runs for minutes.
+        (["dsolve(diff(P,t) - 0.03*P*(1-P/100), P, t, [10])"], "100/(1 + 9*exp(-3*t/100))"),
+        (["F = (s+3)/(s^2+4*s+13)", "inv_laplace(F, s, t)"], "exp(-2*t)*(cos(3*t) + sin(3*t)/3)"),
+        (["laplace(exp(-3*t), t, s)"], "1/(s + 3)"),
+    ],
+)
+def test_differential_equations_and_laplace(steps, want):
+    got = run_steps(steps)[-1]
+    assert got["ok"], got
+    assert equivalent(got["text"], want)
+
+
+def test_dsolve_says_what_is_missing():
+    assert "no derivative" in run_steps(["dsolve(y, y, x)"])[0]["error"]
+    assert "2 starting" in run_steps(["dsolve(diff(y,x,2) + y, y, x, [1])"])[0]["error"]

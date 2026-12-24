@@ -1,4 +1,7 @@
-import { create, all, type MathJsInstance, type Unit } from "mathjs";
+import { create, all, type MathJsInstance } from "mathjs";
+import { evaluateQuantity, normalizeExpr, showQuantity, type Quantity } from "./units";
+
+export { evaluateQuantity, normalizeExpr, type Quantity };
 
 /**
  * Numbers are computed, not guessed. Every numeric step the tutor shows is
@@ -15,30 +18,7 @@ const blocked = ["import", "createUnit", "evaluate", "parse", "simplify", "deriv
 const safeParse = math.parse.bind(math);
 math.import(Object.fromEntries(blocked.map((name) => [name, () => { throw new Error(`${name} is disabled`); }])), { override: true });
 
-export interface Quantity {
-  value: number;
-  /** Unit string in SI base form, or "" when dimensionless. */
-  unit: string;
-}
-
-/** Common ways students and models write things that mathjs does not parse. */
-export function normalizeExpr(expr: string): string {
-  return expr
-    .replace(/×|·/g, "*")
-    .replace(/÷/g, "/")
-    .replace(/−/g, "-")
-    .replace(/\^\s*\(/g, "^(")
-    .replace(/(\d)\s*[xX]\s*10\^/g, "$1e")
-    .replace(/(\d)e\(?(-?\d+)\)?/g, "$1e$2")
-    .replace(/[Ω\u2126]/g, "ohm")
-    .replace(/°C/g, "degC")
-    .replace(/°/g, "deg")
-    .replace(/µ/g, "u")
-    .replace(/\bsqrt\b/g, "sqrt")
-    .trim();
-}
-
-/** Only plain numbers, units and these functions. Lists and ranges can eat all memory. */
+/** Only plain numbers and these functions. Lists and ranges can eat all memory. */
 const SCALAR = new Set("sqrt cbrt nthRoot exp log log2 log10 ln sin cos tan asin acos atan atan2 sinh cosh tanh sec csc cot abs sign pow max min round floor ceil factorial gamma erf hypot to".split(" "));
 
 function parseScalar(expr: string) {
@@ -49,22 +29,6 @@ function parseScalar(expr: string) {
     if (kind === "FunctionNode" ? !SCALAR.has(name) : !["ConstantNode", "SymbolNode", "OperatorNode", "ParenthesisNode"].includes(kind)) throw new Error(name ? `${name} is not available` : "Only plain numbers and units");
   });
   return node;
-}
-
-export function evaluateQuantity(expr: string): Quantity {
-  if (expr.length > 400) throw new Error("Expression too long");
-  return toQuantity(parseScalar(expr).compile().evaluate());
-}
-
-function toQuantity(result: unknown): Quantity {
-  if (typeof result === "number") return { value: result, unit: "" };
-  if (result && typeof result === "object" && "toSI" in result) {
-    const si = (result as Unit).toSI();
-    const value = si.toNumber();
-    const unit = si.formatUnits();
-    return { value, unit };
-  }
-  throw new Error("Not a number");
 }
 
 /** LaTeX a student or model might write, as an ordinary calculator expression. */
@@ -83,6 +47,7 @@ export function latexToPlain(latex: string): string {
     s = next;
   }
   return s
+    .replace(/\^\s*\(?\s*\\circ\s*\)?\s*(C\b)?/g, (_, c?: string) => (c ? " degC" : " deg"))
     .replace(/\\(?:cdot|times|ast)/g, "*")
     .replace(/\\div/g, "/")
     .replace(/\\(?:approx|simeq)|≈/g, "=")
@@ -279,10 +244,7 @@ export function checkAgainst(expected: Quantity, given: string, relTol = 0.02): 
   return { ok: true, computed: expected, claimed: g };
 }
 
-export function formatQuantity(q: Quantity): string {
-  const v = Math.abs(q.value) >= 1e5 || (Math.abs(q.value) < 1e-3 && q.value !== 0) ? q.value.toExponential(3) : Number(q.value.toPrecision(4)).toString();
-  return q.unit ? `${v} ${q.unit}` : v;
-}
+export const formatQuantity = (q: Quantity): string => showQuantity(q);
 
 /** Compile y = f(x). The variable may have any one-letter name (w, z, t...). */
 function curveOf(fn: string): (x: number) => number | null {
@@ -298,40 +260,6 @@ function curveOf(fn: string): (x: number) => number | null {
       return null;
     }
   };
-}
-
-/**
- * A unit calculator that remembers names: "I = 12 V / (6 kohm)", then
- * "I^2 * 4 kohm". Lines it cannot run give null.
- */
-export class UnitCalculator {
-  private scope: Record<string, unknown> = {};
-
-  run(line: string, unit?: string): { quantity: Quantity; text: string } | null {
-    const [, name, expr] = /^\s*(?:([A-Za-z]\w*)\s*=(?!=))?\s*([\s\S]+)$/.exec(line) ?? [];
-    if (!expr || expr.length > 400) return null;
-    try {
-      const v: unknown = parseScalar(expr).compile().evaluate({ ...this.scope });
-      if (name) this.scope[name] = v;
-      const quantity = toQuantity(v);
-      if (!Number.isFinite(quantity.value)) return null;
-      return { quantity, text: showIn(v, unit) ?? formatQuantity(quantity) };
-    } catch {
-      return null;
-    }
-  }
-}
-
-/** 0.003 A reads better as 3 mA: use the unit asked for when it fits. */
-function showIn(v: unknown, unit?: string): string | null {
-  const u = unit?.trim();
-  if (!u || typeof v === "number") return null;
-  try {
-    const n = (v as { toNumber: (u: string) => number }).toNumber(normalizeExpr(u));
-    return Number.isFinite(n) ? `${Number(n.toPrecision(5))} ${u.replace(/k?ohm/, (x) => (x === "kohm" ? "kΩ" : "Ω"))}` : null;
-  } catch {
-    return null;
-  }
 }
 
 export const valueAt = (fn: string, x: number): number | null => curveOf(fn)(x);
