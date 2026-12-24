@@ -2,13 +2,15 @@
 quiet moments, transcribe each piece on this computer, and group the text
 into timestamped passages.
 
-Decoding uses FFmpeg when it is installed (OPENCHALK_FFMPEG or on PATH);
-plain 16-bit WAV needs nothing extra. Temporary files go in the engine's own
+Decoding uses FFmpeg when it is installed (OPENCHALK_FFMPEG or on PATH), else
+PyAV, which the Windows app downloads with the voice; plain 16-bit WAV needs
+nothing extra. Temporary files go in the engine's own
 folder (OPENCHALK_TMP_DIR, default ./.tmp) and are deleted straight away.
 """
 
 from __future__ import annotations
 
+import io
 import os
 import shutil
 import subprocess
@@ -45,6 +47,8 @@ def decode(data: bytes, filename: str = "") -> np.ndarray:
             pass  # not 16-bit PCM: let FFmpeg try
     ffmpeg = ffmpeg_path()
     if not ffmpeg:
+        if (audio := decode_av(data)) is not None:
+            return audio
         raise AudioError(
             "To read this kind of file, install FFmpeg (ffmpeg.org) and restart the engine, "
             "or convert the recording to WAV first."
@@ -81,6 +85,32 @@ def decode(data: bytes, filename: str = "") -> np.ndarray:
         detail = out.stderr.decode(errors="replace").strip().splitlines()[-1:] or ["no audio track"]
         raise AudioError(f"Could not read the audio in this file ({detail[0][:160]}).")
     return np.frombuffer(out.stdout, dtype="<i2").astype(np.float32) / 32768
+
+
+def decode_av(data: bytes) -> np.ndarray | None:
+    """The same through PyAV, FFmpeg as a Python package. None when it is not installed."""
+    try:
+        import av
+    except ImportError:
+        return None
+    pieces = []
+    try:
+        with av.open(io.BytesIO(data)) as file:
+            if not file.streams.audio:
+                raise AudioError("Could not read the audio in this file (no audio track).")
+            to_mono = av.AudioResampler(format="s16", layout="mono", rate=RATE)
+            for packet in file.demux(audio=0):
+                try:
+                    frames = packet.decode()
+                except av.InvalidDataError:
+                    continue  # a damaged moment in the recording
+                pieces += [f.to_ndarray()[0] for frame in frames for f in to_mono.resample(frame)]
+            pieces += [f.to_ndarray()[0] for f in to_mono.resample(None)]
+    except av.FFmpegError as e:
+        raise AudioError(f"Could not read the audio in this file ({e.strerror}).") from e
+    if not pieces:
+        raise AudioError("Could not read the audio in this file (no sound in it).")
+    return np.concatenate(pieces).astype(np.float32) / 32768
 
 
 def resample(audio: np.ndarray, rate: int) -> np.ndarray:

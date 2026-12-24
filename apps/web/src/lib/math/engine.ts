@@ -16,9 +16,10 @@ export async function engineHealth(): Promise<{ ok: boolean; stt: boolean; tts: 
   }
 }
 
-export const NO_LOCAL_STT =
-  "Lecture recordings are transcribed on this computer by the OpenChalk engine with its speech model, which is not set up yet. " +
-  "Start the engine and add the Moonshine model (see the README, \"Local voice\"), or paste the transcript under Paste text.";
+export const NO_LOCAL_STT = process.env.OPENCHALK_DESKTOP
+  ? "Turning a recording into text needs the voice download. Get it once in Settings, under Voice, then add the recording again. Or paste the transcript under Paste text."
+  : "Lecture recordings are transcribed on this computer by the OpenChalk engine with its speech model, which is not set up yet. " +
+    "Start the engine and add the Moonshine model (see the README, \"Turn on checked maths and the private voice\"), or paste the transcript under Paste text.";
 
 /**
  * Transcribe a lecture recording on this computer. Returns timestamped

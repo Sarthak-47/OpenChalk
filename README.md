@@ -80,7 +80,9 @@ python3 -m venv .venv
 
 `get_models` downloads about 570 MB of speech models once. For checked maths only, use `pip install -e .` and skip that line. Settings shows which parts are running.
 
-Lecture recordings that are not WAV files also need [FFmpeg](https://ffmpeg.org) on your PATH (or set `OPENCHALK_FFMPEG`).
+In the Windows app there is nothing to install: press **Download the voice** in Settings (about 660 MB, once).
+
+From source, lecture recordings that are not WAV files also need [FFmpeg](https://ffmpeg.org) on your PATH (or set `OPENCHALK_FFMPEG`).
 
 ### With Docker
 

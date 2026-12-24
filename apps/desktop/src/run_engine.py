@@ -29,7 +29,7 @@ def _kernel32():
     return ctypes, wintypes, k
 
 
-def tie_children() -> object:
+def tie_children(memory: int) -> object:
     """Windows ends every process in the job when the last handle to it closes, which is when this process ends."""
     ctypes, w, k = _kernel32()
 
@@ -43,7 +43,7 @@ def tie_children() -> object:
 
     info = Extended()
     info.Basic.LimitFlags = 0x2000 | 0x200  # kill on close, job memory
-    info.JobMemoryLimit = 2 * 1024**3  # the same cap worker.py sets on Linux
+    info.JobMemoryLimit = memory
     job = k.CreateJobObjectW(None, None)
     if not (job and k.SetInformationJobObject(job, 9, ctypes.byref(info), ctypes.sizeof(info)) and k.AssignProcessToJobObject(job, k.GetCurrentProcess())):
         print("no job object:", ctypes.get_last_error(), file=sys.stderr)
@@ -79,7 +79,13 @@ class LaunchSecret:
 
 def main() -> None:
     cfg = json.loads(sys.stdin.readline())
-    job = tie_children() if sys.platform == "win32" else None
+    from pathlib import Path
+
+    from openchalk_engine import voice_pack
+
+    voice = bool(cfg.get("voice")) and voice_pack.activate(Path(cfg["voice"]))
+    # 2 GB is the cap worker.py sets on Linux; the voice and a long lecture need room beside that.
+    job = tie_children((6 if voice else 2) * 1024**3) if sys.platform == "win32" else None
     threading.Thread(target=follow, args=(cfg["parent"],), daemon=True).start()
 
     import uvicorn

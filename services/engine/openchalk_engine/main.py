@@ -16,6 +16,7 @@ import threading
 from typing import Annotated
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -97,7 +98,7 @@ async def transcribe(req: Request) -> dict:
         audio, rate = read_wav(data)
     except Exception as e:  # any bad upload is a 400
         raise HTTPException(400, "Send 16-bit WAV audio.") from e
-    return {"text": stt.transcribe(audio, rate)}
+    return {"text": await run_in_threadpool(stt.transcribe, audio, rate)}
 
 
 MAX_RECORDING = 500 * 1024 * 1024

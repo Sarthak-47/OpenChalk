@@ -9,6 +9,7 @@ const { PORT, HOME, ORIGIN, ENGINE_PORT, SECRET_HEADER } = require("./config.cjs
 const ollama = require("./ollama.cjs");
 const { hardware, chooseModel } = require("./hardware.cjs");
 const { checkForUpdate } = require("./updates.cjs");
+const voice = require("./voice.cjs");
 
 const t0 = performance.now();
 fs.mkdirSync(HOME, { recursive: true });
@@ -122,19 +123,26 @@ async function startServer() {
   throw new Error("The server took too long to start.");
 }
 
+const root = path.join(resources, "python");
+const exe = path.join(root, ...python);
+const VOICE = path.join(HOME, "voice");
+let fetching = null; // set while the voice downloads
+const engineEnv = () => ({
+  SystemRoot: process.env.SystemRoot, TEMP: process.env.TEMP, TMP: process.env.TMP, PATH: process.env.PATH, OPENBLAS_NUM_THREADS: "1",
+  OPENCHALK_MODELS_DIR: path.join(VOICE, "models"), OPENCHALK_TMP_DIR: path.join(HOME, "app", "tmp"),
+});
+
 /** Optional: without it, answers are still taught but not double-checked with SymPy. */
 function startEngine() {
-  const root = path.join(resources, "python");
-  const exe = path.join(root, ...python);
   if (!fs.existsSync(exe)) return log("no engine bundled");
   // -I: ignore the user's own Python settings and packages.
   const child = spawn(exe, ["-I", "-B", "-u", path.join(root, "run_engine.py")], {
     cwd: root, windowsHide: true, stdio: ["pipe", "pipe", "pipe"],
-    env: { SystemRoot: process.env.SystemRoot, TEMP: process.env.TEMP, TMP: process.env.TMP, PATH: process.env.PATH, OPENBLAS_NUM_THREADS: "1" },
+    env: engineEnv(),
   });
   engine = child;
   child.stdin.on("error", () => {});
-  child.stdin.end(`${JSON.stringify({ secret, header: SECRET_HEADER, port: ENGINE_PORT, parent: process.pid })}\n`);
+  child.stdin.end(`${JSON.stringify({ secret, header: SECRET_HEADER, port: ENGINE_PORT, parent: process.pid, voice: VOICE })}\n`);
   child.stdout.on("data", (d) => {
     const m = /"port": ?(\d+)/.exec(String(d));
     if (!m) return;
@@ -147,16 +155,19 @@ function startEngine() {
   child.on("exit", (code) => {
     log("engine exited", code);
     if (engine === child) engine = null;
-    if (!quitting && mayRestart("engine")) setTimeout(() => !quitting && startEngine(), 1000);
+    if (!quitting && child.replace) startEngine();
+    else if (!quitting && mayRestart("engine")) setTimeout(() => !quitting && startEngine(), 1000);
   });
 }
 
 function stopChildren() {
+  fetching?.abort();
   try { engine?.kill(); } catch { /* already gone */ }
   try { server?.kill(); } catch { /* already gone */ }
 }
 
 async function shutdown() {
+  fetching?.abort();
   engine?.kill(); // holds no data; its job object takes the SymPy worker with it
   const child = server;
   if (!child) return;
@@ -262,6 +273,35 @@ handle("ollama:pull", "app", async (model) => {
     return await ollama.pull(String(model), (p) => win?.webContents.send("ollama:progress", p), pulling.signal);
   } finally {
     pulling = null;
+  }
+});
+async function voiceReady() {
+  if (!engine?.url) return false;
+  const health = await fetch(`${engine.url}/health`, { headers: { [SECRET_HEADER]: secret }, signal: AbortSignal.timeout(5000) }).then((r) => r.json()).catch(() => ({}));
+  return Boolean(health.tts && health.stt);
+}
+handle("voice:status", "app", async () => ({
+  state: fetching ? "downloading" : (await voiceReady()) ? "ready" : "missing",
+  ...voice.sizes(VOICE, path.join(root, "Lib/site-packages/openchalk_engine/voice_pack.json")),
+}));
+handle("voice:cancel", "app", () => fetching?.abort());
+handle("voice:install", "app", async () => {
+  if (fetching) throw new Error("The voice is already downloading.");
+  fetching = new AbortController();
+  try {
+    const r = await voice.install(exe, ["-I", "-B", "-u", "-m", "openchalk_engine.voice_pack", VOICE], (p) => win?.webContents.send("voice:progress", p), fetching.signal);
+    if (r.trouble) log("voice!", r.trouble);
+    if (!r.ok) return r;
+    // The engine looks for the voice when it starts.
+    if (engine) { engine.replace = true; engine.kill(); } else startEngine();
+    for (let i = 0; i < 60; i++) {
+      await new Promise((done) => setTimeout(done, 500));
+      if (await voiceReady()) return { ok: true };
+    }
+    log("voice installed, but the engine does not offer it");
+    return { ok: false, error: "The voice is downloaded but did not start. Close OpenChalk and open it again. If that does not help, your antivirus may be blocking it." };
+  } finally {
+    fetching = null;
   }
 });
 // Copies from the Store are updated by the Store.

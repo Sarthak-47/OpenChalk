@@ -101,3 +101,19 @@ test("which version is newer", () => {
   assert.ok(!newer("v1.0.0", "1.0.0"));
   assert.ok(!newer("v0.9.9", "1.0.0"));
 });
+
+test("the voice download reports progress, errors and a stop", async () => {
+  const { install, sizes } = require("../src/voice.cjs");
+  const run = (code, ...rest) => install(process.execPath, ["-e", code], ...rest);
+  const seen = [];
+  assert.deepEqual(await run("console.log(JSON.stringify({status:'downloading',fraction:.5})); console.log(JSON.stringify({status:'done',fraction:1}))", (p) => seen.push(p.fraction)), { ok: true });
+  assert.deepEqual(seen, [0.5, 1]);
+  assert.equal((await run("console.log(JSON.stringify({error:'The disk is full.'})); process.exitCode = 1")).error, "The disk is full.");
+  assert.match((await run("throw new Error('x')")).error, /Try again/);
+  assert.match((await install("no-such-program", [])).error, /could not start/);
+  const stop = new AbortController();
+  setTimeout(() => stop.abort(), 100);
+  assert.deepEqual(await run("setTimeout(() => {}, 60000)", undefined, stop.signal), { ok: false, cancelled: true });
+  const { total, left } = sizes("no-such-folder", require("node:path").join(__dirname, "../../../services/engine/openchalk_engine/voice_pack.json"));
+  assert.ok(total > 6e8 && left === total);
+});

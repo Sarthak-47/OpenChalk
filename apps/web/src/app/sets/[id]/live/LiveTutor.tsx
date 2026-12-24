@@ -9,6 +9,7 @@ import { Icon } from "@/components/Icon";
 import { Md } from "@/components/Md";
 import { SummaryCard } from "@/components/Summary";
 import { postJson } from "@/lib/client";
+import { useDesktop } from "@/lib/desktop";
 import { DEMO } from "@/lib/live/demo";
 import { browserSttAvailable, listenOnce, Mic } from "@/lib/live/mic";
 import { LivePlayer } from "@/lib/live/player";
@@ -52,6 +53,7 @@ interface Props {
 
 export function LiveTutor({ setId, title, topics, initialTopic, hasSources, engine }: Props) {
   const { api, items, marks, ink, inkApi, pages } = useBoard();
+  const app = useDesktop();
   const [mode, setMode] = useLocal<Mode>("openchalk:live:mode", "guided");
   const [verdict, setVerdict] = useState("");
   const [plan, setPlan] = useState<{ goal: string; steps: string[] } | null>(null);
@@ -352,6 +354,7 @@ export function LiveTutor({ setId, title, topics, initialTopic, hasSources, engi
               <p className="muted">
                 Speaking with {engine.tts ? "the local Kokoro voice" : "your browser's voices"}. Listening {sttMode === "local" ? "on this computer, private" : sttMode === "browser" ? "with your browser's speech recognition" : "is off: type instead"}.
               </p>
+              {app && !engine.stt && <p><Link href="/settings#voice">Get the voice</Link> to talk to the tutor and hear a more natural one.</p>}
               {sttMode === "browser" && <p className="muted">Browser speech recognition may send audio to your browser maker&apos;s servers. {WEBSITE ? "Run from source with its voice engine, OpenChalk can listen on your own computer instead." : "Run the OpenChalk engine to keep listening on this computer."}</p>}
             </div>
           </details>

@@ -2,8 +2,9 @@
 
 TTS: Kokoro-82M (Apache-2.0) through kokoro-onnx. STT: Moonshine (MIT) through
 its ONNX package. Both are optional: model files live in the models folder
-(OPENCHALK_MODELS_DIR, default ./models). The engine never downloads them;
-run `python -m openchalk_engine.get_models` to fetch them once. Without them,
+(OPENCHALK_MODELS_DIR, default ./models). The engine never downloads them:
+run `python -m openchalk_engine.get_models` once, or press "Download the voice"
+in the Windows app, which fetches the packages too (voice_pack.py). Without them,
 /health reports them off and the browser's speech is used.
 """
 
@@ -13,6 +14,7 @@ import base64
 import io
 import os
 import re
+import threading
 import wave
 from pathlib import Path
 
@@ -72,6 +74,7 @@ def read_wav(data: bytes) -> tuple[np.ndarray, int]:
 class Tts:
     def __init__(self) -> None:
         self._k = None
+        self._loading = threading.Lock()
 
     @property
     def available(self) -> bool:
@@ -84,10 +87,11 @@ class Tts:
         return True
 
     def _engine(self):
-        if self._k is None:
-            from kokoro_onnx import Kokoro
+        with self._loading:  # two sentences often arrive together
+            if self._k is None:
+                from kokoro_onnx import Kokoro
 
-            self._k = Kokoro(str(KOKORO_MODEL), str(KOKORO_VOICES))
+                self._k = Kokoro(str(KOKORO_MODEL), str(KOKORO_VOICES))
         return self._k
 
     def speak(self, text: str, voice: str = "af_heart", speed: float = 1.0) -> dict:
@@ -98,10 +102,11 @@ class Tts:
 class Stt:
     def __init__(self) -> None:
         self._m = None
+        self._loading = threading.Lock()
 
     @property
     def available(self) -> bool:
-        if not MOONSHINE_DIR.exists():
+        if not (MOONSHINE_DIR / "decoder_model_merged.onnx").exists():
             return False
         try:
             import moonshine_onnx  # noqa: F401
@@ -116,7 +121,8 @@ class Stt:
             # Linear resample to 16 kHz.
             n = int(len(audio) * 16000 / rate)
             audio = np.interp(np.linspace(0, len(audio) - 1, n), np.arange(len(audio)), audio).astype(np.float32)
-        if self._m is None:
-            self._m = moonshine_onnx.MoonshineOnnxModel(models_dir=str(MOONSHINE_DIR), model_name="moonshine/base")
+        with self._loading:
+            if self._m is None:
+                self._m = moonshine_onnx.MoonshineOnnxModel(models_dir=str(MOONSHINE_DIR), model_name="moonshine/base")
         tokens = self._m.generate(audio[None, :])
         return moonshine_onnx.load_tokenizer().decode_batch(tokens)[0].strip()

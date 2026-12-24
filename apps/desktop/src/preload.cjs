@@ -10,6 +10,10 @@ if (location.protocol === "file:") {
       pull: call("ollama:pull"), cancel: call("ollama:cancel"),
       onProgress: (fn) => { const f = (_e, p) => fn(p); ipcRenderer.on("ollama:progress", f); return () => ipcRenderer.off("ollama:progress", f); },
     },
+    voice: {
+      status: call("voice:status"), install: call("voice:install"), cancel: call("voice:cancel"),
+      onProgress: (fn) => { const f = (_e, p) => fn(p); ipcRenderer.on("voice:progress", f); return () => ipcRenderer.off("voice:progress", f); },
+    },
     checkForUpdate: call("update:check"),
     openReleases: call("update:open"),
     openLibrary: call("library:open"),

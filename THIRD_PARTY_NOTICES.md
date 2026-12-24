@@ -19,11 +19,13 @@ The full license of Kalam and Schibsted Grotesk is in `apps/web/src/app/fonts/OF
 | Next.js, React, KaTeX, Rough.js, marked, mathjs, ts-fsrs and others | The app | See `package.json` and each package |
 | SymPy, NumPy, FastAPI | Checked maths | BSD, BSD, MIT |
 | Kokoro-82M, kokoro-onnx | Speaking (optional) | Apache-2.0, MIT |
-| Moonshine | Listening (optional) | MIT |
+| Moonshine, useful-moonshine-onnx | Listening (optional) | MIT |
+| ONNX Runtime, tokenizers | Running the voice (optional) | MIT, Apache-2.0 |
 | phonemizer, eSpeak NG | Pronunciation for Kokoro (optional) | **GPL-3.0** |
 | SQLite WASM | The website's library | Public domain, Apache-2.0 |
 | Pyodide, Python | The website's checked maths | MPL-2.0, PSF License 2.0 |
-| FFmpeg | Reading recordings (optional) | LGPL or GPL, depending on the build |
+| FFmpeg, or PyAV with FFmpeg inside it | Reading recordings (optional) | LGPL or GPL, depending on the build; PyAV itself is BSD |
+| Microsoft Visual C++ runtime | The voice in the Windows app | Microsoft Software License Terms |
 
 ## Inside the Windows app
 
@@ -34,6 +36,6 @@ The full license of Kalam and Schibsted Grotesk is in `apps/web/src/app/fonts/OF
 | SymPy, mpmath, NumPy, FastAPI, Starlette, Pydantic, Uvicorn and what they need | BSD, MIT and similar: each license is in `resources/python/Lib/site-packages` |
 | The npm packages above | All in `resources/web/apps/web/LICENSES.txt`. The website has the same list at `/licenses.txt` |
 
-The Windows app does not include the voice models, phonemizer or eSpeak NG.
+The Windows app does not include the voice models, phonemizer or eSpeak NG. When a student presses "Download the voice", the app fetches them from their makers' own sites; the exact files are listed in `services/engine/openchalk_engine/voice_pack.json`.
 
 phonemizer and eSpeak NG come in with the engine's optional `[voice]` extra. They are not part of this repository, but anyone who gives out a ready-made package with the voice included has to follow the GPL for them.

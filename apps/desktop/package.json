@@ -13,7 +13,8 @@
     "stage": "node scripts/stage.mjs",
     "pack": "electron-builder --win --x64 --config electron-builder.cjs --publish never",
     "test": "node --test test/unit.test.cjs",
-    "test:app": "node test/app.cjs"
+    "test:app": "node test/app.cjs",
+    "test:voice": "node test/voice.cjs"
   },
   "devDependencies": {
     "@electron/fuses": "^2.1.3",

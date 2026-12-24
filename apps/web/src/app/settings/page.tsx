@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Icon } from "@/components/Icon";
 import { LetteringChoice } from "@/components/Lettering";
 import { OllamaSetup } from "./OllamaSetup";
+import { VoiceSetup } from "./VoiceSetup";
 import { YourData } from "./YourData";
 import { postJson } from "@/lib/client";
 import { useDesktop } from "@/lib/desktop";
@@ -213,6 +214,8 @@ export default function SettingsPage() {
         </div>
         {status && <p role="status" className={`notice ${status.kind === "bad" ? "bad" : status.kind === "info" ? "warn" : ""}`}>{status.text}</p>}
       </section>
+
+      {app && <VoiceSetup app={app} />}
 
       <YourData />
 
