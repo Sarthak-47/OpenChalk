@@ -119,12 +119,17 @@ export function gain(r: Pick<MapRow, "share" | "cards" | "weak">): number {
 /** Card topics with their weight in past papers, plus topics the papers ask about that have no cards yet. */
 export function weightTopics(stats: TopicStat[], rows: MapRow[], cardTopics: Record<string, string> = {}): TopicStat[] {
   if (rows.length === 0) return stats;
-  const share = new Map(rows.map((r) => [topicKey(r.topic), r.share]));
-  const known = new Set(stats.map((s) => cardKey(s.topic, share, cardTopics)));
-  return [
-    ...stats.map((s) => ({ ...s, share: share.get(cardKey(s.topic, share, cardTopics)) ?? 0 })),
-    ...rows.filter((r) => !known.has(topicKey(r.topic)) && r.topic !== OTHER).map((r) => ({ topic: r.topic, cards: 0, weak: 0, share: r.share })),
-  ];
+  const onMap = new Map(rows.filter((r) => r.topic !== OTHER).map((r) => [topicKey(r.topic), r]));
+  // "Critical radius" and "Critical radius of insulation" are one topic on the map, so one line here.
+  const by = new Map<string, TopicStat>();
+  for (const s of stats) {
+    const key = cardKey(s.topic, onMap, cardTopics);
+    const row = onMap.get(key);
+    const had = by.get(key);
+    if (had) Object.assign(had, { cards: had.cards + s.cards, weak: had.weak + s.weak });
+    else by.set(key, { ...s, topic: row?.topic ?? s.topic, share: row?.share ?? 0 });
+  }
+  return [...by.values(), ...[...onMap].filter(([key]) => !by.has(key)).map(([, r]) => ({ topic: r.topic, cards: 0, weak: 0, share: r.share }))];
 }
 
 /** Questions the model could not place. */

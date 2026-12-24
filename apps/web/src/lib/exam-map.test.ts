@@ -67,6 +67,13 @@ describe("exam map arithmetic", () => {
   });
 });
 
+it("lists a topic once, however many flashcard topics belong to it", () => {
+  const rows = mapRows([{ sourceId: "a", name: "2024", questions: [{ number: "1", text: "q", marks: 10, locator: "p. 1", topic: "Critical radius of insulation" }] }], []);
+  const stats = [{ topic: "Critical Radius", cards: 2, weak: 1 }, { topic: "Critical radius of a cylinder", cards: 3, weak: 3 }, { topic: "Fins", cards: 1, weak: 0 }];
+  const placed = Object.fromEntries(stats.slice(0, 2).map((t) => [topicKey(t.topic), "Critical radius of insulation"]));
+  expect(weightTopics(stats, rows, placed)).toEqual([{ topic: "Critical radius of insulation", cards: 5, weak: 4, share: 1 }, { topic: "Fins", cards: 1, weak: 0, share: 0 }]);
+});
+
 describe("reading past papers", () => {
   const text = "End Semester Examination 2024. Max marks: 20\n1. State and prove Thevenin's theorem for a linear network. [12]\n2. Find the mesh currents in the circuit shown. [8]";
   const cfg = { provider: "ollama", model: "m" } as const;

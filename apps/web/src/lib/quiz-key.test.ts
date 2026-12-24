@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { optionWith, shuffled } from "./quiz-key";
+import { contradicts, optionWith, shuffled, tidied } from "./quiz-key";
 
 describe("quiz answer keys", () => {
   it("finds the option with the calculated value, whatever the unit prefix", () => {
@@ -15,5 +15,17 @@ describe("quiz answer keys", () => {
       expect(s.options[s.answer]).toBe("a");
       expect(s.explanations.map((x) => x.toLowerCase())).toEqual(s.options);
     }
+  });
+  it("throws away a question that argues with itself", () => {
+    const q = { question: "?", options: ["a", "b", "c", "d"], answer: 2, explanations: ["Incorrect. x", "Incorrect. y", "Correct. z", "Incorrect. w"] };
+    expect(contradicts(q)).toBe(false);
+    // From a real quiz: two options say the same thing.
+    expect(contradicts({ ...q, explanations: ["Incorrect. x", "Incorrect. y", "Correct. 1/(N+1)", "Correct. Here N = 1."] })).toBe(true);
+    expect(contradicts({ ...q, explanations: ["No.", "No.", "Sum = 0.003, U = 333. This doesn't match the options well. Let's check", "No."] })).toBe(true);
+    expect(contradicts({ ...q, options: ["a", "b", "A ", "d"] })).toBe(true);
+  });
+  it("cuts an explanation off where the model starts muttering", () => {
+    const q = { question: "?", options: ["a", "b", "c", "d"], answer: 1, explanations: ["This is only the outer layer of the wall. Wait, let's re-read C13.", "Right.", "Hmm, wait", "It takes a while, as the wait is long."] };
+    expect(tidied(q).explanations).toEqual(["This is only the outer layer of the wall.", "Right.", "This does not follow from the material.", "It takes a while, as the wait is long."]);
   });
 });

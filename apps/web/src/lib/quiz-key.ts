@@ -41,11 +41,45 @@ export function shuffled<T extends Mcq>(q: T, random = Math.random): T {
 }
 
 const Blind = z.object({
-  answers: z.array(z.object({ question: z.number().int(), working: z.string().describe("One short line"), option: z.enum(["A", "B", "C", "D", "none"]) })),
+  answers: z.array(
+    z.object({
+      question: z.number().int(),
+      working: z.string().describe("The working, in one or two short lines"),
+      compute: z.string().optional().describe("Only when the answer is a number: the sum that gives it, from the numbers in the question, in base units, e.g. '12 / (2000 + 4000)'"),
+      right: z.array(z.enum(["A", "B", "C", "D"])).describe("Every option that is right. Empty when none is"),
+    }),
+  ),
 });
 
+/** Thinking aloud that slipped into an explanation: "Wait, let me re-read…" */
+const MUTTER = /\b(?:wait(?=\s*(?:[,.!:;…—–-]|let|no\b|what|the key)|$)|hmm|let'?s (?:re|look|try|check|see|calc|assume)|let me|re-?(?:read|calculat|check|evaluat|examin)|doesn'?t match (?:the|any)|thought trace|actually,)/i;
+
+/**
+ * A question to throw away before asking anyone: its explanations call another
+ * option right too, or its own wrong, or the model was still arguing with
+ * itself about the key.
+ */
+export function contradicts(q: Mcq): boolean {
+  const says = (e: string) => (/^\W*(?:incorrect|wrong|false|not (?:correct|right))\b/i.test(e) ? false : /^\W*(?:correct|right|true)\b/i.test(e) ? true : null);
+  return new Set(q.options.map((o) => o.trim().toLowerCase())).size < q.options.length || MUTTER.test(q.explanations[q.answer]) || q.explanations.some((e, i) => says(e) === (i !== q.answer));
+}
+
+/** The explanation up to where the model started muttering. */
+export function tidied<T extends Mcq>(q: T): T {
+  return {
+    ...q,
+    explanations: q.explanations.map((e) => {
+      const at = MUTTER.exec(e)?.index;
+      if (at === undefined) return e;
+      const kept = /^[\s\S]*[.!](?=\s)/.exec(e.slice(0, at))?.[0] ?? "";
+      return kept.length > 25 ? kept : "This does not follow from the material.";
+    }),
+  };
+}
+
 /** The questions whose key can be trusted, keys corrected by the calculator where it can. */
-export async function checkKeys<T extends Mcq>(cfg: ProviderConfig, questions: T[], passages: string): Promise<T[]> {
+export async function checkKeys<T extends Mcq>(cfg: ProviderConfig, all: T[], passages: string): Promise<T[]> {
+  const questions = all.filter((q) => !contradicts(q));
   const sums = questions.map((q) => q.compute?.trim() ?? "");
   const results = await Promise.all(sums.map((s) => (s ? compute([s]).catch(() => null) : null)));
   const settled = questions.map((q, i) => {
@@ -59,13 +93,23 @@ export async function checkKeys<T extends Mcq>(cfg: ProviderConfig, questions: T
   const blind = await chatJson(
     cfg,
     [
-      { role: "system", content: "Answer each multiple choice question from the passages and your knowledge of the subject. Work it out first. Say \"none\" when no option is right or more than one is." },
+      { role: "system", content: "Answer each multiple choice question from the passages and your knowledge of the subject. Work it out first. List every option that is right: two options that say the same in other words are both right, and when the right value is not among the options, none is." },
       { role: "user", content: `Passages:\n${passages}\n\nQuestions:\n${list}` },
     ],
     Blind,
     { temperature: 0 },
   );
-  const picked = new Map(blind.answers.map((a) => [open[a.question - 1], "ABCD".indexOf(a.option)]));
+  const picked = new Map<number, number>();
+  for (const a of blind.answers) {
+    const i = open[a.question - 1];
+    if (i === undefined || a.right.length !== 1) continue;
+    const pick = "ABCD".indexOf(a.right[0]);
+    // The sum has to agree as well, when the options are numbers.
+    const numeric = questions[i].options.filter((o) => /^\W*-?\d/.test(o)).length === 4;
+    const r = numeric && a.compute ? (await compute([a.compute]).catch(() => null))?.[0] : null;
+    if (r?.ok && r.numbers.length === 1 && optionWith(r.numbers[0], questions[i].options) !== pick) continue;
+    picked.set(i, pick);
+  }
   return questions.flatMap((q, i) => {
     const key = settled[i]?.answer ?? q.answer;
     if (settled[i] && !settled[i]!.moved) return [q];

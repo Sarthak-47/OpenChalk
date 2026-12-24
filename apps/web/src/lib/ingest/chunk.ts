@@ -20,6 +20,16 @@ export function normalizeWhitespace(text: string): string {
   return text.replace(/\r\n?/g, "\n").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
 }
 
+/** After a sentence if one ends in the second half, else after a line or a word. */
+function cutAt(text: string, max: number): number {
+  const head = text.slice(0, max);
+  for (const end of [/[.!?][)"'\]]?\s(?!.*[.!?][)"'\]]?\s)/s, /\n(?!.*\n)/s, /\s(?!.*\s)/s]) {
+    const m = end.exec(head);
+    if (m && m.index > max / 2) return m.index + m[0].length;
+  }
+  return max;
+}
+
 /** Chunk each segment on paragraph boundaries, never mixing locators. */
 export function chunkSegments(segments: Segment[], maxChars = CHUNK_CHARS): Chunk[] {
   const out: Chunk[] = [];
@@ -35,7 +45,11 @@ export function chunkSegments(segments: Segment[], maxChars = CHUNK_CHARS): Chun
     for (const p of paragraphs) {
       if (p.length > maxChars) {
         flush();
-        for (let i = 0; i < p.length; i += maxChars) out.push({ locator: seg.locator, text: p.slice(i, i + maxChars).trim() });
+        for (let rest = p; rest; ) {
+          const end = rest.length <= maxChars ? rest.length : cutAt(rest, maxChars);
+          out.push({ locator: seg.locator, text: rest.slice(0, end).trim() });
+          rest = rest.slice(end).trimStart();
+        }
         continue;
       }
       if (buf.length + p.length + 2 > maxChars) flush();

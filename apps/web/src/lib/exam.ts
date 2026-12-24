@@ -1,4 +1,5 @@
 import type { CardRow } from "./cards";
+import { topicKey } from "./exam-map";
 
 /**
  * Exam prep: a day-by-day plan up to the exam, worked out from what is due,
@@ -67,12 +68,12 @@ export function daysUntil(exam: string, today: Date): number {
   return Math.round((parseDay(exam).getTime() - a.getTime()) / 86_400_000);
 }
 
-/** Cards per topic, the topic with most left to learn first. Capitals do not make a new topic. */
+/** Cards per topic, the topic with most left to learn first. Capitals, plurals and "theorem" do not make a new topic. */
 export function topicStats(cards: Pick<CardRow, "tag" | "mastery">[]): TopicStat[] {
   const by = new Map<string, TopicStat>();
   for (const c of cards) {
     const topic = c.tag?.trim() || "General";
-    const key = topic.toLowerCase();
+    const key = topicKey(topic) || topic.toLowerCase();
     const s = by.get(key) ?? { topic, cards: 0, weak: 0 };
     s.cards++;
     if (c.mastery === "unfamiliar" || c.mastery === "learning") s.weak++;
