@@ -19,6 +19,8 @@ export interface SetToday {
   /** Null without an exam date, or once it has passed. */
   daysLeft: number | null;
   tasks: PlanTask[];
+  /** The six days after today, up to the exam. Empty without an exam date. */
+  next: { date: string; minutes: number; mock: boolean }[];
   topics: TopicStat[];
   due: number;
   hasSources: boolean;
@@ -69,6 +71,7 @@ export function todayFor(db: DatabaseSync, set: StudySet, today = new Date()): S
     examDate: left >= 0 ? info!.date : null,
     daysLeft: left >= 0 ? left : null,
     tasks,
+    next: plan.slice(1, 7).map((d) => ({ date: d.date, minutes: d.minutes, mock: d.tasks.some((t) => t.kind === "mock") })),
     topics,
     due: dueCards(db, set.id, today).length,
     hasSources,
@@ -83,6 +86,29 @@ export function byUrgency(sets: SetToday[]): SetToday[] {
 /** One day's list across subjects: the most urgent in full, then the first task or two of the others. */
 export function homeTasks(sets: SetToday[]): { set: SetToday; task: PlanTask }[] {
   return byUrgency(sets).flatMap((set, i) => set.tasks.slice(0, i === 0 ? undefined : sets.length > 2 ? 1 : 2).map((task) => ({ set, task })));
+}
+
+export interface AheadDay {
+  date: string;
+  minutes: number;
+  exams: string[];
+  mocks: string[];
+  /** Subjects with ordinary study that day. */
+  study: string[];
+}
+
+/** The coming days across subjects, so two exams in one week are seen in time. */
+export function weekAhead(sets: SetToday[]): AheadDay[] {
+  const days = new Map<string, AheadDay>();
+  for (const set of byUrgency(sets)) {
+    for (const d of set.next) {
+      const day = days.get(d.date) ?? { date: d.date, minutes: 0, exams: [], mocks: [], study: [] };
+      days.set(d.date, day);
+      day.minutes += d.minutes;
+      (d.date === set.examDate ? day.exams : d.mock ? day.mocks : day.study).push(set.title);
+    }
+  }
+  return [...days.values()].sort((a, b) => a.date.localeCompare(b.date));
 }
 
 export type Peek = { kind: "formula"; latex: string; name: string } | { kind: "card"; front: string } | null;

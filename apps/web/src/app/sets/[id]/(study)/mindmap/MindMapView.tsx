@@ -25,7 +25,7 @@ export function MindMapView({ setId, title, initial, hasSources }: { setId: stri
 
   return (
     <>
-      <PageHead title="Mind map" sub="The whole subject on one board. Pick any idea to see what it means and where it comes from.">
+      <PageHead title="Mind map" sub="The whole subject at a glance. Pick any idea to see what it means and where it comes from.">
         {map && <button disabled={gen.busy} onClick={make}>Draw it again</button>}
       </PageHead>
       <div className="stack">
@@ -57,7 +57,7 @@ export function MindMapView({ setId, title, initial, hasSources }: { setId: stri
             <div className="mindmap-list">
               {map.branches.map((b) => (
                 <section key={b.label}>
-                  <h2 className="hand">{b.label}</h2>
+                  <h2>{b.label}</h2>
                   <ul>{b.children.map((c) => <li key={c.label}><button className="ghost" aria-pressed={open === c} onClick={() => setOpen(open === c ? null : c)}>{c.label}</button></li>)}</ul>
                 </section>
               ))}

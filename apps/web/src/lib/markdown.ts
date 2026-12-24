@@ -11,6 +11,12 @@ const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;")
 const marked = new Marked({
   gfm: true,
   breaks: true,
+  tokenizer: {
+    // "0.9*x + 0.5*y" is a product, not emphasis. False means "decide as usual".
+    emStrong(src, _masked, before = "") {
+      return /^\*[\w([\uE000]/.test(src) && /[\w)\]\uE000]/.test(before) ? undefined : false;
+    },
+  },
   renderer: {
     html({ text }) {
       return escapeHtml(text);

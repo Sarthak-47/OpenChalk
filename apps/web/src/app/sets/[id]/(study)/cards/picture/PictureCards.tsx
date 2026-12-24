@@ -91,7 +91,7 @@ export function PictureCards({ setId }: { setId: string }) {
               <ol className="cover-list">
                 {boxes.map((b, i) => (
                   <li key={b.id} className="row">
-                    <span className="hand" aria-hidden="true">{i + 1}</span>
+                    <span className="number" aria-hidden="true">{i + 1}</span>
                     <input
                       ref={(el) => { if (el) inputs.current.set(b.id, el); else inputs.current.delete(b.id); }}
                       className="grow"

@@ -49,7 +49,7 @@ export function ShortOfTime({ setId, info, triage }: { setId: string; info: Exam
         if (rows.length === 0) return null;
         return (
           <div key={v}>
-            <h3 className="hand triage">{title}</h3>
+            <h3 className="triage">{title}</h3>
             <p className="small muted" style={{ margin: 0 }}>{hint}</p>
             <ul className="lines">
               {rows.map((r) => (

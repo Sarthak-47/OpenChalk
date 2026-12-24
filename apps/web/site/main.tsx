@@ -2,7 +2,7 @@ import { Component, startTransition, useEffect, useState, type ReactNode } from 
 import { createRoot } from "react-dom/client";
 import ErrorPage from "@/app/error";
 import { FocusBar } from "@/components/FocusBar";
-import { Lettering } from "@/components/Lettering";
+import { Theme } from "@/components/Theme";
 import "katex/dist/katex.min.css";
 import "@/app/globals.css";
 import "./fonts.css";
@@ -76,7 +76,7 @@ function App() {
   if (!view) return null;
   return (
     <>
-      <Lettering />
+      <Theme />
       <FocusBar />
       {old && (
         <div className="updated notice warn" role="alert">

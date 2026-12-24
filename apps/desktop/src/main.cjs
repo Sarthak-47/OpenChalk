@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, dialog, ipcMain, safeStorage, session, shell, systemPreferences, utilityProcess } = require("electron");
+const { app, BrowserWindow, Menu, dialog, ipcMain, safeStorage, session, shell, nativeTheme, systemPreferences, utilityProcess } = require("electron");
 const { spawn } = require("node:child_process");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
@@ -205,7 +205,7 @@ function lockDown(ses) {
 
 function createWindow() {
   win = new BrowserWindow({
-    width: 1280, height: 840, minWidth: 480, minHeight: 500, backgroundColor: "#17382f", autoHideMenuBar: true, title: "OpenChalk",
+    width: 1280, height: 840, minWidth: 480, minHeight: 500, backgroundColor: nativeTheme.shouldUseDarkColors ? "#151918" : "#ffffff", autoHideMenuBar: true, title: "OpenChalk",
     webPreferences: { preload: path.join(__dirname, "preload.cjs"), sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true, spellcheck: true },
   });
   const wc = win.webContents;

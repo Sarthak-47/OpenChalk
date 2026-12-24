@@ -14,7 +14,7 @@ Legend: **[S]** = Studley has it · **[+]** = OpenChalk addition · **[E]** = en
 |---|---|---|
 | Step-by-step numerical problem solving **[E]** | Givens → formula → substitution → units → answer; attempt-first hints | 1 |
 | Answers checked by computation, not guessed **[E]** | ✅ Solve and the live tutor: the model writes calculator input, SymPy gives the numbers, and a second route checks the final answer | 2 |
-| Maths for machine learning and data science **[E]** | ✅ Matrices, eigenvalues, SVD, gradients, Hessians, integrals, probability, entropy, intervals. With `qwen3.5:9b`, 61 of 66 test problems came out right; 52 were marked verified and one of those was wrong. Answers that were not confirmed by a second calculation are marked | 2 |
+| Maths for machine learning and data science **[E]** | ✅ Matrices, eigenvalues, SVD, gradients, Hessians, integrals, probability, entropy, intervals. With `qwen3.5:9b`, 61 of 66 test problems came out right; 54 were marked verified and none of those was wrong. Answers that were not confirmed by a second calculation are marked | 2 |
 | Unit and dimension checking on every numeric step **[E]** | Flags mismatched units in the student's work and the AI's | 2 |
 | LaTeX everywhere: notes, cards, quizzes, whiteboard **[E]** | KaTeX; derivations written line by line on the board | 1 |
 | Whiteboard draws engineering diagrams **[E]** | Free-body diagrams, circuits, beams and supports, block diagrams, flowcharts, graphs and function plots | 2 |
@@ -153,7 +153,7 @@ Legend: **[S]** = Studley has it · **[+]** = OpenChalk addition · **[E]** = en
 
 1. ✅ **Core** (built) — study sets, PDF/slides/Word/images/text input, cited notes, FSRS flashcards, quizzes, fill-in-the-blank, text tutor (attempt-first), provider switch, Anki/CSV export, web app + Docker, progress.
 2. ✅ **Live tutor** (built; local Kokoro/Moonshine voice, one download in the Windows app, browser voice otherwise) — voice tutor with barge-in, whiteboard pen in sync, Solve, tutor lessons, written tests with grading, calibration, mistakes → cards, "first 5 minutes".
-3. 🚧 **More inputs + podcast + launch** — ✅ the Blackboard redesign (today's board across subjects, a Today page per subject, grouped navigation, full-screen live tutor, phone layout), web pages, YouTube captions, audio/video files, card imports, podcast with voice Q&A, recall pauses and saved position, recording a lecture in the app. **Public launch here.**
+3. 🚧 **More inputs + podcast + launch** — ✅ a redesign for college students (today's plan and the week ahead across subjects, light and dark, a Today page per subject, grouped navigation, full-screen live tutor, phone layout), web pages, YouTube captions, audio/video files, card imports, podcast with voice Q&A, recall pauses and saved position, recording a lecture in the app. **Public launch here.**
 4. ✅ **Exam prep + depth** (built) — daily plan, timed mock exams, exam map from past papers, backlog triage, two-way board, teach-back, picture cards, mind maps, focus mode, sharing. Left for later: syllabus map, interleaved review, error log, burnout check-ins.
 5. 🚧 **Two editions + languages** — ✅ a website for people with an API key and a Windows app for local models. Next: Hindi/Hinglish/regional, multilingual sets, NCERT/JEE/NEET mapping, body doubling.
 6. **Ecosystem** — 3D simulations, community library, mobile apps, sync, MCP server, classrooms, plugins.

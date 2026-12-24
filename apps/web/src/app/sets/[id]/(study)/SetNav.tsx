@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
+import { Brand } from "@/components/Brand";
 import { Icon, type IconName } from "@/components/Icon";
 
 const GROUPS: [string, [string, IconName, string][]][] = [
@@ -24,7 +25,7 @@ export function SetNav({ id, title }: { id: string; title: string }) {
   return (
     <aside className="side">
       <div className="side-top">
-        <Link className="brand" href="/">OpenChalk</Link>
+        <Brand />
         <button className="ghost side-toggle" aria-expanded={open} aria-controls="set-nav" onClick={() => setOpen(!open)}>
           <Icon name={open ? "cross" : "menu"} /> {open ? "Close" : "Menu"}
         </button>

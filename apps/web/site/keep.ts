@@ -1,3 +1,4 @@
+import { readLocal } from "@/lib/useLocal";
 import { askFor } from "./bridge";
 import { nav } from "./shims/navigation";
 
@@ -40,7 +41,7 @@ export const keeping = {
 
 /** What the last copy held (`mark`), and since when there is newer work. */
 type Note = { mark?: number; at?: string; since?: number; seen?: Record<string, string> };
-const note = (): Note => JSON.parse(localStorage.getItem("openchalk-copy") ?? "{}") as Note;
+const note = () => readLocal<Note>("openchalk-copy", {});
 const jot = (n: Note) => localStorage.setItem("openchalk-copy", JSON.stringify({ ...note(), ...n }));
 
 /** localStorage cannot hold a folder; IndexedDB can. */

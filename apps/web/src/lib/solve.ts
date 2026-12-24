@@ -165,7 +165,8 @@ export function undefinedNames(line: string, defined: Set<string>, given: Set<st
   return [...new Set(used)].filter((n) => !loop.has(n)).filter((n) => !defined.has(n) && (given.has(n) || (n.length > 1 && !CONSTANTS.test(n))));
 }
 
-const GREEK = "alpha|beta|gamma|delta|epsilon|eta|theta|lambda|mu|nu|rho|sigma|tau|phi|omega";
+const GREEK = "alpha|beta|gamma|delta|epsilon|zeta|eta|theta|kappa|lambda|mu|nu|xi|pi|rho|sigma|tau|phi|chi|psi|omega";
+const isGreek = (word: string) => new RegExp(`^(?:${GREEK})$`).test(word[0].toLowerCase() + word.slice(1));
 
 /** A calculator name as maths: lam1, x_bar, A_inv, grad_w1. LaTeX is left alone. */
 export function nice(name: string): string {
@@ -176,7 +177,7 @@ export function nice(name: string): string {
   if (!m) return name;
   const [, word, digits, sub] = m;
   const greek = word === "lam" ? "lambda" : word;
-  const base = new RegExp(`^(?:${GREEK})$`, "i").test(greek) ? `\\${greek}` : word.length > 1 ? `\\text{${word}}` : word;
+  const base = isGreek(greek) ? `\\${greek}` : word.length > 1 ? `\\text{${word}}` : word;
   if (sub === "bar" || sub === "hat") return `\\${sub}{${base}}`;
   if (sub === "inv") return `${base}^{-1}`;
   if (sub === "sq") return `${base}^2`;
@@ -207,8 +208,13 @@ export function askedNames(problem: string, names: string[]): string[] {
 
 /** Room between the rows of a matrix with fractions. */
 const airy = (latex: string) => (latex.includes("\\frac") ? latex.replaceAll(" \\\\ ", " \\\\[6pt] ") : latex);
-/** "X^T X" in a sentence, as maths. */
-const typeset = (text: string) => (text.includes("$") ? text : text.replace(/(?<![\w^])([A-Za-z])\^(T|-1|\d)(?!\w)/g, (_, base, power) => `$${base}^{${power}}$`));
+/** "X^T X" and "pi_0" in a sentence, as maths. */
+export function typeset(text: string): string {
+  if (/[$`]/.test(text)) return text;
+  return text
+    .replace(/(?<![\w^])([A-Za-z])\^(T|-1|\d)(?!\w)/g, (_, base, power) => `$${base}^{${power}}$`)
+    .replace(/(?<![\w^$])([A-Za-z]+)_(\d{1,2}|[a-z])(?![\w^])/g, (all, word) => (word.length === 1 || isGreek(word) ? `$${nice(all)}$` : all));
+}
 
 interface Value {
   latex: string;

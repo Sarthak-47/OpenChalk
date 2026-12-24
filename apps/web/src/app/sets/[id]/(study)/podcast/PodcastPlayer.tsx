@@ -265,7 +265,7 @@ export function PodcastPlayer({ setId, initial, hasSources, engineTts }: { setId
               </div>
               {recall && (
                 <section className="recall stack" ref={recallRef} tabIndex={-1} aria-label="Recall pause" aria-live="polite">
-                  <p className="hand"><Md text={recall.q.question} inline /></p>
+                  <p className="question-text"><Md text={recall.q.question} inline /></p>
                   {recall.shown ? (
                     <>
                       <div>

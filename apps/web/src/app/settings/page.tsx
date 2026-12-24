@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Icon } from "@/components/Icon";
-import { LetteringChoice } from "@/components/Lettering";
+import { ThemeChoice } from "@/components/Theme";
 import { OllamaSetup } from "./OllamaSetup";
 import { VoiceSetup } from "./VoiceSetup";
 import { YourData } from "./YourData";
@@ -90,7 +90,7 @@ export default function SettingsPage() {
       )}
 
       <section className="section stack">
-        <h2>Choose how OpenChalk thinks</h2>
+        <h2>AI model</h2>
         <p className="muted">
           Cards, reviews and imports work without AI. Making notes and quizzes, and the tutor, need a model
           {WEBSITE ? " from an online service, with your own account there." : ": one on this computer, or an online service with your own account there."}
@@ -220,9 +220,8 @@ export default function SettingsPage() {
       <YourData />
 
       <section className="section stack">
-        <h2>Reading</h2>
-        <LetteringChoice />
-        <p className="small muted">Easier to read for some people, for example with dyslexia. The tutor still writes on the board by hand.</p>
+        <h2>Appearance</h2>
+        <ThemeChoice />
       </section>
 
       {!WEBSITE && !app && <section className="section stack">

@@ -31,6 +31,11 @@ describe("markdown from models and files", () => {
   it("ignores placeholders already in the text", () => {
     expect(renderMarkdown("\uE0000\uE000 and \uE0007\uE000")).toBe("<p>0 and 7</p>\n");
   });
+  it("keeps the times signs of plain maths", () => {
+    expect(renderMarkdown("0.9*pi_0 + 0.5*pi_1")).toBe("<p>0.9*pi_0 + 0.5*pi_1</p>\n");
+    expect(renderMarkdown("(a+b)*(c+d)*2 `x*y*z`")).toBe("<p>(a+b)*(c+d)*2 <code>x*y*z</code></p>\n");
+    expect(renderMarkdown("an *important* and **strong** word (*really*)")).toBe("<p>an <em>important</em> and <strong>strong</strong> word (<em>really</em>)</p>\n");
+  });
   it("gives screen readers the maths as MathML", () => {
     expect(renderMarkdown("$x^2$")).toContain("<math");
   });

@@ -14,7 +14,7 @@
 
 | | |
 |---|---|
-| ![Today's board](docs/assets/home.jpg) | ![Solving a machine learning problem step by step](docs/assets/solve.jpg) |
+| ![The day's plan across four subjects, with exam dates and the week ahead](docs/assets/home.jpg) | ![Solving a machine learning problem step by step](docs/assets/solve.jpg) |
 
 ## Get it
 
@@ -94,7 +94,7 @@ This starts the app and the engine at <http://localhost:3000>. It looks for Olla
 
 ## What it does
 
-Open the app and you see **today's board**: one short list of what to do across all your subjects, most urgent exam first. Each subject has a **Today** page with one clear next step and what you know topic by topic.
+Open the app and you see **today's plan**: one short list of what to do across all your subjects, most urgent exam first. **The week ahead** shows every subject's plan together, so a mock paper or two exams close together do not catch you out. It follows your computer's light or dark setting, or the one you pick in Settings. Each subject has a **Today** page with one clear next step and what you know topic by topic.
 
 | | |
 |---|---|

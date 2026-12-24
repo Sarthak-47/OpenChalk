@@ -4,7 +4,7 @@ import Link from "next/link";
 import { FocusButton } from "@/components/FocusBar";
 import { Icon } from "@/components/Icon";
 import { Md } from "@/components/Md";
-import { Tally } from "@/components/Tally";
+import { Meter } from "@/components/Meter";
 import { taskHref, TaskList, useDone } from "@/components/TaskList";
 import type { PlanTask, TaskKind } from "@/lib/exam";
 import type { Peek, SetToday } from "@/lib/today";
@@ -16,7 +16,7 @@ const WHY: Record<TaskKind, string> = {
   new: "Meet a few new cards now, so there is time to forget and recall them before the exam.",
   quiz: "Say how sure you are before each answer. Anything you miss becomes a flashcard.",
   solve: "Try each one yourself first, then reveal help one step at a time. Every number is checked.",
-  tutor: "The tutor talks and draws it for you, then hands you the chalk.",
+  tutor: "The tutor explains it on the board, then asks you to try.",
   test: "Write full answers, as in the exam. They are marked against a scheme.",
   mock: "Timed, no notes, no help. It is the closest thing to the real paper.",
   debrief: "Redo every question where you lost marks, and ask the tutor about the ones that still feel shaky.",
@@ -25,9 +25,6 @@ const WHY: Record<TaskKind, string> = {
   podcast: "Two hosts talk through your material. Stop them with a question any time.",
   rest: "",
 };
-
-/** A tally mark per card, or per few cards in big decks. */
-const MAX_MARKS = 30;
 
 function why(task: PlanTask, today: SetToday): string {
   const t = today.topics.find((x) => x.topic === task.topic);
@@ -39,7 +36,6 @@ export function TodayView({ today, peek }: { today: SetToday; peek: Peek }) {
   const { open } = useDone(tasks);
   const next = open[0];
   const rest = tasks.filter((t) => t !== next);
-  const per = Math.max(1, Math.ceil(Math.max(0, ...today.topics.map((t) => t.cards)) / MAX_MARKS));
 
   return (
     <>
@@ -56,14 +52,14 @@ export function TodayView({ today, peek }: { today: SetToday; peek: Peek }) {
             </div>
             {peek && (
               <div className="peek">
-                {peek.kind === "formula" ? <><Md text={`$$${peek.latex}$$`} /><small>{peek.name}</small></> : <Md className="hand" text={peek.front} />}
+                {peek.kind === "formula" ? <><Md text={`$$${peek.latex}$$`} /><small>{peek.name}</small></> : <Md className="front" text={peek.front} />}
               </div>
             )}
           </>
         ) : (
           <div className="next-text">
-            <h2>Today&rsquo;s board is clear</h2>
-            <p>Everything planned for today is ticked off. Stop here, or pick anything from the menu to get ahead.</p>
+            <h2>Done for today</h2>
+            <p>Everything planned for today is done. Stop here, or pick anything from the menu to get ahead.</p>
           </div>
         )}
       </section>
@@ -71,18 +67,18 @@ export function TodayView({ today, peek }: { today: SetToday; peek: Peek }) {
         <section>
           <h2>What you know</h2>
           {today.topics.length === 0 ? (
-            <p className="muted">Nothing to show yet. Each flashcard you keep adds a mark here, and it turns bright once you remember it.</p>
+            <p className="muted">Nothing to show yet. Topics appear here once you keep some flashcards, with how many you remember.</p>
           ) : (
             <>
               <ul className="topics">
                 {today.topics.slice(0, 8).map((t) => (
                   <li key={t.topic}>
                     <span>{t.topic}</span>
-                    <Tally done={Math.round((t.cards - t.weak) / per)} total={Math.ceil(t.cards / per)} label={`${t.cards - t.weak} of ${t.cards} remembered`} />
+                    <Meter done={t.cards - t.weak} total={t.cards} label={`${t.cards - t.weak} of ${t.cards} remembered`} />
                   </li>
                 ))}
               </ul>
-              <p className="small muted">{per === 1 ? "One mark per flashcard." : `One mark for every ${per} flashcards.`} Bright marks are the ones you remember.</p>
+              <p className="small muted">Flashcards you remember, out of those in your deck.</p>
             </>
           )}
         </section>

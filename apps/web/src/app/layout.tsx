@@ -3,7 +3,7 @@ import localFont from "next/font/local";
 import type { ReactNode } from "react";
 import { TimeZone } from "@/components/TimeZone";
 import { FocusBar } from "@/components/FocusBar";
-import { Lettering } from "@/components/Lettering";
+import { Theme } from "@/components/Theme";
 import "katex/dist/katex.min.css";
 import "./globals.css";
 
@@ -21,14 +21,23 @@ export const metadata: Metadata = {
   description: "Free, open-source AI tutor that talks and draws. Built for engineering students first.",
 };
 
-export const viewport: Viewport = { themeColor: "#17382f" };
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: dark)", color: "#151918" },
+  ],
+};
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={`${sans.variable} ${hand.variable}`}>
+    <html lang="en" className={`${sans.variable} ${hand.variable}`} suppressHydrationWarning>
+      <head>
+        {/* eslint-disable-next-line @next/next/no-sync-scripts -- it must run before the first paint */}
+        <script src="/theme.js" />
+      </head>
       <body>
         <TimeZone />
-        <Lettering />
+        <Theme />
         <FocusBar />
         {children}
       </body>

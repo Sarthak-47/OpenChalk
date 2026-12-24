@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useSyncExternalStore } from "react";
 import { Icon } from "@/components/Icon";
 import type { PlanTask } from "@/lib/exam";
-import { subscribe, writeLocal } from "@/lib/useLocal";
+import { readLocal, subscribe, writeLocal } from "@/lib/useLocal";
 
 export interface DayTask {
   setId: string;
@@ -16,7 +16,7 @@ export interface DayTask {
 
 // A task is known by its kind, one of each per day: positions shift when the plan is rebuilt.
 const keyOf = (t: DayTask) => `openchalk:done:${t.setId}:${t.date}`;
-const read = (key: string): string[] => JSON.parse(localStorage.getItem(key) ?? "[]");
+const read = (key: string) => readLocal<string[]>(key, []);
 
 /** Mark a task done from outside its list. */
 export function tickOff({ setId, date, kind }: { setId: string; date: string; kind: string }) {

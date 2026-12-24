@@ -9,7 +9,7 @@ import { Icon } from "@/components/Icon";
 import { Occluded } from "@/components/Occluded";
 import { Md } from "@/components/Md";
 import { NeedSources, PageHead } from "@/components/PageHead";
-import { Tally } from "@/components/Tally";
+import { Meter } from "@/components/Meter";
 import { postJson } from "@/lib/client";
 import type { CardRow } from "@/lib/cards";
 
@@ -106,8 +106,6 @@ export function CardsView({ setId, suggested, active, due, hasSources }: { setId
   const [problem, setProblem] = useState("");
   const [removed, setRemoved] = useState<C | null>(null);
   const saving = useRef(false);
-  // One mark per card, or per few cards once the deck is big.
-  const per = Math.max(1, Math.ceil(active.length / 60));
 
   async function setStatus(id: string, status: "active" | "rejected") {
     setProblem("");
@@ -281,8 +279,7 @@ export function CardsView({ setId, suggested, active, due, hasSources }: { setId
               return (
                 <li key={m}>
                   <span>{label}</span>
-                  <Tally done={Math.ceil(n / per)} total={Math.ceil(n / per)} label={`${n} card${n === 1 ? "" : "s"}`} />
-                  <span className="nums muted">{n}</span>
+                  <Meter done={n} total={active.length} label={`${n} of ${active.length} cards`} />
                 </li>
               );
             })}

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { askedNames, fixedNames, strayNames, wantsSeveral, answerNames, checkFinalAnswer, givenLine, isLiteral, linesOf, nice, redactAnswers, solveProblem, type Solution, typedNumbers, undefinedNames } from "./solve";
+import { askedNames, fixedNames, strayNames, typeset, wantsSeveral, answerNames, checkFinalAnswer, givenLine, isLiteral, linesOf, nice, redactAnswers, solveProblem, type Solution, typedNumbers, undefinedNames } from "./solve";
 import { UnitCalculator } from "./math/verify";
 
 describe("find-my-mistake never gives the answer away", () => {
@@ -125,4 +125,11 @@ it("asks the model only once when the maths engine is off", async () => {
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+it("writes Greek names and indexed names as maths, in answers and in sentences", () => {
+  expect([nice("pi_0"), nice("psi1"), nice("PSI"), nice("Omega")]).toEqual(["\\pi_{0}", "\\psi_{1}", "\\text{PSI}", "\\Omega"]);
+  expect(typeset("0.9*pi_0 + 0.5*pi_1 = pi_0, with X^T X")).toBe("0.9*$\\pi_{0}$ + 0.5*$\\pi_{1}$ = $\\pi_{0}$, with $X^{T}$ X");
+  expect(typeset("the final_val of $x_1$")).toBe("the final_val of $x_1$");
+  expect(typeset("read_a file, x_1^2")).toBe("read_a file, x_1^2");
 });

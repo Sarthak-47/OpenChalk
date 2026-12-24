@@ -1,12 +1,14 @@
 import Link from "next/link";
+import { Brand } from "@/components/Brand";
 import { Icon } from "@/components/Icon";
 import { WEBSITE } from "@/lib/edition";
 import { studentNow } from "@/lib/clock";
 import { getDb, listStudySets } from "@/lib/db";
 import { listOllamaModels, PROVIDERS, type ProviderConfig } from "@/lib/llm/providers";
 import { getProviderConfig } from "@/lib/settings";
-import { byUrgency, homeTasks, todayFor, type SetToday } from "@/lib/today";
+import { byUrgency, homeTasks, todayFor, weekAhead, type SetToday } from "@/lib/today";
 import { DayBoard } from "./DayBoard";
+import { WeekAhead } from "./WeekAhead";
 import { ImportSet } from "./ImportSet";
 import { CopyReminder } from "@/components/KeepSafe";
 import { RestoreBackup } from "@/components/RestoreBackup";
@@ -41,7 +43,7 @@ export default async function Home() {
   return (
     <main className="home">
       <section className="home-day">
-        <Link className="brand" href="/">OpenChalk</Link>
+        <Brand />
         {sets.length > 0 ? (
           <DayBoard
             weekday={now.toLocaleDateString("en", { weekday: "long" })}
@@ -51,10 +53,10 @@ export default async function Home() {
           />
         ) : (
           <>
-            <h1>A clean board</h1>
+            <h1>Start with one subject</h1>
             <p className="lead">
-              Add a subject and your own notes, slides or past papers. OpenChalk turns them into notes, flashcards, quizzes and a tutor
-              that talks while it draws.
+              Add your lecture notes, slides and past papers. OpenChalk turns them into cited notes, flashcards, solved problems, mock
+              papers and a tutor that works through it with you on a board.
             </p>
           </>
         )}
@@ -66,9 +68,10 @@ export default async function Home() {
             <li key={s.id}>
               <Link href={`/sets/${s.id}`}>
                 <b>{s.title}</b>
+                <span className={`when ${s.daysLeft !== null && s.daysLeft <= 7 ? "soon" : ""}`}>{s.daysLeft === null ? "No exam date" : `Exam ${inDays(s.daysLeft)}`}</span>
                 <span>
-                  {s.daysLeft === null ? "No exam date" : s.daysLeft <= 14 ? <em>Exam {inDays(s.daysLeft)}</em> : `Exam ${inDays(s.daysLeft)}`}
-                  {!s.hasSources ? ", no material yet" : s.due > 0 ? `, ${s.due} card${s.due === 1 ? "" : "s"} due` : ", no cards due"}
+                  {s.subject && `${s.subject}, `}
+                  {!s.hasSources ? "no material yet" : s.due > 0 ? `${s.due} card${s.due === 1 ? "" : "s"} due` : "no cards due"}
                 </span>
               </Link>
             </li>
@@ -83,6 +86,7 @@ export default async function Home() {
         <NewSetForm first={sets.length === 0} />
         <ImportSet />
         {sets.length === 0 && <RestoreBackup label="Bring your work back" />}
+        <WeekAhead days={weekAhead(sets)} />
         <div className="home-foot small">
           <span className="muted">{WEBSITE && problem ? "" : `${PROVIDERS[cfg.provider].label}, ${cfg.model}`}</span>
           <Link href="/settings" className="btn ghost"><Icon name="gear" /> Settings</Link>

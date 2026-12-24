@@ -4,11 +4,12 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'">
 <title>OpenChalk</title>
 <style>
-  body { margin: 0; height: 100vh; display: grid; place-items: center; background: #17382f; color: #f4f1e6; font: 17px/1.5 "Segoe UI", system-ui, sans-serif; }
+  :root { color-scheme: light dark; }
+  body { margin: 0; height: 100vh; display: grid; place-items: center; background: light-dark(#ffffff, #151918); color: light-dark(#15201b, #e8ecea); font: 17px/1.5 "Segoe UI", system-ui, sans-serif; }
   main { max-width: 30rem; padding: 2rem; }
   h1 { font-size: 1.6rem; margin: 0 0 .5rem; }
-  button { font: inherit; padding: .5rem 1rem; margin: 1rem .5rem 0 0; border: 1px solid #f6d565; border-radius: 6px; background: none; color: inherit; }
-  button:first-child { background: #f6d565; color: #17382f; }
+  button { font: inherit; padding: .5rem 1rem; margin: 1rem .5rem 0 0; border: 1px solid light-dark(#85918b, #6f7c77); border-radius: 6px; background: none; color: inherit; }
+  button:first-child { background: light-dark(#0b6a4d, #5fc79d); border-color: transparent; color: light-dark(#ffffff, #07211a); }
 </style>
 <main>
   <h1 id="title">Opening OpenChalk</h1>

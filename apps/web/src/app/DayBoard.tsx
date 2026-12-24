@@ -15,11 +15,11 @@ export function DayBoard({ weekday, tasks, lead, fiveFor }: { weekday: string; t
   const subjects = new Set(open.map((t) => t.setId)).size;
   return (
     <>
-      <h1>{weekday}&rsquo;s board</h1>
+      <h1>{weekday}&rsquo;s plan</h1>
       <p className="lead">
         {next
           ? `${minutesLeft} minute${minutesLeft === 1 ? "" : "s"} left${subjects > 1 ? `, across ${subjects} subjects` : ""}. ${lead}`
-          : "Everything for today is ticked off. Rest, or get ahead in any subject."}
+          : "Everything planned for today is done. Stop here, or get ahead in any subject."}
       </p>
       <TaskList tasks={tasks} />
       <div className="actions">

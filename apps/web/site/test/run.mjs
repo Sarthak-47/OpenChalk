@@ -62,7 +62,7 @@ async function run(browser, seen) {
   const use = (model, more = {}) => api(t, "/api/settings", { provider: "groq", model, baseUrl: "http://localhost:3212/v1", apiKey: "test-key", under18: false, ...more }, "PUT");
 
   await part("first visit", async () => {
-    await t.until(() => document.querySelector("h1")?.textContent === "A clean board");
+    await t.until(() => document.querySelector("h1")?.textContent === "Start with one subject");
     ok("opens with an empty library", (await sql(t, "SELECT count(*) n FROM study_sets"))[0].n === 0);
     ok("has the same tables as the app, up to date", (await sql(t, "PRAGMA user_version"))[0].user_version > 0 && (await sql(t, "PRAGMA foreign_keys"))[0].foreign_keys === 1);
     ok("says no AI is connected, and that most things work without", /No AI is connected/.test(await t.eval(() => document.querySelector(".notice")?.textContent)));
@@ -96,13 +96,17 @@ async function run(browser, seen) {
       await t.until(() => performance.getEntriesByType("mark").some((m) => m.name.startsWith("shown:")));
       await wait(60);
       const h1 = await t.eval(() => document.querySelector("h1")?.textContent);
-      if (!h1 || /broke|wiped/.test(h1)) wrong.push([p, h1]);
+      if (!h1 || /broke|not found/i.test(h1)) wrong.push([p, h1]);
     }
     ok(`all ${SUBPAGES.length} pages of a subject open`, wrong.length === 0, wrong);
     await t.go(`${SITE}/sets/not-a-set/cards`);
-    ok("a wrong address says so", /wiped/.test(await heading(t)));
+    ok("a wrong address says so", /not found/i.test(await heading(t)));
     await t.go(`${SITE}/sets/${id}/cards`);
     ok("a link straight to a page works", Boolean(await heading(t)));
+    await t.eval(() => localStorage.setItem("openchalk:theme", "{damaged"));
+    await t.go(`${SITE}/`);
+    ok("a damaged saved setting does not stop the app", Boolean(await heading(t)));
+    await t.eval(() => localStorage.removeItem("openchalk:theme"));
     ok("nothing was blocked or went wrong while opening them", !t.logs.some((l) => /exception|Content Security|^error: (?!Failed to load resource: the server responded with a status of 404)/i.test(l)), t.logs.slice(0, 5));
   });
 

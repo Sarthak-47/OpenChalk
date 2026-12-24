@@ -20,14 +20,21 @@ export function writeLocal(key: string, value: unknown) {
   window.dispatchEvent(new Event(EVENT));
 }
 
+/** A damaged value counts as not set: these are read on every page, and one must not close the app. */
+export function parseLocal<T>(raw: string | null, fallback: T): T {
+  try {
+    return raw === null ? fallback : (JSON.parse(raw) as T);
+  } catch {
+    return fallback;
+  }
+}
+
 /** The value right now, for code that runs outside rendering. */
 export function readLocal<T>(key: string, fallback: T): T {
-  const raw = localStorage.getItem(key);
-  return raw === null ? fallback : (JSON.parse(raw) as T);
+  return parseLocal(localStorage.getItem(key), fallback);
 }
 
 export function useLocal<T>(key: string, fallback: T): [T, (v: T) => void] {
   const raw = useSyncExternalStore(subscribe, () => localStorage.getItem(key), () => null);
-  const value = raw === null ? fallback : (JSON.parse(raw) as T);
-  return [value, (v) => writeLocal(key, v)];
+  return [parseLocal(raw, fallback), (v) => writeLocal(key, v)];
 }

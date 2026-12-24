@@ -379,7 +379,7 @@ export function LiveTutor({ setId, title, topics, initialTopic, hasSources, engi
           </>
         ) : (
           <form className="live-start stack" onSubmit={(e) => { e.preventDefault(); if (hasSources) void start(false); }}>
-            <h1>What shall we work through?</h1>
+            <h1>What do you want to work through?</h1>
             <input placeholder={topics[0] ? `e.g. ${topics[0]}` : "Leave empty and the tutor picks"} value={topic} onChange={(e) => setTopic(e.target.value)} disabled={!hasSources} aria-label="Topic" />
             {topics.length > 0 && (
               <div className="row">

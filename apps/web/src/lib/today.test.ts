@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { insertCards } from "./cards";
 import { addSource, createStudySet, openDb, saveArtifact } from "./db";
 import { buildPlan } from "./exam";
-import { byUrgency, homeTasks, peekFor, todayFor } from "./today";
+import { byUrgency, homeTasks, peekFor, todayFor, weekAhead } from "./today";
 
 const now = new Date(2026, 11, 23, 9);
 const kinds = (t: { tasks: { kind: string }[] }) => t.tasks.map((x) => x.kind);
@@ -33,6 +33,14 @@ it("puts the nearest exam first, in full, and ignores one that has passed", () =
   const list = homeTasks(sets);
   expect(list.filter((x) => x.set.title === "soon")).toHaveLength(sets[3].tasks.length);
   expect(list.filter((x) => x.set.title === "later")).toHaveLength(1);
+
+  const week = weekAhead(sets);
+  expect(week.map((d) => d.date)).toEqual(["2026-12-24", "2026-12-25", "2026-12-26", "2026-12-27", "2026-12-28", "2026-12-29"]);
+  expect(week[0].study).toEqual(["soon", "later"]);
+  expect(week.flatMap((d) => d.mocks)).toEqual(["soon"]);
+  expect(week[0].minutes).toBe(sets[3].next[0].minutes + sets[2].next[0].minutes);
+  expect(weekAhead([sets[3], exam("sooner", "2026-12-28")]).map((d) => d.exams)).toEqual([[], [], [], [], ["sooner"], []]);
+  expect(weekAhead(sets.slice(0, 2))).toEqual([]);
 });
 
 it("shows a formula that matches the topic, else a card", () => {
