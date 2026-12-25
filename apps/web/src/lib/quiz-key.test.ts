@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contradicts, optionWith, shuffled, tidied } from "./quiz-key";
+import { contradicts, optionWith, shuffled, tidied, leansOnText, withoutLabels } from "./quiz-key";
 
 describe("quiz answer keys", () => {
   it("finds the option with the calculated value, whatever the unit prefix", () => {
@@ -28,4 +28,14 @@ describe("quiz answer keys", () => {
     const q = { question: "?", options: ["a", "b", "c", "d"], answer: 1, explanations: ["This is only the outer layer of the wall. Wait, let's re-read C13.", "Right.", "Hmm, wait", "It takes a while, as the wait is long."] };
     expect(tidied(q).explanations).toEqual(["This is only the outer layer of the wall.", "Right.", "This does not follow from the material.", "It takes a while, as the wait is long."]);
   });
+});
+
+describe("questions that stand on their own", () => {
+  it("removes the labels of the prompt", () => {
+    expect(withoutLabels("Correct. Passage C1 states: 'the value is larger'.")).toBe("Correct. Your material states: 'the value is larger'.");
+    expect(withoutLabels("Using the values from Passage C2 and C3 we get 5 W")).toBe("Using the values from your material we get 5 W");
+    expect(withoutLabels("C1 = 10 uF is in the passage of current")).toBe("C1 = 10 uF is in the passage of current");
+  });
+  it.each(["Calculate the heat rate for the oil cooling example described in the text.", "According to the exam note, what is the penalty?", "How many marks does converting to kelvin earn?"])("leaves out: %s", (q) => expect(leansOnText(q)).toBe(true));
+  it.each(["Why is the LMTD larger in counterflow?", "What is the critical radius of insulation for k = 0.055 W/(m K)?", "What does the text mode of a UART send?", "Which marker is used in the assay?"])("keeps: %s", (q) => expect(leansOnText(q)).toBe(false));
 });

@@ -64,6 +64,16 @@ export function contradicts(q: Mcq): boolean {
   return new Set(q.options.map((o) => o.trim().toLowerCase())).size < q.options.length || MUTTER.test(q.explanations[q.answer]) || q.explanations.some((e, i) => says(e) === (i !== q.answer));
 }
 
+/** "Passage C1 states" is a label from the prompt. Students have never seen it. */
+export function withoutLabels(text: string): string {
+  return text.replace(/(^|[.!?:]\s+)?\b(?:the\s+)?passages?\s+\[?C\d+\]?(?:\s*(?:,|and|&|or)\s*(?:passages?\s+)?\[?C\d+\]?)*/gi, (_, start?: string) => (start === undefined ? "your material" : `${start}Your material`));
+}
+
+/** Asks about a text the student does not have in front of them, or about how the paper is marked. */
+export function leansOnText(question: string): boolean {
+  return /\b(?:example|problem|case|values?|figure|table|calculation)s?\b[^.?]{0,40}\b(?:in|from|by) (?:the|your) (?:text|passages?|notes?|material|source|document)\b|\bpassages?\s+\[?C\d|\bexam(?:iner'?s?)? (?:note|tip|hint)|\b(?:how many|what) (?:marks?|penalty)\b|\bthe penalty\b[^.?]*\bmarks?\b/i.test(question);
+}
+
 /** The explanation up to where the model started muttering. */
 export function tidied<T extends Mcq>(q: T): T {
   return {
@@ -79,7 +89,7 @@ export function tidied<T extends Mcq>(q: T): T {
 
 /** The questions whose key can be trusted, keys corrected by the calculator where it can. */
 export async function checkKeys<T extends Mcq>(cfg: ProviderConfig, all: T[], passages: string): Promise<T[]> {
-  const questions = all.filter((q) => !contradicts(q));
+  const questions = all.filter((q) => !contradicts(q) && !leansOnText(q.question));
   const sums = questions.map((q) => q.compute?.trim() ?? "");
   const results = await Promise.all(sums.map((s) => (s ? compute([s]).catch(() => null) : null)));
   const settled = questions.map((q, i) => {

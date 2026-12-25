@@ -1,4 +1,4 @@
-import { checkKeys, shuffled, tidied } from "./quiz-key";
+import { checkKeys, shuffled, tidied, withoutLabels } from "./quiz-key";
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { allChunks, deleteSetting, getSetting, getStudySet, listSources, saveArtifact, setSetting } from "./db";
@@ -204,8 +204,8 @@ export async function generateCards(db: DatabaseSync, cfg: ProviderConfig, setId
         .slice(0, 8)
         .map((c) => ({
           kind: c.kind,
-          front: c.front,
-          back: c.back,
+          front: withoutLabels(c.front),
+          back: withoutLabels(c.back),
           steps: c.kind === "derivation" ? c.steps : undefined,
           tag: c.tag,
           citation: resolveCitation(ctx, c.ref, c.quote),
@@ -261,7 +261,7 @@ export async function generateQuiz(db: DatabaseSync, cfg: ProviderConfig, setId:
       [
         {
           role: "system",
-          content: `Write ${per} exam-style questions${focus ? ` on "${focus}"` : ""}: mostly multiple choice ("mcq", 4 options, plausible distractors based on common mistakes, an explanation for every option) plus some fill-in-the-blank ("blank"). Include numerical questions where the material has numbers. ${styleFor(picked[i].text)}\n${CITE_RULES}`,
+          content: `Write ${per} exam-style questions${focus ? ` on "${focus}"` : ""}: mostly multiple choice ("mcq", 4 options, plausible distractors based on common mistakes, an explanation for every option) plus some fill-in-the-blank ("blank"). Include numerical questions where the material has numbers. Every question stands on its own, with all the values it needs: never "the example in the text". Ask about the subject, never about marks, exam tips or the notes themselves. ${styleFor(picked[i].text)}\n${CITE_RULES}`,
         },
         { role: "user", content: `${subjectLine(db, setId)}\n\nPassages:\n${picked[i].text}` },
       ],
@@ -276,9 +276,9 @@ export async function generateQuiz(db: DatabaseSync, cfg: ProviderConfig, setId:
       if (q.type === "mcq") {
         if (!sound.has(q)) continue;
         const m = tidied(shuffled(q));
-        out.push({ type: "mcq", id, question: m.question, options: m.options, answer: m.answer, explanations: m.explanations, citation });
+        out.push({ type: "mcq", id, question: withoutLabels(m.question), options: m.options, answer: m.answer, explanations: m.explanations.map(withoutLabels), citation });
       }
-      else out.push({ type: "blank", id, sentence: q.sentence, answer: q.answer, accept: q.accept, citation });
+      else out.push({ type: "blank", id, sentence: withoutLabels(q.sentence), answer: q.answer, accept: q.accept, citation });
     }
   }
   const quiz = out.slice(0, count);
@@ -417,7 +417,7 @@ export async function generateTest(
       TestOut,
     );
     for (const q of res.questions) {
-      out.push({ id: crypto.randomUUID(), question: q.question, marks: q.marks, scheme: balance(q.scheme, q.marks), citation: resolveCitation(picked[i], q.ref, q.quote) });
+      out.push({ id: crypto.randomUUID(), question: withoutLabels(q.question), marks: q.marks, scheme: balance(q.scheme, q.marks), citation: resolveCitation(picked[i], q.ref, q.quote) });
     }
   }
   const test = out.slice(0, count);
