@@ -97,23 +97,50 @@ export function quantityLatex(text: string): string {
   return `${number}${m[4] === "%" ? "" : "\\ "}\\mathrm{${unit}}`;
 }
 
+/** The factor or bracket that ends just here: "delta_h", "sqrt(k / m)", "250 mL", "d^2". */
+function lastFactor(text: string): string | null {
+  const power = /\s*\^\s*(?:\(\s*-?[\d./]+\s*\)|-?\d+(?:\.\d+)?)\s*$/.exec(text)?.[0] ?? "";
+  const body = text.slice(0, text.length - power.length).trimEnd();
+  if (body.endsWith(")")) {
+    let depth = 0;
+    for (let i = body.length - 1; i >= 0; i--) {
+      if (body[i] === ")") depth++;
+      if (body[i] === "(" && --depth === 0) return (/[A-Za-z]\w*$/.exec(body.slice(0, i))?.[0] ?? "") + body.slice(i) + power;
+    }
+    return null;
+  }
+  const m = /(?:(?<![\w.])\d[\d.]*\s*[A-Za-z]+(?:\/[A-Za-z]+)?|(?<![\w.])[A-Za-z]\w*)$/.exec(body);
+  return m && m[0] + power;
+}
+
 /**
- * "k_Nm = k * 1000" for a k of 12 N/mm: the unit has been converted already, and doing it
- * again makes the result a thousand times too large. Not when 1000 is a value of the problem,
- * or may be the density of water.
+ * "k_Nm = k * 1000" for a k of 12 N/mm, "sqrt(2 * dh * 1000)" for a dh in kJ/kg: the unit has been
+ * converted already, and doing it again makes the result a thousand times too large. Not when 1000
+ * is a value of the problem, or may be a density.
  */
 export function convertedOnce(line: string, value: (expr: string) => Quantity | undefined, problem: string): string {
-  const m = /^(\s*(?:[A-Za-z]\w*\s*=\s*)?)(.+?)\s*(?<!\*)([*/])\s*(3600|0\.001|1000|1000000|1e[-+]?0?[369]|\(?\s*10\s*(?:\^|\*\*)\s*\(?\s*-?\s*[369]\s*\)?\s*\)?)\s*$/.exec(line);
-  if (!m) return line;
-  const [, left, expr, op, by] = m;
-  let flat = expr;
-  for (let i = 0; i < 6; i++) flat = flat.replace(/\([^()]*\)|\[[^[\]]*\]/g, "_");
-  if (/[-+,=()[\]]/.test(flat)) return line;
-  const power = /10\s*(?:\^|\*\*)\s*\(?\s*(-?)\s*(\d)/.exec(by);
-  const factor = power ? 10 ** Number(power[1] + power[2]) : Number(by);
-  if ((problem.replace(/(\d),(?=\d{3})/g, "$1").match(/\d+(?:\.\d+)?(?:e[-+]?\d+)?/g) ?? []).some((n) => Number(n) === factor)) return line;
-  if (op === "*" && factor === 1000 && /\b(?:water|fluid|liquid|oil|density|pump\w*|flow\w*)\b/i.test(problem)) return line;
-  return value(expr)?.unit ? `${left}${expr}` : line;
+  const given = new Set((problem.replace(/(\d),(?=\d{3})/g, "$1").match(/\d+(?:\.\d+)?(?:e[-+]?\d+)?/g) ?? []).map(Number));
+  const start = /^\s*[A-Za-z]\w*\s*=(?!=)/.exec(line)?.[0].length ?? 0;
+  const by = /(?<!\*)\s*([*/])\s*(3600|0\.001|1000000|1000|1e[-+]?0?[369]|\(\s*10\s*(?:\^|\*\*)\s*\(?\s*-?\s*[369]\s*\)?\s*\)|10\s*(?:\^|\*\*)\s*(?:\(\s*-?\s*[369]\s*\)|-?[369]))(?=\s*(?:$|[)*/+\-,\]]))(?!\s*\*\*)/g;
+  let out = line;
+  for (const m of [...line.matchAll(by)].reverse()) {
+    if (m.index < start) continue;
+    const power = /10\s*(?:\^|\*\*)\s*\(?\s*(-?)\s*(\d)/.exec(m[2]);
+    const factor = power ? 10 ** Number(power[1] + power[2]) : Number(m[2]);
+    const before = lastFactor(line.slice(start, m.index));
+    if (!before || given.has(factor)) continue;
+    const size = m[1] === "/" ? 1 / factor : factor;
+    // "12 V / 1000" may be ohms without their name. Only a prefix that says the same is a repetition.
+    const literal = /^\d[\d.]*\s*([A-Za-z]+)(?:\/([A-Za-z]+))?/.exec(before);
+    const prefix = literal && (/^k[A-Za-z]/.test(literal[1]) || /^mm$/.test(literal[2] ?? "") ? 1e3 : /^M[A-Z]/.test(literal[1]) ? 1e6 : /^(?:m[A-Za-z]|g$)/.test(literal[1]) ? 1e-3 : 0);
+    if (literal && Math.abs(size / (prefix || NaN) - 1) > 1e-9) continue;
+    if (literal && !prefix) continue;
+    const unit = value(before)?.unit;
+    if (!unit) continue;
+    if (size === 1000 && (/^m\^3/.test(unit) || /\b(?:water|fluid|liquid|oil|density|pump\w*|flow\w*)\b/i.test(problem))) continue;
+    out = out.slice(0, m.index) + out.slice(m.index + m[0].length);
+  }
+  return out;
 }
 
 function valueOf(quantities: Quantity[], unit: string | undefined): Value {

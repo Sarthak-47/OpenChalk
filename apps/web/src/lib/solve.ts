@@ -2,7 +2,7 @@ import { z } from "zod";
 import { chatJson, CUT_OFF, type ProviderConfig } from "./llm/providers";
 import { compute, symbolicEqual } from "./math/engine";
 import { dialect, Program, type Value } from "./math/program";
-import { normalizeExpr, oddUnit, parseUnit, readUnits, unitList } from "./math/units";
+import { normalizeExpr, oddUnit, parseUnit, plainNumber, readUnits, unitList } from "./math/units";
 import { checkAgainst, checkAnswer, checkEquation, closeEnough, latexToPlain, numbersIn, type CheckResult } from "./math/verify";
 
 /**
@@ -335,7 +335,7 @@ export function wantsSeveral(problem: string): boolean {
  * unit already stands for the hundred. Not when 100 is a value of the problem.
  */
 export function oncePercent(parts: { lines: string[]; unit?: string }[], asked: string): void {
-  if (/(?<![\d.])100(?![\d.])/.test(asked.replace(/100\s*%/g, ""))) return;
+  if (/(?<![\d.])100(?![\d.])/.test(asked.replace(/100\s*(?:%|(?:[kMmµu]?(?:VA|Hz|Pa|[VAWNJ])|rpm|ohms?|Ω)(?![A-Za-z]))/g, ""))) return;
   const wanted = new Set<string>();
   for (const p of parts) {
     const last = p.lines.at(-1);
@@ -498,6 +498,7 @@ async function work(raw: Raw, asked: string): Promise<Verified> {
   if (left.length) problems.push(`Final answer: it still contains ${left.map(([n]) => n).join(", ")}. Put in the value from the problem, e.g. subs(${code}, ${left[0][0]}, ${left[0][1]}).`);
   const kind = v && program.unitful ? wrongKind(asked, v.units) : null;
   if (kind) problems.push(`Final answer: ${kind}. When the problem leaves out a value that is needed, name it with a letter and keep that letter in the answer.`);
+  if (v?.unit === "%" && /efficien/i.test(asked) && v.numbers.length === 1 && Math.abs(v.numbers[0]) > 1) problems.push("Final answer: an efficiency cannot be more than 100 %. Leave out \"* 100\": the unit % already says it.");
   const stray = openLetters(letters, asked);
   if (stray.length) problems.push(`Final answer: it contains ${stray.join(", ")}, which neither the problem nor a step defines. Write "${stray[0]} = ..." first.`);
   const fixed = letters ? fixedNames(asked).filter((n) => new RegExp(`(?<!\\w)${n}(?!\\w)`).test(letters)) : [];
@@ -516,7 +517,7 @@ async function work(raw: Raw, asked: string): Promise<Verified> {
   if (v) {
     answer =
       v.numbers.length > 1 && names.length === v.numbers.length
-        ? `$${names.map((n, i) => `${n} = ${v.items?.[i] ?? Number(v.numbers[i].toPrecision(5))}`).join(",\\; ")}$`
+        ? `$${names.map((n, i) => `${n} = ${v.items?.[i] ?? (Math.abs(v.numbers[i]) < 1e6 ? Number(v.numbers[i].toPrecision(Number.isInteger(v.numbers[i]) ? 12 : 5)) : plainNumber(v.numbers[i]))}`).join(",\\; ")}$`
         : `$${names.length === 1 && !WORKING_NAME.test(names[0]) ? `${names[0]} = ` : ""}${airy(v.latex)}$`;
   }
   return {

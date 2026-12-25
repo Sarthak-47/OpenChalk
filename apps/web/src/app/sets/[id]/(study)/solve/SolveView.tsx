@@ -97,7 +97,7 @@ export function SolveView({ setId, topic }: { setId: string; /** From the study 
 
   return (
     <>
-      <PageHead title="Solve" sub="Learn the method, not just the answer. Numbers come from a calculator, not from the AI, and are worked out a second way before they get a tick. Steps are revealed one at a time." />
+      <PageHead title="Solve" sub="Learn the method, not just the answer. Numbers come from a calculator, not from the AI, and are worked out a second way before they get a tick. A tick is good evidence, not proof. Steps are revealed one at a time." />
       <div className="read stack">
         {topic && <button disabled={!!busy} onClick={newProblem} style={{ alignSelf: "flex-start" }}>Give me a problem on {topic}</button>}
         <div>

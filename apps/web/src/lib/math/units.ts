@@ -340,13 +340,15 @@ let byUnit: Map<string, string> | null = null;
 const PREFIX: [number, string][] = [[1e9, "G"], [1e6, "M"], [1e3, "k"], [1, ""], [1e-3, "m"], [1e-6, "µ"], [1e-9, "n"], [1e-12, "p"]];
 const PREFIXED = new Set(["V", "A", "ohm", "W", "J", "N", "Pa", "F", "H", "C", "b", "b/s", "N/m", "W/m^2"]);
 
+/** 1048576 pages are not 1048600. */
+export const plainNumber = (v: number) => (Math.abs(v) < 1e12 && Math.abs(v - Math.round(v)) <= Math.abs(v) * 1e-12 ? String(Math.round(v)) : digits(v));
 const digits = (v: number) => (Math.abs(v) >= 1e6 || (Math.abs(v) < 1e-3 && v !== 0) ? v.toExponential(3).replace(/\.?0+e/, "e") : String(Number(v.toPrecision(5))));
 
 /** A value to read: in the unit asked for when it fits, else in a common one. */
 export function showQuantity(q: Quantity, asked?: string): string {
   const want = parseUnit(asked);
   if (want && want.unit === q.unit) return `${digits((want.celsius ? q.value - 273.15 : q.value / want.factor))}${want.label.startsWith("°") && want.label.length === 1 ? "" : " "}${want.label}`;
-  if (!q.unit) return digits(q.value);
+  if (!q.unit) return plainNumber(q.value);
   byUnit ??= new Map([...NAMED].reverse().map((n) => [parseUnit(n)!.unit, n]));
   const name = byUnit.get(q.unit);
   if (!name) return `${digits(q.value)} ${q.unit}`;

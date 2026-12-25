@@ -1,8 +1,8 @@
 # OpenChalk — Feature Spec
 
-Everything Studley AI offers, plus what our research found students need. Free forever: runs on local models (Ollama) or the user's own API key. No accounts, ads, limits or payments.
+What OpenChalk does and plans to do. A ✅ is built. Free forever: runs on local models (Ollama) or the user's own API key. No accounts, ads, limits or payments.
 
-Legend: **[S]** = Studley has it · **[+]** = OpenChalk addition · **[E]** = engineering-first feature · Phase = build order (see bottom).
+Legend: **[+]** = asked for by students in our research · **[E]** = engineering-first feature · Phase = build order (see bottom).
 
 **Primary audience: engineering students.** Every feature is designed and tested first against engineering coursework (maths, physics, circuits, mechanics, programming, semester exams and GATE), then generalised to other subjects.
 
@@ -14,7 +14,7 @@ Legend: **[S]** = Studley has it · **[+]** = OpenChalk addition · **[E]** = en
 |---|---|---|
 | Step-by-step numerical problem solving **[E]** | Givens → formula → substitution → units → answer; attempt-first hints | 1 |
 | Answers checked by computation, not guessed **[E]** | ✅ Solve and the live tutor: the model writes calculator input, SymPy gives the numbers, and a second route checks the final answer | 2 |
-| Maths for machine learning and data science **[E]** | ✅ Matrices, eigenvalues, SVD, gradients, Hessians, integrals, probability, entropy, intervals. With `qwen3.5:9b`, 61 of 66 test problems came out right; 54 were marked verified and none of those was wrong. Answers that were not confirmed by a second calculation are marked | 2 |
+| Maths for machine learning and data science **[E]** | ✅ Matrices, eigenvalues, SVD, gradients, Hessians, integrals, probability, entropy, intervals. With `qwen3.5:9b`, 61 of the 66 problems in `bench/maths.json` came out right; 46 got a tick, and one of those was wrong | 2 |
 | Unit and dimension checking on every numeric step **[E]** | Flags mismatched units in the student's work and the AI's | 2 |
 | LaTeX everywhere: notes, cards, quizzes, whiteboard **[E]** | KaTeX; derivations written line by line on the board | 1 |
 | Whiteboard draws engineering diagrams **[E]** | Free-body diagrams, circuits, beams and supports, block diagrams, flowcharts, graphs and function plots | 2 |
@@ -31,14 +31,14 @@ Legend: **[S]** = Studley has it · **[+]** = OpenChalk addition · **[E]** = en
 
 | Feature | Notes | Phase |
 |---|---|---|
-| Study set: one workspace per subject/topic **[S]** | Up to many files per set (no 10-file cap) | 1 |
-| PDF (text + scanned via OCR / vision model) **[S]** | Chunked processing with progress for 100+ page files **[+]** | 1 |
-| Slides (PPTX), Word (DOCX), pasted text **[S]** | Keep speaker notes **[+]** | 1 |
-| Images and photos of handwritten notes **[S]** | Vision model | 1 |
-| Web pages **[S]** | ✅ Main text only (no menus or reference lists), maths kept as LaTeX, PDF links read as PDFs | 3 |
-| YouTube links **[S]** | ✅ Captions with timestamps when YouTube shares them; otherwise asks you to paste the transcript | 3 |
-| Audio and video files (MP4, MOV, WebM…) **[S]** | ✅ Transcribed on your computer (Moonshine; the Windows app needs no FFmpeg), one-minute passages stamped "at 12:30". Speaker labels later **[+]** | 3 |
-| Record a lecture in the app **[S]** | ✅ Saved to disk every few seconds; after a crash or reload, what was recorded can be added or downloaded **[+]** | 3 |
+| Study set: one workspace per subject/topic | Up to many files per set (no 10-file cap) | 1 |
+| PDF (text + scanned via OCR / vision model) | Chunked processing with progress for 100+ page files **[+]** | 1 |
+| Slides (PPTX), Word (DOCX), pasted text | Keep speaker notes **[+]** | 1 |
+| Images and photos of handwritten notes | Vision model | 1 |
+| Web pages | ✅ Main text only (no menus or reference lists), maths kept as LaTeX, PDF links read as PDFs | 3 |
+| YouTube links | ✅ Captions with timestamps when YouTube shares them; otherwise asks you to paste the transcript | 3 |
+| Audio and video files (MP4, MOV, WebM…) | ✅ Transcribed on your computer (Moonshine; the Windows app needs no FFmpeg), one-minute passages stamped "at 12:30". Speaker labels later **[+]** | 3 |
+| Record a lecture in the app | ✅ Saved to disk every few seconds; after a crash or reload, what was recorded can be added or downloaded **[+]** | 3 |
 | Import from Anki, Quizlet, CSV **[+]** | ✅ Anki plain-text export, Quizlet, CSV, TSV, JSON. .apkg later | 3 |
 | Multiple languages in one study set **[+]** | | 5 |
 
@@ -46,7 +46,7 @@ Legend: **[S]** = Studley has it · **[+]** = OpenChalk addition · **[E]** = en
 
 | Feature | Notes | Phase |
 |---|---|---|
-| Structured AI notes in a rich-text editor **[S]** | Editable, exportable (Markdown, PDF) | 1 |
+| Structured AI notes in a rich-text editor | Editable, exportable (Markdown, PDF) | 1 |
 | Every claim cites page / slide / timestamp **[+]** | Quote is verified to exist before shown; weak support flagged | 1 |
 | Explain at several levels: "I missed class" → exam depth **[+]** | | 2 |
 | LaTeX math and diagrams render properly **[+]** | KaTeX | 1 |
@@ -56,13 +56,13 @@ Legend: **[S]** = Studley has it · **[+]** = OpenChalk addition · **[E]** = en
 
 | Feature | Notes | Phase |
 |---|---|---|
-| Flashcards with mastery levels (unfamiliar → mastered) **[S]** | | 1 |
+| Flashcards with mastery levels (unfamiliar → mastered) | | 1 |
 | **FSRS spaced repetition** on all cards and missed questions **[+]** | Target 90% recall, adjustable | 1 |
 | Small, prioritised card sets you accept or reject (no card dumps) **[+]** | Tagged by topic and yield | 1 |
 | Image-occlusion cards for diagrams **[+]** | ✅ Drag over labels, one card per label, the rest stay covered. Not in Anki/CSV exports | 4 |
-| Multiple-choice quizzes with explanations for wrong answers **[S]** | | 1 |
-| Fill-in-the-blank **[S]** | | 1 |
-| Written tests with AI grading and feedback (e.g. 8/10, what was missing) **[S]** | Grades meaning, accepts paraphrases, appeal button **[+]** | 2 |
+| Multiple-choice quizzes with explanations for wrong answers | | 1 |
+| Fill-in-the-blank | | 1 |
+| Written tests with AI grading and feedback (e.g. 8/10, what was missing) | Grades meaning, accepts paraphrases, appeal button **[+]** | 2 |
 | Confidence rating before answers + calibration chart **[+]** | | 2 |
 | Interleaved review of confusable topics **[+]** | | 4 |
 | Error log: "why I got it wrong" **[+]** | | 4 |
@@ -72,23 +72,23 @@ Legend: **[S]** = Studley has it · **[+]** = OpenChalk addition · **[E]** = en
 
 | Feature | Notes | Phase |
 |---|---|---|
-| Tutor lessons: structured lesson built from your upload **[S]** | Worked example → faded → solo **[+]** | 2 |
-| Tutor chat grounded in your material **[S]** | Attempt first → hint → partial step → solution **[+]** | 1 |
-| **Live voice tutor** ("talk it through") **[S]** | ✅ Unlimited, local, interruptible (barge-in) **[+]**. Lessons with questions, explanation only, or a quiz; follows a plan and judges each answer before replying | 2 |
+| Tutor lessons: structured lesson built from your upload | Worked example → faded → solo **[+]** | 2 |
+| Tutor chat grounded in your material | Attempt first → hint → partial step → solution **[+]** | 1 |
+| **Live voice tutor** ("talk it through") | ✅ Unlimited, local, interruptible (barge-in) **[+]**. Lessons with questions, explanation only, or a quiz; follows a plan and judges each answer before replying | 2 |
 | **Whiteboard pen draws in sync with the voice** **[+]** | ✅ The chalk follows the strokes of each letter and symbol; earlier boards are kept | 2 |
 | Two-way board: you write or circle, tutor reads it **[+]** | ✅ Circles, underlines and crossings-out from their position; handwriting by the vision model, shown back to you | 4 |
 | Teach-back mode: you explain, AI plays a confused student **[+]** | ✅ By typing or speaking; a report checked against your material; gaps → cards | 4 |
 | Tutor mistakes become review cards automatically **[+]** | | 2 |
 | Post-call summary **[+]** | | 2 |
-| Solve: homework step-by-step, "learn the method" **[S]** | Photo of a problem; hints before answers **[+]** | 2 |
+| Solve: homework step-by-step, "learn the method" | Photo of a problem; hints before answers **[+]** | 2 |
 | Hindi, Hinglish and regional-language voice **[+]** | | 5 |
 
 ## 5. Podcast
 
 | Feature | Notes | Phase |
 |---|---|---|
-| Two-host AI podcast of your material **[S]** | ✅ Maya explains, Dev asks (and gets things wrong to be corrected). Every line cited; formulas on screen. Kokoro voices when installed, browser voices otherwise | 3 |
-| Ask a question out loud mid-episode **[S]** | ✅ Pause, ask by voice or text, the tutor answers from your material, then carry on | 3 |
+| Two-host AI podcast of your material | ✅ Maya explains, Dev asks (and gets things wrong to be corrected). Every line cited; formulas on screen. Kokoro voices when installed, browser voices otherwise | 3 |
+| Ask a question out loud mid-episode | ✅ Pause, ask by voice or text, the tutor answers from your material, then carry on | 3 |
 | Recall pauses every 3–5 minutes + quiz after **[+]** | ✅ A question about what was just said, about every three minutes. Waits for you, or runs hands-free. Misses become flashcards; the episode ends with how you did and a link to the quiz | 3 |
 | Length, style, speed controls; saved playback position **[+]** | ✅ 5/10/15 min, focus topic, speed, script download. Resumes where you stopped, on each device | 3 |
 | Episode turns into flashcards automatically **[+]** | | 3 |
@@ -97,10 +97,10 @@ Legend: **[S]** = Studley has it · **[+]** = OpenChalk addition · **[E]** = en
 
 | Feature | Notes | Phase |
 |---|---|---|
-| Exam map: topics ranked by likelihood with % weight **[S]** | 🚧 From past papers (questions can be moved to the right topic), next to how well you know each topic, and it steers the daily plan. Shows what has been asked, not a prediction. Syllabus still to do | 4 |
-| Day-by-day plan to the exam date (15 min – 2 h/day) **[S]** | ✅ Built from due cards, new cards and weakest topics; rebuilt from your progress every time you open it **[+]** | 4 |
-| Timed mock exam with partial-credit marking **[S]** | ✅ Paper from across all material, clock survives reloads, marked against a scheme | 4 |
-| Citations back to source files **[S]** | | 4 |
+| Exam map: topics ranked by likelihood with % weight | 🚧 From past papers (questions can be moved to the right topic), next to how well you know each topic, and it steers the daily plan. Shows what has been asked, not a prediction. Syllabus still to do | 4 |
+| Day-by-day plan to the exam date (15 min – 2 h/day) | ✅ Built from due cards, new cards and weakest topics; rebuilt from your progress every time you open it **[+]** | 4 |
+| Timed mock exam with partial-credit marking | ✅ Paper from across all material, clock survives reloads, marked against a scheme | 4 |
+| Citations back to source files | | 4 |
 | Backlog triage planner: must-clear vs skip/merge **[+]** | ✅ Learn, skim or leave, by marks per hour; "I know this"; the daily plan can follow it | 4 |
 | "First 5 minutes" button: turns the goal into one tiny task **[+]** | | 2 |
 | Syllabus → high-yield map: master / skim / skip **[+]** | | 4 |
@@ -110,14 +110,14 @@ Legend: **[S]** = Studley has it · **[+]** = OpenChalk addition · **[E]** = en
 
 | Feature | Notes | Phase |
 |---|---|---|
-| Human body atlas, cell explorer, chemistry explorer, solar system **[S]** | three.js; openly licensed models only (e.g. NASA public domain, BodyParts3D CC-BY-SA) | 6 |
-| Quiz yourself inside a model; turn exploration into a study set **[S]** | | 6 |
+| Human body atlas, cell explorer, chemistry explorer, solar system | three.js; openly licensed models only (e.g. NASA public domain, BodyParts3D CC-BY-SA) | 6 |
+| Quiz yourself inside a model; turn exploration into a study set | | 6 |
 
 ## 8. Progress, focus and wellbeing
 
 | Feature | Notes | Phase |
 |---|---|---|
-| Progress tracking by mastery **[S]** | Counts only delayed recall, never "watched it" **[+]** | 1 |
+| Progress tracking by mastery | Counts only delayed recall, never "watched it" **[+]** | 1 |
 | Progress vs your own past, no leaderboards **[+]** | | 2 |
 | Focus mode for ADHD: visible timer, micro-tasks, 3–5 min chunks **[+]** | ✅ 5–25 minutes on one task, menus hidden; then carry on, break or tick off | 4 |
 | Virtual body doubling (AI study companion) **[+]** | | 5 |
@@ -127,20 +127,20 @@ Legend: **[S]** = Studley has it · **[+]** = OpenChalk addition · **[E]** = en
 
 | Feature | Notes | Phase |
 |---|---|---|
-| Share a study set by link (recipient gets a copy, progress private) **[S]** | ✅ As an exported `.openchalk` file, source text optional. A link needs a hosted instance | 4 |
+| Share a study set by link (recipient gets a copy, progress private) | ✅ As an exported `.openchalk` file, source text optional. A link needs a hosted instance | 4 |
 | Back up everything and move between devices **[+]** | ✅ One `.openchalk-backup` file with subjects, cards, reviews and chats, never keys. Adding it joins both copies: every review is kept and card schedules are worked out again | 4 |
-| Public library of free study guides **[S]** | Community study sets in a GitHub repo | 6 |
-| Explore section **[S]** | Browse the community library | 6 |
+| Public library of free study guides | Community study sets in a GitHub repo | 6 |
+| Explore section | Browse the community library | 6 |
 
 ## 10. Platforms and privacy
 
 | Feature | Notes | Phase |
 |---|---|---|
-| Web app **[S]** | Self-host with one `docker compose up` | 1 |
+| Web app | Self-host with one `docker compose up` | 1 |
 | Website that needs no install or account **[+]** | ✅ The whole app in the browser, with your own API key and the same checked maths. Copies go to a folder you pick (Chrome, Edge) | 5 |
 | Desktop app, fully offline with a local model **[+]** | ✅ Windows (Electron), with checked maths inside and help setting up Ollama. Mac and Linux later | 5 |
-| iOS and Android apps **[S]** | Expo; uses BYOK (phones can't run big local models) | 6 |
-| Sync across devices **[S]** | Optional, via the user's self-hosted server | 6 |
+| iOS and Android apps | Expo; uses BYOK (phones can't run big local models) | 6 |
+| Sync across devices | Optional, via the user's self-hosted server | 6 |
 | Local-first: data on your device, never used for training **[+]** | | 1 |
 | Any AI provider: Ollama, LM Studio, OpenAI, Claude, OpenRouter, Groq **[+]** | Keys entered in the UI | 1 |
 | MCP server so AI agents can use your study sets **[+]** | | 6 |

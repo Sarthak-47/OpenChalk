@@ -7,7 +7,7 @@
 - **Free forever.** No accounts, ads, limits or payments to us.
 - **Yours.** A Windows app that runs free models on your computer with Ollama, or a website that uses your own OpenAI, Claude, OpenRouter or Groq key. With a local model, your notes stay on your machine.
 - **Teaches before it asks.** The tutor explains, works an example, then asks one question. If you are wrong it gives a hint, then a step, and only then the solution.
-- **Sums come from a calculator.** The AI picks the method; a calculator (SymPy) does the arithmetic and keeps track of units, then works the answer out a second way. The method can still be wrong, so only answers where both ways agree get a tick, and the rest say that they were not checked.
+- **Sums come from a calculator.** The AI picks the method; a calculator (SymPy) does the arithmetic and keeps track of units, then works the answer out a second way. The method can still be wrong, so only answers where both ways agree get a tick, and the rest say that they were not checked. A tick is good evidence, not proof: on 120 problems it had never seen, the 9B model below got 96 right, and 73 of its 80 ticked answers were right.
 - **Built from your material.** Notes, cards and answers cite the page, slide or minute they came from, and each quote is checked against your file.
 
 > Early, but every tool below works. See the [roadmap](docs/FEATURES.md) for what is still missing.

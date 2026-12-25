@@ -152,12 +152,13 @@ describe("a percentage is multiplied by a hundred once", () => {
   };
   it("undoes the hundred that the unit already stands for", () => {
     expect(run(["eta = (P_out * 1000) / P_in * 100"], "%")).toEqual(["eta = ((P_out * 1000) / P_in * 100) / 100"]);
+    expect(run(["eta = (P_out / P_in) * 100"], "%", "An iron loss of 100 W. Find the efficiency.")).toEqual(["eta = ((P_out / P_in) * 100) / 100"]);
     expect(run(["eta = 100 * a / b", "[I, eta]"], "A, %")).toEqual(["eta = (100 * a / b) / 100", "[I, eta]"]);
   });
   it("leaves shares, other units and a hundred from the problem alone", () => {
     expect(run(["eta = a / b"], "%")).toEqual(["eta = a / b"]);
     expect(run(["P = V * 100"], "W")).toEqual(["P = V * 100"]);
-    expect(run(["eta = a / b * 100"], "%", "100 J go in")).toEqual(["eta = a / b * 100"]);
+    expect(run(["eta = a / b * 100"], "%", "100 parts go in")).toEqual(["eta = a / b * 100"]);
   });
 });
 
@@ -234,6 +235,11 @@ describe("values that nothing gives", () => {
   });
 });
 
+it("does not round a count", () => {
+  expect(showQuantity({ value: 1048576, unit: "" })).toBe("1048576");
+  expect(showQuantity({ value: 0.123456789, unit: "" })).toBe("0.12346");
+});
+
 describe("a unit is converted once", () => {
   const last = async (lines: string[], problem: string, unit?: string) => {
     const p = await Program.start(lines, problem, [unit]);
@@ -244,11 +250,17 @@ describe("a unit is converted once", () => {
     const r = await last(["k = 12 N/mm", "m = 5 kg", "k_Nm = k * 1000", "omega = sqrt(k_Nm / m)", "f = omega / (2 * pi)"], spring, "Hz");
     expect(r.value?.text).toBe("7.797 Hz");
     expect((await last(["T = 1.5 kN m", "d = 60 mm", "tau = 16 * T / (pi * d^3)", "s = tau / 1e6"], "A 60 mm shaft carries 1.5 kN m.", "MPa")).value?.text).toBe("35.368 MPa");
+    expect((await last(["h1 = 3000 kJ/kg", "h2 = 2700 kJ/kg", "dh = h1 - h2", "v = sqrt(2 * dh * 1000)"], "Steam enters a nozzle with 3000 kJ/kg and leaves with 2700 kJ/kg.", "m/s")).value?.text).toBe("774.6 m/s");
+    expect((await last(["n = 0.4 mol/L * (250 mL / 1000)"], "250 mL of a 0.4 mol/L solution", "mol")).value?.text).toBe("0.1 mol");
     expect((await last(["P = 2 kW", "t = 3 h", "E = (P * t) / 3600"], "A 2 kW heater runs for 3 h.", "kWh")).value?.text).toBe("6 kWh");
   });
   it("keeps a 1000 that belongs to the problem, to water or to a plain number", async () => {
     expect((await last(["m = 5 kg", "M = m * 1000"], "1000 parts of 5 kg each", "kg")).value?.numbers).toEqual([5000]);
     expect((await last(["Q = 2 m^3", "x = Q * 1000"], "A tank holds 2 m^3 of water.")).value?.numbers).toEqual([2000]);
+    expect((await last(["E = 200 * 1000 N/mm^2"], "E = 200 kN/mm^2", "GPa")).value?.text).toBe("200 GPa");
+    expect((await last(["V = 0.5 m^3", "m = V * 1000"], "A 0.5 m^3 block")).value?.numbers).toEqual([500]);
+    expect((await last(["I = 12 V / 1000"], "12 V across 1 kohm")).value?.numbers).toEqual([0.012]);
+    expect((await last(["n = 2^20", "x = 4 kB"], "4 kB")).value).not.toBeNull();
     expect((await last(["V = 3 V", "n = 7", "x = n * 1000"], "A 3 V cell")).value?.numbers).toEqual([7000]);
     expect((await last(["a = 2 m", "x = a + 3 m * 1000"], "a 2 m rod")).value?.numbers).toEqual([3002]);
   });

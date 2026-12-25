@@ -1,7 +1,7 @@
 // Asks the running app to solve the problems in a file and counts what comes out right.
-//   node bench/maths.mjs <study set id> [maths.json|engineering.json] [name,name]
+//   node bench/maths.mjs <study set id> [maths.json|engineering.json|mixed.json] [name,name]
 // maths.json has matrices, calculus and statistics. engineering.json has circuits, mechanics,
-// heat, chemistry and more, with units: there 0.15 MPa and 150 kPa are the same answer.
+// heat, chemistry and more, with units: there 0.15 MPa and 150 kPa are the same answer. mixed.json has more of both.
 // The app and the engine have to be running. An answer counts when every expected value is in it, within 2%.
 import { readFileSync } from "node:fs";
 
@@ -9,7 +9,7 @@ const [set, ...rest] = process.argv.slice(2);
 const file = rest[0]?.endsWith(".json") ? rest.shift() : "maths.json";
 const only = rest[0];
 if (!set) {
-  console.error("Usage: node bench/maths.mjs <study set id> [maths.json|engineering.json] [name,name]");
+  console.error("Usage: node bench/maths.mjs <study set id> [maths.json|engineering.json|mixed.json] [name,name]");
   process.exit(1);
 }
 const problems = JSON.parse(readFileSync(new URL(`./${file}`, import.meta.url), "utf8")).filter((p) => !only || only.split(",").includes(p.name));
