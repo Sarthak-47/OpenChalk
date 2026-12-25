@@ -439,6 +439,7 @@ async function work(raw: Raw, asked: string): Promise<Verified> {
 }
 
 const Route = z.object({
+  plan: z.string().describe("Before any calculation, in 2 to 5 short sentences: what is connected to what or what happens, which law gives each value asked for, and which current, voltage, force or length belongs in it"),
   compute: z.string().describe("The whole calculation, lines separated by ';', ending with the line that gives everything the question asks for"),
 });
 
@@ -477,16 +478,16 @@ async function sameResult(a: Result, b: Result): Promise<boolean> {
 type Vote = Result & { code: string; says: string };
 
 /** The problem worked out again from nothing, without seeing the first solution. */
-async function anotherRoute(cfg: ProviderConfig, raw: Raw, problem: string, temperature: number, think: boolean, signal?: AbortSignal): Promise<Vote | null> {
+async function anotherRoute(cfg: ProviderConfig, raw: Raw, problem: string, temperature: number, signal?: AbortSignal): Promise<Vote | null> {
   try {
     const { compute: code } = await chatJson(
       cfg,
       [
-        { role: "system", content: `You turn problems into input for a calculator. First be clear which formula applies and what every number means.\n${SYSTEM.slice(SYSTEM.indexOf(LANGUAGE_AT))}\nReply only with "compute".` },
+        { role: "system", content: `You turn problems into input for a calculator. First be clear which formula applies and what every number means.\n${SYSTEM.slice(SYSTEM.indexOf(LANGUAGE_AT))}\nReply with "plan", then "compute". The plan holds no worked-out numbers.` },
         { role: "user", content: `${problem}${raw.find ? `\n\nThe last line gives all of this, as one list when it is more than one value: ${raw.find}` : ""}` },
       ],
       Route,
-      think ? { think, temperature, signal } : { think, temperature, signal, maxTokens: SHORT },
+      { think: false, temperature, signal, maxTokens: SHORT },
     );
     const say = dialect(problem);
     const route = { lines: linesOf(code).map(say), unit: raw.final.unit };
@@ -549,9 +550,8 @@ async function crossCheck(cfg: ProviderConfig, raw: Raw, problem: string, best: 
   let careful: (typeof votes)[number] | undefined;
   const sure = new Set<number>();
   for (const temperature of [0.2, 0.7, 0.9]) {
-    onStage(votes.length ? "The two ways disagree. Thinking it through more carefully…" : "Working it out a second way, to be sure…");
-    // Two quick attempts can share a slip, so what decides between two answers takes its time.
-    const vote = await anotherRoute(cfg, raw, problem, temperature, votes.length > 0, signal);
+    onStage(votes.length ? "The two ways disagree. Working it out once more…" : "Working it out a second way, to be sure…");
+    const vote = await anotherRoute(cfg, raw, problem, temperature, signal);
     if (!vote) continue;
     if (mine && mine.numbers.length >= vote.numbers.length && (await sameResult(mine, vote))) {
       // One value of the three that were asked for does not confirm the other two.
@@ -661,7 +661,7 @@ const Reasoned = z.object({
 
 /** Traces, SQL, proofs and schedules: nothing to calculate, so the model takes its time, and the page says that no calculator checked it. */
 async function reasoned(cfg: ProviderConfig, problem: string, context: string, signal: AbortSignal | undefined, onStage: (text: string) => void): Promise<Solution | null> {
-  onStage("This one needs reasoning rather than a calculator. Thinking it through…");
+  onStage("This one needs reasoning rather than a calculator. Thinking it through, which can take a few minutes…");
   try {
     const r = await chatJson(
       cfg,

@@ -73,5 +73,7 @@ describe("what a letter means depends on the problem", () => {
 it("writes units so that KaTeX can show them", () => {
   expect(quantityLatex("17.903 W/(m^2·K)")).toBe("17.903\\ \\mathrm{W/(m^2\\cdot K)}");
   expect(quantityLatex("1.5e+8 Pa")).toBe("1.5 \\times 10^{8}\\ \\mathrm{Pa}");
+  expect(quantityLatex("16534 (kg^2 m^4) / (s^6 A^2)")).toBe("16534\\ \\mathrm{(kg^2\\cdot m^4)/(s^6\\cdot A^2)}");
+  expect(quantityLatex("3 m^(-1)")).toBe("3\\ \\mathrm{m^{-1}}");
   expect(quantityLatex("2")).toBe("2");
 });

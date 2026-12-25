@@ -59,7 +59,7 @@ export function quantityLatex(text: string): string {
   const number = m[2] ? `${m[1]} \\times 10^{${Number(m[2])}}` : m[1];
   if (!m[4]) return number;
   if (m[4] === "°") return `${number}^\\circ`;
-  const unit = m[4].replace(/%/g, "\\%").replace(/°C/g, "^\\circ C").replace(/·|\s+/g, "\\cdot ").replace(/Ω/g, "\\Omega ").replace(/µ/g, "\\mu ").replace(/\^\(?(-?\d+(?:\.\d+)?)\)?/g, (_, p: string) => (p.length > 1 ? `^{${p}}` : `^${p}`));
+  const unit = m[4].replace(/%/g, "\\%").replace(/°C/g, "^\\circ C").replace(/\s*\/\s*/g, "/").replace(/·|\s+/g, "\\cdot ").replace(/Ω/g, "\\Omega ").replace(/µ/g, "\\mu ").replace(/\^(?:\((-?\d+(?:\.\d+)?)\)|(-?\d+(?:\.\d+)?))/g, (_, a?: string, b?: string) => ((a ?? b)!.length > 1 ? `^{${a ?? b}}` : `^${a ?? b}`));
   return `${number}${m[4] === "%" ? "" : "\\ "}\\mathrm{${unit}}`;
 }
 

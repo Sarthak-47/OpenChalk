@@ -42,4 +42,4 @@ If you touched `apps/web`, also run `npm run test:site -w apps/web`: it opens th
 
 ## Checking the solver
 
-`bench/maths.json` holds 66 machine learning and data science problems with known answers. With the app and the engine running, `node bench/maths.mjs <study set id>` solves them with your model and counts what comes out right. Run it before and after changing `solve.ts` or `compute.py`; results vary by a few problems between runs.
+`bench/maths.json` holds 66 machine learning and data science problems with known answers. With the app and the engine running, `node bench/maths.mjs <study set id>` solves them with your model and counts what comes out right. `bench/engineering.json` holds 52 more from circuits, mechanics, heat, chemistry and other courses, most of them with units: put the file name after the id. Run it before and after changing `solve.ts` or `compute.py`; results vary by a few problems between runs.
