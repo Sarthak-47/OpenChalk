@@ -5,7 +5,7 @@ import { chatStream, type ChatMessage } from "@/lib/llm/providers";
 import { retrieve } from "@/lib/rag";
 import { getProviderConfig } from "@/lib/settings";
 import { readStudent } from "@/lib/tutor/judge";
-import { checkWritten, givesAway, misfit, onSlope, spoken, TurnIds } from "@/lib/tutor/live-turn";
+import { checkWritten, givesAway, loadInPlace, misfit, onSlope, spoken, TurnIds } from "@/lib/tutor/live-turn";
 import { advance, directive, MODES, objects, RECHECK } from "@/lib/tutor/policy";
 import { liveSystem, PLAN_LINE } from "@/lib/tutor/prompts";
 import { loadState, readable, saveState } from "@/lib/tutor/session";
@@ -83,6 +83,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         let said = 0;
         let asked = false;
         let marks = 0;
+        let early = false;
         let drawn = verdict === "teach" ? 0 : board.length;
         const trying = (verdict === "wrong" || verdict === "partly" || verdict === "hint") && state.tries < 3;
         /** True when the calculator had to correct the line. */
@@ -104,7 +105,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
             if (drawn > 0 && drawn < 5) return null;
             drawn = 0;
           }
-          if (e.t === "draw") e = onSlope(e, about);
+          if (e.t === "draw") e = loadInPlace(onSlope(e, about), about);
           const odd = e.t === "draw" ? misfit(e) : null;
           if (odd !== null) return odd || null;
           if (e.t === "draw") drawn++;
@@ -114,6 +115,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
             if (!words) return null;
             e = { ...e, text: words };
             said++;
+          }
+          // A question after two sentences, before anything was taught.
+          if (e.t === "await_student" && verdict === "teach" && mode !== "quiz" && said < 4 && !early && !/\b(?:quiz|test) me\b/i.test(message)) {
+            early = true;
+            return "You asked before you taught anything, so the question was left out. First work the first part through with its real numbers, and say why each step is done.";
           }
           let fix: string | undefined;
           if (e.t === "draw") {

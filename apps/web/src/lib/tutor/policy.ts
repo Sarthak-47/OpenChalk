@@ -78,7 +78,7 @@ export function directive(v: Verdict, s: TutorState, mode: Mode): string {
     case "right":
       return `The student's answer is RIGHT. Say so in one short sentence that names what they did. ${mode === "quiz" ? "Then ask the next, slightly harder question." : `${onward} ${end}`}`;
     case "ahead":
-      return `The student's number is RIGHT, but it belongs to a later question than the one you asked. Say it is right and name what it is, say in one sentence how your question leads to it, and do not ask that question again. ${mode === "quiz" ? "Then ask the next, slightly harder question." : `${onward} ${end}`}`;
+      return `The student's number is RIGHT, but it belongs to a later question than the one you asked. Say it is right and name what it is, and show in one line how your question leads to it. They are past the steps up to that value: do not teach them, and never ask for that value or for your open question again. ${mode === "explain" ? end : "Then ask for something new that follows from it, or what happens to it when one given value changes."}`;
     case "aside":
       return `The student gave a value for something you have not asked for yet. Do not call it right or wrong. Say that it is a different quantity and name it, then lead them back to your open question${s.asked ? `: "${s.asked}"` : ""} as the step that will confirm it.`;
     case "go_on":

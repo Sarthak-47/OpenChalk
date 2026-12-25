@@ -101,6 +101,24 @@ export function onSlope(e: Draw, about: string): Draw {
   return angle > 0 && angle < 80 ? { ...e, slope_deg: angle } : e;
 }
 
+const metres = (n: string, unit: string) => Number(n) * (unit === "cm" ? 0.01 : unit === "mm" ? 0.001 : 1);
+const LENGTH = String.raw`(\d+(?:\.\d+)?)[\s-]*(mm|cm|m|met(?:re|er)s?)\b`;
+
+/**
+ * A load 2 m along a 6 m beam: small models copy the place from the example
+ * they were shown. With one point load, where it goes is in the words.
+ */
+export function loadInPlace(e: Draw, about: string): Draw {
+  if (e.shape !== "beam" || e.loads?.filter((l) => l.type === "point").length !== 1) return e;
+  const span = new RegExp(String.raw`${LENGTH}(?:[\s-]+(?:long|span))?[\s-]+(?:[a-z-]+\s+){0,3}?beam|beam[^.;]{0,30}?(?:span|length|long)[^.;\d]{0,12}${LENGTH}`, "i").exec(about);
+  const place = new RegExp(String.raw`${LENGTH}\s+(?:away\s+)?from\s+(?:the\s+|its\s+)?(left|right)`, "i").exec(about);
+  if (!span || !place) return e;
+  const share = metres(place[1], place[2]) / metres(span[1] ?? span[3], span[2] ?? span[4]);
+  if (!(share >= 0 && share <= 1)) return e;
+  const at = place[3].toLowerCase() === "left" ? share : 1 - share;
+  return { ...e, loads: e.loads.map((l) => (l.type === "point" ? { ...l, at } : l)) };
+}
+
 /** Words in a maths line would run together in italics, and "times" would be a variable. */
 function words(latex: string): string {
   const t = latex.replace(/(?<=[\d)}]\s*)\btimes\b(?=\s*[\d({\\])/g, "\\times");

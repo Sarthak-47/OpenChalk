@@ -1,8 +1,18 @@
 import { describe, expect, it } from "vitest";
 import type { BoardEvent } from "../whiteboard/events";
-import { checkWritten, givesAway, inDegrees, misfit, onSlope, TurnIds, withResult } from "./live-turn";
+import { checkWritten, givesAway, inDegrees, loadInPlace, misfit, onSlope, TurnIds, withResult } from "./live-turn";
 
 const math = (latex: string, calc?: string) => ({ t: "draw", id: "d1", shape: "math", latex, calc }) as Extract<BoardEvent, { t: "draw" }>;
+
+describe("a beam from the words of the problem", () => {
+  const beam = { t: "draw", id: "b", shape: "beam", supports: [{ type: "pin", at: 0 }, { type: "roller", at: 1 }], loads: [{ type: "point", at: 0.25, label: "12 kN" }] } as Parameters<typeof loadInPlace>[0];
+  const at = (about: string) => (loadInPlace(beam, about) as unknown as { loads: { at: number }[] }).loads[0].at;
+  it("puts the load where it belongs", () => {
+    expect(at("a 6 m simply supported beam with a 12 kN point load 2 m from the left support")).toBeCloseTo(1 / 3);
+    expect(at("A beam with a span of 8 m carries 5 kN at 2 m from the right end")).toBeCloseTo(0.75);
+    expect(at("beam reactions")).toBe(0.25);
+  });
+});
 
 describe("ids across turns", () => {
   it("gives every turn its own, and still finds what is on the board", () => {
