@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { askedNames, assumedValues, notGiven, valueLines, fixedNames, strayNames, typeset, wantsSeveral, answerNames, checkFinalAnswer, confirmed, givenLine, isLiteral, linesOf, nice, oncePercent, redactAnswers, solveProblem, type Solution, typedNumbers, undefinedNames } from "./solve";
+import { askedNames, assumedValues, measured, notGiven, valueLines, fixedNames, strayNames, typeset, wantsSeveral, answerNames, checkFinalAnswer, confirmed, givenLine, isLiteral, linesOf, nice, oncePercent, redactAnswers, solveProblem, type Solution, typedNumbers, undefinedNames } from "./solve";
 import { showQuantity, UnitCalculator } from "./math/units";
 
 describe("find-my-mistake never gives the answer away", () => {
@@ -191,4 +191,15 @@ describe("what the problem does not say", () => {
     expect(assumedValues(valueLines(["omega = 2 * pi * 50 Hz"]), p)).toEqual(["f = 50 Hz"]);
     expect(assumedValues(valueLines(["omega = 2 * pi * 50 Hz"]), "A 230 V, 50 Hz supply")).toEqual([]);
   });
+});
+
+describe("which problems are for the calculator", () => {
+  it.each([
+    ["A balanced delta-connected load of 20 + j15 ohm per phase is supplied from a 415 V, three-phase supply. Find the line current.", true],
+    ["Air at 100 kPa and 300 K occupying 0.1 m^3 is compressed to 0.02 m^3.", true],
+    ["Four processes arrive at times 0, 1, 2 and 3 with CPU bursts of 6, 3, 8 and 2 ms.", false],
+    ["Explain why a 230 V, 50 Hz motor runs hot.", false],
+    ["Table Employees(id, name, dept, salary) has the rows (1,Asha,IT,60000).", false],
+    ["Solve the 0/1 knapsack problem: capacity 9, weights 2, 3, 4, 5 and values 3, 4, 5, 8.", false],
+  ])("%s", (problem, yes) => expect(measured(problem)).toBe(yes));
 });

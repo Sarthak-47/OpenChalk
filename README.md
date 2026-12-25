@@ -46,7 +46,7 @@ Open <http://localhost:3000> and add your first subject.
 
 | You have | Try | What to expect |
 |---|---|---|
-| 8 GB of graphics memory or more | `ollama pull qwen3.5:9b` | What OpenChalk is tuned and tested on. The live tutor starts talking in about 2–4 seconds. |
+| 8 GB of graphics memory or more | `ollama pull qwen3.5:9b` | What OpenChalk is tuned and tested on. The live tutor takes about 5 seconds to start talking (2 to 22 in our tests). |
 | Less | `ollama pull qwen3.5:4b` | Faster, but makes more mistakes. Not tested as much. |
 | No graphics card | OpenAI, Claude, OpenRouter or Groq, with your own key | Quick on any laptop. Your text goes to that company. Free allowances, where there are any, cover a few lessons a day. |
 

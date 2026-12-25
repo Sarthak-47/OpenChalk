@@ -641,6 +641,12 @@ async function crossCheck(cfg: ProviderConfig, raw: Raw, problem: string, best: 
   return unsure(`Two independent calculations give ${careful.says.slice(0, 200)} instead, from "${careful.code}".`);
 }
 
+/** Volts, newtons and metres are for the calculator, whatever the model calls the problem. */
+export function measured(problem: string): boolean {
+  if (/\b(?:explain|prove|show that|design|derive|trace|write|why|discuss|compare|algorithm|pseudocode|query|sql|schedul\w*|process(?:es)?)\b/i.test(problem)) return false;
+  return (problem.match(/\d\s*(?:[kMmµu]?(?:VA|Hz|Pa|[VAWNJFHΩ])|[km]?ohms?|k?g|K|°\s?C|[kcm]?m(?:\s*\^?\s*[234²³])?|rpm|mol|bar|kmph|mph)(?![A-Za-z])/g) ?? []).length >= 2;
+}
+
 export async function solveProblem(cfg: ProviderConfig, problem: string, context = "", signal?: AbortSignal, onStage: (text: string) => void = () => {}): Promise<Solution> {
   onStage("Writing the steps, then running each one through the calculator…");
   const messages = [
@@ -653,6 +659,13 @@ export async function solveProblem(cfg: ProviderConfig, problem: string, context
     onStage("That went in circles. Starting again…");
     return write(0.7);
   });
+  if (raw.kind === "reasoning" && measured(problem)) {
+    const again = [...messages, { role: "user" as const, content: 'This is a calculation: every value asked for has to come out of "compute".' }];
+    raw = await chatJson(cfg, again, SolveOut.extend({ kind: z.literal("calculation") }), { think: false, signal, maxTokens: STEPS }).catch((e: Error) => {
+      if (signal?.aborted) throw e;
+      return raw;
+    });
+  }
   if (raw.kind === "reasoning") {
     const thought = await reasoned(cfg, problem, context, signal, onStage);
     if (thought) return thought;
