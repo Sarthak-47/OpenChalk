@@ -61,15 +61,24 @@ describe("generation", () => {
     expect(sum(balance([{ point: "a", marks: 0 }, { point: "b", marks: 0 }, { point: "c", marks: 0 }], 10))).toBe(10);
   });
 
+  const mark = (point: number, earns: string, wrote = "V = IR") => ({ point, needs: "V = IR", wrote, differs: "", earns, comment: "ok" });
+
+  it("does the sum itself, and gives nothing for work that is not there", async () => {
+    fakeModel({ awarded: [mark(1, "half"), mark(2, "named"), mark(3, "all", "")], missing: [], feedback: "" });
+    const scheme = [{ point: "a", marks: 3 }, { point: "b", marks: 3 }, { point: "c", marks: 2 }];
+    expect((await gradeAnswer(cfg, { id: "q", question: "?", marks: 8, scheme, citation: null }, "V = IR")).score).toBe(2.5);
+    vi.restoreAllMocks();
+  });
+
   it("caps awarded marks at the scheme", async () => {
-    fakeModel({ awarded: [{ point: 1, marks: 5, comment: "ok" }, { point: 1, marks: 2, comment: "again" }, { point: 9, marks: 2, comment: "ok" }], missing: [], feedback: "Good." });
+    fakeModel({ awarded: [mark(1, "all"), mark(1, "all"), mark(9, "all")], missing: [], feedback: "Good." });
     const g = await gradeAnswer(cfg, { id: "q", question: "State Ohm's law", marks: 2, scheme: [{ point: "States V = IR", marks: 2 }], citation: null }, "V = IR");
     expect(g.score).toBe(2);
     vi.restoreAllMocks();
   });
 
   it("grades with the grading model when one is set", async () => {
-    const spy = fakeModel({ awarded: [{ point: 1, marks: 2, comment: "ok" }], missing: [], feedback: "Good." });
+    const spy = fakeModel({ awarded: [mark(1, "all")], missing: [], feedback: "Good." });
     await gradeAnswer({ ...cfg, gradingModel: "grader" }, { id: "q", question: "State Ohm's law", marks: 2, scheme: [{ point: "States V = IR", marks: 2 }], citation: null }, "V = IR");
     const sent = JSON.parse(String((spy.mock.calls[0][1] as RequestInit).body));
     expect(sent.model).toBe("grader");
