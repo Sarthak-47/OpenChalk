@@ -13,6 +13,8 @@ export interface Value {
   numbers: number[];
   /** The same numbers in the units the student sees. */
   shown: number[];
+  /** What each number measures, in SI, when the unit calculator found it. */
+  units?: string[];
   text: string;
   quantity?: Quantity;
   /** One piece of LaTeX per value, for an answer with several. */
@@ -91,7 +93,7 @@ export function quantityLatex(text: string): string {
   const number = m[2] ? `${m[1]} \\times 10^{${Number(m[2])}}` : m[1];
   if (!m[4]) return number;
   if (m[4] === "°") return `${number}^\\circ`;
-  const unit = m[4].replace(/%/g, "\\%").replace(/°C/g, "^\\circ C").replace(/\s*\/\s*/g, "/").replace(/·|\s+/g, "\\cdot ").replace(/Ω/g, "\\Omega ").replace(/µ/g, "\\mu ").replace(/\^(?:\((-?\d+(?:\.\d+)?)\)|(-?\d+(?:\.\d+)?))/g, (_, a?: string, b?: string) => ((a ?? b)!.length > 1 ? `^{${a ?? b}}` : `^${a ?? b}`));
+  const unit = m[4].replace(/%/g, "\\%").replace(/°C/g, "^\\circ{C}").replace(/\s*\/\s*/g, "/").replace(/·|\s+/g, "\\cdot ").replace(/Ω/g, "\\Omega ").replace(/µ/g, "\\mu ").replace(/\^(?:\((-?\d+(?:\.\d+)?)\)|(-?\d+(?:\.\d+)?))/g, (_, a?: string, b?: string) => ((a ?? b)!.length > 1 ? `^{${a ?? b}}` : `^${a ?? b}`));
   return `${number}${m[4] === "%" ? "" : "\\ "}\\mathrm{${unit}}`;
 }
 
@@ -122,11 +124,26 @@ function valueOf(quantities: Quantity[], unit: string | undefined): Value {
     latex: items.join(",\\; "),
     items: items.length > 1 ? items : undefined,
     numbers: quantities.map((q) => q.value),
+    units: quantities.map((q) => q.unit),
     shown: texts.map((t) => Number(/^-?[\d.]+(?:e[-+]?\d+)?/i.exec(t)?.[0] ?? NaN)),
     text: texts.join(", "),
     quantity: quantities.length === 1 ? quantities[0] : undefined,
     unit: quantities.length === 1 ? texts[0].replace(/^-?[\d.]+(?:e[-+]?\d+)?\s*/i, "") || undefined : undefined,
   };
+}
+
+/** 49 K between two streams is no temperature of -224 °C: a difference is shown in kelvin. */
+export function asDifference(line: string, unit: string | undefined, found: Quantity[], problem: string): string | undefined {
+  const units = unitList(unit, found.length);
+  if (!units.some((u) => parseUnit(u)?.celsius)) return unit;
+  const [, left = "", right] = /^\s*(?:([A-Za-z]\w*)\s*=(?!=))?\s*([\s\S]*)$/.exec(line)!;
+  const names = found.length > 1 ? right.trim().replace(/^\[(.*)\]$/, "$1").split(",") : [left || right];
+  const cold = /[-−]\s*1[2-9]\d|[-−]\s*2\d\d|cryo|liquid (?:nitrogen|oxygen|helium|hydrogen)/i.test(problem);
+  return found.map((q, i) => {
+    const u = units[i] ?? "";
+    const gap = /^\s*(?:d|delta|del)_?(?:T|t|theta)|lmtd|_lm(?:_|$)|T_?lm|diff|rise|drop/i.test(names[i] ?? "") || (q.value < 150 && !cold);
+    return q.unit === "K" && gap && parseUnit(u)?.celsius ? "K" : u;
+  }).join(", ");
 }
 
 /** Bits are counted: "B * log2(1 + SNR)" comes out in 1/s and means bits/s. */
@@ -144,6 +161,7 @@ export class Program {
     private exact: Computed[] | null,
     /** This problem has units. */
     readonly unitful: boolean,
+    private problem: string,
   ) {}
 
   /**
@@ -166,7 +184,7 @@ export class Program {
       : written;
     const first = new UnitCalculator(open);
     const si = unitful ? lines.map((l) => safely(() => first.si(l)) ?? l) : lines;
-    const program = new Program(lines, si, lines.length ? await compute(si) : null, unitful);
+    const program = new Program(lines, si, lines.length ? await compute(si) : null, unitful, problem);
     program.calc = new UnitCalculator(open);
     if (unitful) lines.forEach((l) => safely(() => program.calc.si(l)));
     return program;
@@ -187,6 +205,7 @@ export class Program {
       why = e;
     }
     if (found && this.unitful) {
+      unit = asDifference(line, unit, found, this.problem);
       const units = unitList(unit, found.length);
       found = found.map((q, i) => {
         const want = parseUnit(units[i])?.unit ?? "";
@@ -227,7 +246,7 @@ export class Program {
       return { value: this.unitful ? n : n * u.factor + (u.celsius ? 273.15 : 0), unit: u.unit };
     });
     if (quantities.length === 1) this.remember(line, quantities[0]);
-    return { value: valueOf(quantities, unit), missing: [], problem: this.mixed(line, why) };
+    return { value: valueOf(quantities, this.unitful ? asDifference(line, unit, quantities, this.problem) : unit), missing: [], problem: this.mixed(line, why) };
   }
 
   private mixed(line: string, why: unknown): string | undefined {

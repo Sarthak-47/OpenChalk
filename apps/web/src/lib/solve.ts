@@ -270,6 +270,27 @@ export function strayNames(text: string, problem: string): string[] {
   return [...new Set(used)].filter((n) => !/^(?:e|E|I|C|pi|oo|exp|True|False|Matrix)$/.test(n) && !known.has(flat(n)));
 }
 
+const QUANTITIES: [RegExp, string, string[]][] = [
+  [/\b(?:power|heat (?:flow|transfer|loss) rate)\b(?!\s*(?:factor|series|law|gain|of (?:a|the) test))/i, "power", ["W"]],
+  [/\b(?:stress|pressure)\b(?!\s*(?:head|ratio|intensity|concentration))/i, "pressure or stress", ["Pa"]],
+  [/\bcurrent\b(?!\s*(?:ratio|gain|density))/i, "current", ["A"]],
+  [/\b(?:voltage|e\.?m\.?f\.?|potential difference)\b(?!\s*(?:ratio|gain))/i, "voltage", ["V"]],
+  [/(?<!electromotive |magnetomotive )\bforce\b/i, "force", ["N"]],
+  [/\b(?:speed|velocity)\b(?!\s*ratio)/i, "speed", ["m/s", "1/s"]],
+  [/\b(?:acceleration|retardation|deceleration)\b/i, "acceleration", ["m/s^2", "1/s^2"]],
+  [/\b(?:deflection|elongation|diameter|thickness)\b(?!\s*ratio)/i, "length", ["m"]],
+];
+
+/** "Find the power" and nothing in the answer is measured in watts: 150 W m is no heat flow. */
+export function wrongKind(problem: string, units: string[] | undefined): string | null {
+  const asks = [...problem.matchAll(/\b(?:find|give|compute|determine|calculate|estimate|what (?:is|are))\b((?:[^.?]|\.(?=\d))*)/gi)].map((m) => m[1]).join(" ; ");
+  if (!units?.length || !asks || /\bper\b|\bdB|ratio|percent|efficien|factor|in terms of|coefficient|flux|normali[sz]ed|dimensionless/i.test(asks)) return null;
+  // In "the frequency of the generated voltage" only the frequency is asked for.
+  const heads = asks.replace(/\brate of heat\b/gi, "power").split(/\band\b|[,;]/i).map((a) => a.replace(/\b(?:of|for|in|at|from|by|through|across|on|under|when|if|to|due|that|which)\b.*$/i, "")).join(" ; ");
+  const [, what, right] = QUANTITIES.find(([asked, , fine]) => asked.test(heads) && !fine.some((u) => units.includes(parseUnit(u)!.unit))) ?? [];
+  return what ? `the question asks for a ${what}, but nothing here is measured in ${right![0]}` : null;
+}
+
 /** What an answer still contains although nothing gives it a value. */
 function openLetters(formula: string, asked: string): string[] {
   // y(t), F(s): the answer to a differential equation is a function, of a letter the problem may not name.
@@ -281,8 +302,8 @@ function openLetters(formula: string, asked: string): string[] {
 export function neverGiven(s: Pick<Solution, "givens" | "steps" | "answerExpr">, problem: string): string[] {
   if (!hasUnits(problem)) return [];
   const base = (n: string) => n.replace(/[$\\{}\s]/g, "").replace(/_.*/, "");
-  const taken = new Set([...s.givens.map((g) => base(g.symbol)), ...s.steps.flatMap((x) => linesOf(x.compute ?? "").flatMap((l) => /^\s*([A-Za-z]\w*)\s*=(?!=)/.exec(l)?.[1] ?? [])).map(base)]);
-  return openLetters(s.answerExpr ?? "", problem).filter((n) => /^[A-Za-z](?:_\w+)?$/.test(n) && !taken.has(base(n)));
+  const taken = new Set([...s.givens.map((g) => base(g.symbol)), ...s.steps.flatMap((x) => linesOf(x.compute ?? "").flatMap((l) => /^\s*([A-Za-z]\w*)\s*=(?!=)\s*[^\s?]/.exec(l)?.[1] ?? [])).map(base)]);
+  return openLetters(s.answerExpr ?? "", problem).filter((n) => (/^[A-Za-z](?:_\w+)?$/.test(n) || isGreek(base(n))) && !taken.has(base(n)));
 }
 
 const hasUnits = (text: string) => {
@@ -475,6 +496,8 @@ async function work(raw: Raw, asked: string): Promise<Verified> {
   // "v" is still in the answer although the problem says v = 0.5.
   const left = v ? raw.givens.map((g) => givenLine(g.symbol, g.value)?.split(" = ") ?? []).filter(([n]) => n && new RegExp(`(?<!\\w)${n}(?!\\w)`).test(letters)) : [];
   if (left.length) problems.push(`Final answer: it still contains ${left.map(([n]) => n).join(", ")}. Put in the value from the problem, e.g. subs(${code}, ${left[0][0]}, ${left[0][1]}).`);
+  const kind = v && program.unitful ? wrongKind(asked, v.units) : null;
+  if (kind) problems.push(`Final answer: ${kind}. When the problem leaves out a value that is needed, name it with a letter and keep that letter in the answer.`);
   const stray = openLetters(letters, asked);
   if (stray.length) problems.push(`Final answer: it contains ${stray.join(", ")}, which neither the problem nor a step defines. Write "${stray[0]} = ..." first.`);
   const fixed = letters ? fixedNames(asked).filter((n) => new RegExp(`(?<!\\w)${n}(?!\\w)`).test(letters)) : [];

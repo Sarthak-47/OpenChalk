@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { askedNames, assumedValues, measured, neverGiven, notGiven, valueLines, fixedNames, strayNames, typeset, wantsSeveral, answerNames, checkFinalAnswer, confirmed, givenLine, isLiteral, linesOf, nice, oncePercent, redactAnswers, solveProblem, type Solution, typedNumbers, undefinedNames } from "./solve";
+import { askedNames, assumedValues, wrongKind, measured, neverGiven, notGiven, valueLines, fixedNames, strayNames, typeset, wantsSeveral, answerNames, checkFinalAnswer, confirmed, givenLine, isLiteral, linesOf, nice, oncePercent, redactAnswers, solveProblem, type Solution, typedNumbers, undefinedNames } from "./solve";
 import { Program } from "./math/program";
 import { showQuantity, UnitCalculator } from "./math/units";
 
@@ -213,11 +213,23 @@ describe("values that nothing gives", () => {
     expect(strayNames("2*A + B", "Given matrices A and B, find 2 A + B.")).toEqual([]);
     expect(strayNames("w*L^2/8", "A beam of span L carries w per metre, 3 m wide.")).toEqual([]);
   });
+  it("wants watts for a power and pascals for a stress", () => {
+    const u = (s: string) => showUnit[s];
+    const showUnit: Record<string, string> = { W: "(kg m^2) / s^3", Wm: "(kg m^3) / s^3", V: "(kg m^2) / (s^3 A)" };
+    expect(wrongKind("A wall of area 10 m^2. Find the rate of heat flow.", [u("Wm")])).toMatch(/power/);
+    expect(wrongKind("Find the back emf and the mechanical power developed.", [u("V"), u("W")])).toBeNull();
+    expect(wrongKind("Find the power factor.", [""])).toBeNull();
+    expect(wrongKind("Find the heat loss rate per metre.", [u("Wm")])).toBeNull();
+    expect(wrongKind("A generator runs at 1800 rpm. Find the frequency of the generated voltage.", ["s^-1"])).toBeNull();
+    expect(wrongKind("Find the speed of the gear.", ["s^-1"])).toBeNull();
+    expect(wrongKind("A force of 3 N acts. Find the work done.", [u("Wm")])).toBeNull();
+  });
   it("names the pump head, and not the voltage that is there under another name", () => {
     const step = (compute: string) => ({ title: "", explain: "", compute, check: null });
     const given = (symbol: string, value: string) => ({ symbol, value, meaning: "" });
     expect(neverGiven({ givens: [given("Q", "30 L/s")], steps: [step("P = 1000 * 9.81 * H * Q")], answerExpr: "9810*H*Q" }, "A pump delivers 30 L/s of water. Find the power needed.")).toEqual(["H"]);
     expect(neverGiven({ givens: [given("V_t", "230 V")], steps: [step("E_b = V - 20")], answerExpr: "40*V - 800" }, motor)).toEqual([]);
+    expect(neverGiven({ givens: [given("T", "300 N m")], steps: [step("P = T * omega"), step("omega = ?")], answerExpr: "300*omega" }, "A shaft transmits a torque of 300 N m. Find the power it transmits.")).toEqual(["omega"]);
     expect(neverGiven({ givens: [], steps: [], answerExpr: "x*y" }, "Find d/dz of x y z at 3")).toEqual([]);
   });
 });
@@ -239,6 +251,12 @@ describe("a unit is converted once", () => {
     expect((await last(["Q = 2 m^3", "x = Q * 1000"], "A tank holds 2 m^3 of water.")).value?.numbers).toEqual([2000]);
     expect((await last(["V = 3 V", "n = 7", "x = n * 1000"], "A 3 V cell")).value?.numbers).toEqual([7000]);
     expect((await last(["a = 2 m", "x = a + 3 m * 1000"], "a 2 m rod")).value?.numbers).toEqual([3002]);
+  });
+  it("shows a difference of temperatures in kelvin, and a temperature in °C", async () => {
+    const lines = ["dT1 = 100 degC - 40 degC", "dT2 = 60 degC - 20 degC", "LMTD = (dT1 - dT2) / ln(dT1 / dT2)"];
+    expect((await last(lines, "Oil from 100 °C to 60 °C, water from 20 °C to 40 °C.", "degC")).value?.text).toBe("49.326 K");
+    expect((await last(["T2 = 293.15 K * 8^(0.4 / 1.4)"], "Air at 20 °C is compressed.", "degC")).value).toMatchObject({ text: "257.88 °C", latex: "257.88\\ \\mathrm{^\\circ{C}}" });
+    expect((await last(["T = 77 K"], "Liquid nitrogen at 1 bar", "degC")).value?.text).toBe("-196.15 °C");
   });
   it("reads a rate in bits per second", async () => {
     const r = await last(["B = 4000 Hz", "C = B * log2(1 + 1000)"], "A channel of 4 kHz has a signal to noise ratio of 30 dB.", "bits/s");
