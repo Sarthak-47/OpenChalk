@@ -864,6 +864,8 @@ def _tidy(v):
     v = sp.sympify(v)
     if v.free_symbols:
         return sp.simplify(v)
+    if v.is_Rational and not v.is_Integer and len(str(v)) > 14:
+        return sp.N(v, 12)
     if v.is_Rational or not v.is_number:
         return v
     if sp.count_ops(v) <= 6 and not v.has(sp.Float):

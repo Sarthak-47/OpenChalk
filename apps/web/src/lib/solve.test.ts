@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { askedNames, assumedValues, measured, notGiven, valueLines, fixedNames, strayNames, typeset, wantsSeveral, answerNames, checkFinalAnswer, confirmed, givenLine, isLiteral, linesOf, nice, oncePercent, redactAnswers, solveProblem, type Solution, typedNumbers, undefinedNames } from "./solve";
+import { askedNames, assumedValues, measured, neverGiven, notGiven, valueLines, fixedNames, strayNames, typeset, wantsSeveral, answerNames, checkFinalAnswer, confirmed, givenLine, isLiteral, linesOf, nice, oncePercent, redactAnswers, solveProblem, type Solution, typedNumbers, undefinedNames } from "./solve";
+import { Program } from "./math/program";
 import { showQuantity, UnitCalculator } from "./math/units";
 
 describe("find-my-mistake never gives the answer away", () => {
@@ -202,4 +203,46 @@ describe("which problems are for the calculator", () => {
     ["Table Employees(id, name, dept, salary) has the rows (1,Asha,IT,60000).", false],
     ["Solve the 0/1 knapsack problem: capacity 9, weights 2, 3, 4, 5 and values 3, 4, 5, 8.", false],
   ])("%s", (problem, yes) => expect(measured(problem)).toBe(yes));
+});
+
+describe("values that nothing gives", () => {
+  const motor = "A 230 V DC shunt motor has an armature resistance of 0.5 ohm and draws an armature current of 40 A.";
+  it("does not take the V of 230 V for a letter of the problem", () => {
+    expect(strayNames("40*V - 800", motor)).toEqual(["V"]);
+    expect(strayNames("20000/A", "A steel rod is pulled by a force of 20 kN.")).toEqual(["A"]);
+    expect(strayNames("2*A + B", "Given matrices A and B, find 2 A + B.")).toEqual([]);
+    expect(strayNames("w*L^2/8", "A beam of span L carries w per metre, 3 m wide.")).toEqual([]);
+  });
+  it("names the pump head, and not the voltage that is there under another name", () => {
+    const step = (compute: string) => ({ title: "", explain: "", compute, check: null });
+    const given = (symbol: string, value: string) => ({ symbol, value, meaning: "" });
+    expect(neverGiven({ givens: [given("Q", "30 L/s")], steps: [step("P = 1000 * 9.81 * H * Q")], answerExpr: "9810*H*Q" }, "A pump delivers 30 L/s of water. Find the power needed.")).toEqual(["H"]);
+    expect(neverGiven({ givens: [given("V_t", "230 V")], steps: [step("E_b = V - 20")], answerExpr: "40*V - 800" }, motor)).toEqual([]);
+    expect(neverGiven({ givens: [], steps: [], answerExpr: "x*y" }, "Find d/dz of x y z at 3")).toEqual([]);
+  });
+});
+
+describe("a unit is converted once", () => {
+  const last = async (lines: string[], problem: string, unit?: string) => {
+    const p = await Program.start(lines, problem, [unit]);
+    return lines.map((l, i) => p.next(l, i === lines.length - 1 ? unit : undefined, () => [])).at(-1)!;
+  };
+  it("leaves out the 1000 that the unit already holds", async () => {
+    const spring = "A spring of stiffness 12 N/mm carries a mass of 5 kg. Find the natural frequency in Hz.";
+    const r = await last(["k = 12 N/mm", "m = 5 kg", "k_Nm = k * 1000", "omega = sqrt(k_Nm / m)", "f = omega / (2 * pi)"], spring, "Hz");
+    expect(r.value?.text).toBe("7.797 Hz");
+    expect((await last(["T = 1.5 kN m", "d = 60 mm", "tau = 16 * T / (pi * d^3)", "s = tau / 1e6"], "A 60 mm shaft carries 1.5 kN m.", "MPa")).value?.text).toBe("35.368 MPa");
+    expect((await last(["P = 2 kW", "t = 3 h", "E = (P * t) / 3600"], "A 2 kW heater runs for 3 h.", "kWh")).value?.text).toBe("6 kWh");
+  });
+  it("keeps a 1000 that belongs to the problem, to water or to a plain number", async () => {
+    expect((await last(["m = 5 kg", "M = m * 1000"], "1000 parts of 5 kg each", "kg")).value?.numbers).toEqual([5000]);
+    expect((await last(["Q = 2 m^3", "x = Q * 1000"], "A tank holds 2 m^3 of water.")).value?.numbers).toEqual([2000]);
+    expect((await last(["V = 3 V", "n = 7", "x = n * 1000"], "A 3 V cell")).value?.numbers).toEqual([7000]);
+    expect((await last(["a = 2 m", "x = a + 3 m * 1000"], "a 2 m rod")).value?.numbers).toEqual([3002]);
+  });
+  it("reads a rate in bits per second", async () => {
+    const r = await last(["B = 4000 Hz", "C = B * log2(1 + 1000)"], "A channel of 4 kHz has a signal to noise ratio of 30 dB.", "bits/s");
+    expect(r.problem).toBeUndefined();
+    expect(r.value?.text).toBe("39869 bits/s");
+  });
 });

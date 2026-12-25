@@ -2,7 +2,7 @@ import { z } from "zod";
 import { chatJson, CUT_OFF, type ProviderConfig } from "./llm/providers";
 import { compute, symbolicEqual } from "./math/engine";
 import { dialect, Program, type Value } from "./math/program";
-import { normalizeExpr, oddUnit, parseUnit, unitList } from "./math/units";
+import { normalizeExpr, oddUnit, parseUnit, readUnits, unitList } from "./math/units";
 import { checkAgainst, checkAnswer, checkEquation, closeEnough, latexToPlain, numbersIn, type CheckResult } from "./math/verify";
 
 /**
@@ -262,11 +262,36 @@ export function givenLine(symbol: string, value: string): string | null {
 
 /** Letters in a result that the problem never mentions: "f + x" for an f that nothing defines. */
 export function strayNames(text: string, problem: string): string[] {
-  const flat = (s: string) => s.replace(/_/g, "").replace(/lambda/g, "lam").toLowerCase();
-  const known = new Set(flat(problem).match(/[a-z]\w*/g) ?? []);
+  // A single letter counts as written: "A" is not the word "a", and not the A of "40 A" either.
+  const flat = (s: string) => s.replace(/_/g, "").replace(/lambda/g, "lam").replace(/[A-Za-z]\w+/g, (w) => w.toLowerCase());
+  const bare = problem.replace(/(\d\s*)(?:[kMGmµun]?(?:[VAWNJFHTC]|Hz|Pa)|[kKgmsL]|[kcm]m|kg)(?![\w(^])(?!\s*[-+*=])/g, "$1 ").replace(/(^|[.?!:]\s+)A(?=\s+[a-z])/g, "$1");
+  const known = new Set(flat(bare).match(/[A-Za-z]\w*/g) ?? []);
   const used = text.match(/(?<![\w.])[A-Za-z]\w*(?!\w|\s*\()/g) ?? [];
   return [...new Set(used)].filter((n) => !/^(?:e|E|I|C|pi|oo|exp|True|False|Matrix)$/.test(n) && !known.has(flat(n)));
 }
+
+/** What an answer still contains although nothing gives it a value. */
+function openLetters(formula: string, asked: string): string[] {
+  // y(t), F(s): the answer to a differential equation is a function, of a letter the problem may not name.
+  const ofFunction = /differential|laplace|transform|\bdy\b|y''?|[a-z]\([a-z]\)/i.test(asked);
+  return formula && /\d/.test(asked) ? strayNames(formula, asked).filter((n) => !(ofFunction && /^[txs]$/.test(n))) : [];
+}
+
+/** The pump head in "9810 H Q": a letter that no line sets and that no given value could stand for. */
+export function neverGiven(s: Pick<Solution, "givens" | "steps" | "answerExpr">, problem: string): string[] {
+  if (!hasUnits(problem)) return [];
+  const base = (n: string) => n.replace(/[$\\{}\s]/g, "").replace(/_.*/, "");
+  const taken = new Set([...s.givens.map((g) => base(g.symbol)), ...s.steps.flatMap((x) => linesOf(x.compute ?? "").flatMap((l) => /^\s*([A-Za-z]\w*)\s*=(?!=)/.exec(l)?.[1] ?? [])).map(base)]);
+  return openLetters(s.answerExpr ?? "", problem).filter((n) => /^[A-Za-z](?:_\w+)?$/.test(n) && !taken.has(base(n)));
+}
+
+const hasUnits = (text: string) => {
+  try {
+    return readUnits(text).hasUnits;
+  } catch {
+    return false;
+  }
+};
 
 /** Letters the question fixes: x and y of "at (x, y) = (1, 2)", w and b of "at w = 0, b = 0". */
 export function fixedNames(problem: string): string[] {
@@ -450,9 +475,7 @@ async function work(raw: Raw, asked: string): Promise<Verified> {
   // "v" is still in the answer although the problem says v = 0.5.
   const left = v ? raw.givens.map((g) => givenLine(g.symbol, g.value)?.split(" = ") ?? []).filter(([n]) => n && new RegExp(`(?<!\\w)${n}(?!\\w)`).test(letters)) : [];
   if (left.length) problems.push(`Final answer: it still contains ${left.map(([n]) => n).join(", ")}. Put in the value from the problem, e.g. subs(${code}, ${left[0][0]}, ${left[0][1]}).`);
-  // y(t), F(s): the answer to a differential equation is a function, of a letter the problem may not name.
-  const ofFunction = /differential|laplace|transform|\bdy\b|y''?|[a-z]\([a-z]\)/i.test(asked);
-  const stray = letters && /\d/.test(asked) ? strayNames(letters, asked).filter((n) => !(ofFunction && /^[txs]$/.test(n))) : [];
+  const stray = openLetters(letters, asked);
   if (stray.length) problems.push(`Final answer: it contains ${stray.join(", ")}, which neither the problem nor a step defines. Write "${stray[0]} = ..." first.`);
   const fixed = letters ? fixedNames(asked).filter((n) => new RegExp(`(?<!\\w)${n}(?!\\w)`).test(letters)) : [];
   if (fixed.length && !left.length) problems.push(`Final answer: it still contains ${fixed.join(", ")}, but the problem gives their values. Use subs(...) with those values.`);
@@ -560,6 +583,8 @@ async function anotherRoute(cfg: ProviderConfig, raw: Raw, problem: string, temp
     if (!v || (!v.numbers.length && !v.formula)) return null;
     // A name that came back as itself was never worked out.
     if (v.formula && /^\[?\s*[A-Za-z]\w*\s*\]?$/.test(v.formula)) return null;
+    // "40 V - 800" with nothing for V is no answer, however often it comes out.
+    if (v.formula && openLetters(v.formula, problem).length) return null;
     return { code, numbers: v.numbers, shown: v.shown, formula: v.formula, says: v.text };
   } catch (e) {
     if (signal?.aborted) throw e;
@@ -729,6 +754,8 @@ export async function solveProblem(cfg: ProviderConfig, problem: string, context
   };
   const checked = (await crossCheck(cfg, raw, problem, best, async (note) => (await redo(note))?.result ?? null, follow, signal, onStage)).solution;
   // Nothing the calculator could use came out of it: thinking beats a broken calculation.
+  const unknown = checked.verified ? [] : neverGiven(checked, problem);
+  if (unknown.length) return { ...checked, missing: unknown.map((n) => `a value for ${n}`) };
   return checked.answerCheck || (checked.verified && !checked.issues) ? checked : ((await reasoned(cfg, problem, context, signal, onStage)) ?? checked);
 }
 

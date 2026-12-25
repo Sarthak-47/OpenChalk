@@ -95,6 +95,25 @@ export function quantityLatex(text: string): string {
   return `${number}${m[4] === "%" ? "" : "\\ "}\\mathrm{${unit}}`;
 }
 
+/**
+ * "k_Nm = k * 1000" for a k of 12 N/mm: the unit has been converted already, and doing it
+ * again makes the result a thousand times too large. Not when 1000 is a value of the problem,
+ * or may be the density of water.
+ */
+export function convertedOnce(line: string, value: (expr: string) => Quantity | undefined, problem: string): string {
+  const m = /^(\s*(?:[A-Za-z]\w*\s*=\s*)?)(.+?)\s*(?<!\*)([*/])\s*(3600|0\.001|1000|1000000|1e[-+]?0?[369]|\(?\s*10\s*(?:\^|\*\*)\s*\(?\s*-?\s*[369]\s*\)?\s*\)?)\s*$/.exec(line);
+  if (!m) return line;
+  const [, left, expr, op, by] = m;
+  let flat = expr;
+  for (let i = 0; i < 6; i++) flat = flat.replace(/\([^()]*\)|\[[^[\]]*\]/g, "_");
+  if (/[-+,=()[\]]/.test(flat)) return line;
+  const power = /10\s*(?:\^|\*\*)\s*\(?\s*(-?)\s*(\d)/.exec(by);
+  const factor = power ? 10 ** Number(power[1] + power[2]) : Number(by);
+  if ((problem.replace(/(\d),(?=\d{3})/g, "$1").match(/\d+(?:\.\d+)?(?:e[-+]?\d+)?/g) ?? []).some((n) => Number(n) === factor)) return line;
+  if (op === "*" && factor === 1000 && /\b(?:water|fluid|liquid|oil|density|pump\w*|flow\w*)\b/i.test(problem)) return line;
+  return value(expr)?.unit ? `${left}${expr}` : line;
+}
+
 function valueOf(quantities: Quantity[], unit: string | undefined): Value {
   const units = unitList(unit, quantities.length);
   const texts = quantities.map((q, i) => showQuantity(q, units[i]));
@@ -110,6 +129,9 @@ function valueOf(quantities: Quantity[], unit: string | undefined): Value {
   };
 }
 
+/** Bits are counted: "B * log2(1 + SNR)" comes out in 1/s and means bits/s. */
+const counts = (want: string, got: string) => (want === "bits" && got === "") || (want === "bits / s" && got === "s^-1");
+
 const MIXED = /do not match|Unexpected type|plain number/;
 
 export class Program {
@@ -117,6 +139,7 @@ export class Program {
   private at = 0;
 
   private constructor(
+    private lines: string[],
     private si: string[],
     private exact: Computed[] | null,
     /** This problem has units. */
@@ -127,23 +150,34 @@ export class Program {
    * All lines at once: the engine answers them in one go. `asked` lists every unit the solution mentions,
    * `open` the letters that stand for something the problem does not give: an area A is no ampere.
    */
-  static async start(lines: string[], problem: string, asked: (string | undefined)[], open: string[] = []): Promise<Program> {
-    const names = new Set([...open, ...lines.flatMap((l) => /^\s*([A-Za-z]\w*)\s*=(?!=)/.exec(l)?.[1] ?? [])]);
+  static async start(written: string[], problem: string, asked: (string | undefined)[], open: string[] = []): Promise<Program> {
+    const names = new Set([...open, ...written.flatMap((l) => /^\s*([A-Za-z]\w*)\s*=(?!=)/.exec(l)?.[1] ?? [])]);
     const has = (n: string) => names.has(n);
     // "2 m" in a sum over m is no metre: the problem or an answer has to have units too.
-    const unitful = lines.some((l) => safely(() => readUnits(l, has).hasUnits)) && (asked.some((u) => parseUnit(u)) || Boolean(safely(() => readUnits(problem).hasUnits)));
+    const unitful = written.some((l) => safely(() => readUnits(l, has).hasUnits)) && (asked.some((u) => parseUnit(u)) || Boolean(safely(() => readUnits(problem).hasUnits)));
+    const trial = new UnitCalculator(open);
+    const lines = unitful
+      ? written.map((l) => {
+          safely(() => trial.si(l));
+          const once = convertedOnce(l, (expr) => safely(() => trial.run(expr))?.quantity, problem);
+          safely(() => trial.run(once));
+          return once;
+        })
+      : written;
     const first = new UnitCalculator(open);
     const si = unitful ? lines.map((l) => safely(() => first.si(l)) ?? l) : lines;
-    const program = new Program(si, lines.length ? await compute(si) : null, unitful);
+    const program = new Program(lines, si, lines.length ? await compute(si) : null, unitful);
     program.calc = new UnitCalculator(open);
     if (unitful) lines.forEach((l) => safely(() => program.calc.si(l)));
     return program;
   }
 
   /** The next line. `unit` is what its result should be shown in. */
-  next(line: string, unit: string | undefined, undefinedIn: (line: string) => string[]): Outcome {
-    const plain = this.si[this.at] ?? line;
-    const sym = this.exact?.[this.at++] ?? null;
+  next(written: string, unit: string | undefined, undefinedIn: (line: string) => string[]): Outcome {
+    const at = this.at++;
+    const line = this.lines[at] ?? written;
+    const plain = this.si[at] ?? line;
+    const sym = this.exact?.[at] ?? null;
     let why: unknown;
     let found: Quantity[] | null = null;
     try {
@@ -153,8 +187,12 @@ export class Program {
       why = e;
     }
     if (found && this.unitful) {
-      const value = valueOf(found, unit);
       const units = unitList(unit, found.length);
+      found = found.map((q, i) => {
+        const want = parseUnit(units[i])?.unit ?? "";
+        return counts(want, q.unit) ? { ...q, unit: want } : q;
+      });
+      const value = valueOf(found, unit);
       const wrong = found.findIndex((q, i) => {
         const want = parseUnit(units[i]);
         return want !== null && want.unit !== q.unit;

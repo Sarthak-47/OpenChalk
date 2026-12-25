@@ -203,3 +203,9 @@ def test_dsolve_says_what_is_missing():
 def test_less_common_functions():
     lines = ["nullspace([[1,2,3],[2,4,6],[1,1,1]])", "atan2(1, 1) * 4 / pi", "hypot(3, 4)", "cot(pi / 4)", "mod(7, 3)", "lcm(4, 6)"]
     assert [s["numbers"] for s in run_steps(lines)] == [[1, -2, 1], [1], [5], [1], [1], [12]]
+
+
+def test_no_fraction_of_a_hundred_digits():
+    out = run_steps(["i = 0.09 / 12", "200000 * i / (1 - (1 + i)^(-36))"])[-1]
+    assert out["latex"] == "6359.95"
+    assert "frac" in run_steps(["8 / 19"])[-1]["latex"]

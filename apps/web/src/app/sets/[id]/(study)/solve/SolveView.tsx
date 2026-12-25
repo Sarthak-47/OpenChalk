@@ -119,7 +119,7 @@ export function SolveView({ setId, topic }: { setId: string; /** From the study 
               <h2 style={{ margin: 0 }}>{sol.givens.length ? "What you are given" : "The problem"}</h2>
               {sol.verified ? <span className="badge ok"><Icon name="check" /> numbers from the calculator</span> : <span className="badge warn">{sol.reasoned ? "worked out in words: no calculator checked this" : sol.answerCheck ? "not confirmed: check the steps" : "answer not checked: compare with your notes"}</span>}
             </div>
-            {sol.missing && <p className="notice warn">The problem does not give: {sol.missing.join(", ")}. Without it there is no number to find, so the answer keeps the letter. Add the value to the problem and solve it again.</p>}
+            {sol.missing && <p className="notice warn">This working needs something the problem does not give: {sol.missing.join(", ")}. Without it there is no number to find, so the answer keeps the letter. Add the value to the problem and solve it again.</p>}
             {sol.assumed && <p className="notice warn">Not in the problem, so this was assumed: {sol.assumed.join("; ")}. Check that it fits your question.</p>}
             {sol.givens.length > 0 && <table className="table" style={{ margin: "10px 0 14px" }}>
               <tbody>
