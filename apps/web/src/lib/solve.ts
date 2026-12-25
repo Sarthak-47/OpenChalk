@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { chatJson, type ProviderConfig } from "./llm/providers";
+import { chatJson, CUT_OFF, type ProviderConfig } from "./llm/providers";
 import { compute, symbolicEqual } from "./math/engine";
 import { dialect, Program, type Value } from "./math/program";
 import { normalizeExpr, oddUnit, parseUnit, unitList } from "./math/units";
@@ -55,6 +55,8 @@ const Patch = z.object({
 
 /** Room for a correction or a one-line calculation, ten times over. */
 const SHORT = 1200;
+/** Steps never need more. A small model that starts repeating itself would go on for minutes. */
+const STEPS = 4000;
 
 /** The solution with the corrected lines in it, or null when they do not fit. */
 export function patched(raw: Raw, patch: z.infer<typeof Patch>): Raw | null {
@@ -150,6 +152,8 @@ const near = (a: number, b: number) => Math.abs(a - b) <= Math.max(0.02 * Math.a
 /** "[0, 0.8]" is a number the model made up, not something to calculate. */
 export const isLiteral = (code: string) => /\d/.test(code) && /^(?:[A-Za-z]\w*\s*=(?!=))?[\s\d.,()[\]eE+-]*$/.test(code) && !/\d\s*[-+]\s*\d/.test(code);
 
+/** Digits of constants that everybody looks up. The power of ten does not matter. */
+const PHYSICS = [2.998, 3, 6.674, 6.67, 6.626, 1.602, 1.6, 9.109, 1.673, 8.854, 8.85, 8.99, 9, 1.381, 1.38, 5.67, 6.022, 9.6485, 1.257, 2.87, 1.005, 7.18, 4.186, 4.18, 4.19, 4.2, 1.013];
 const TEXTBOOK = [0, 1, 9.8, 9.81, 3.14, 3.1416, 8.314, 1.96, 1.645, 2.576];
 
 /**
@@ -319,16 +323,36 @@ interface Verified {
   problems: string[];
 }
 
-/** Letters the model lists as given, but that the problem gives no value for. */
-export function notGiven(givens: { symbol: string; value: string }[], lines: string[]): string[] {
+/**
+ * Letters that stand for something the problem gives no value for: listed by the model as unknown,
+ * or an area, voltage, length or time that "F / A" and "20 kN / A" divide by.
+ */
+export function notGiven(givens: { symbol: string; value: string }[], lines: string[], problem: string): string[] {
   const set = new Set(lines.flatMap((l) => /^\s*([A-Za-z]\w*)\s*=(?!=)/.exec(l)?.[1] ?? []));
-  return givens.filter((g) => /^\W*(?:unknown|not given|not specified|unspecified|missing|n\/?a|none|\?)?\W*$/i.test(g.value)).map((g) => g.symbol.replace(/[$\\{}\s]/g, "")).filter((n) => /^[A-Za-z]\w*$/.test(n) && !set.has(n));
+  const divided = lines
+    .filter((l) => !/^\s*(?:mu|eps|k_?B|k_?e)\w*\s*=/i.test(l))
+    .flatMap((l) => [...l.matchAll(/(?:[\w)]\s+\/\s+|[A-Za-z)]\s*\/\s*\(?)([AVLT])(?![\w^(])(?!\s*\^)/g)].filter((m) => !/\d\s*[A-Za-z]+\/$/.test(l.slice(0, m.index + m[0].length - 1))).map((m) => m[1]))
+    // "12 V" in the problem: there V is the unit.
+    .filter((n) => !new RegExp(`(?:\\d|\\d\\s*[kmMµun])\\s*${n}(?!\\w)|/\\s*${n}(?!\\w)`).test(problem));
+  const listed = givens.filter((g) => /^\W*(?:unknown|not given|not specified|unspecified|missing|n\/?a|none|\?)?\W*$/i.test(g.value)).map((g) => g.symbol.replace(/[$\\{}\s]/g, ""));
+  const known = new Set(givens.filter((g) => /\d/.test(g.value)).map((g) => g.symbol.replace(/[$\\{}\s]/g, "")));
+  return [...new Set([...listed, ...divided.filter((n) => !known.has(n))])].filter((n) => /^[A-Za-z]\w*$/.test(n) && !set.has(n));
+}
+
+/** "f = 50 Hz" on a line of its own, or "2 * pi * 50 Hz": a value the model put in, not one it worked out. */
+export function valueLines(lines: string[]): { symbol: string; value: string; meaning: string }[] {
+  return lines.flatMap((l) => {
+    const m = /^\s*([A-Za-z]\w*)\s*=\s*(\d+(?:\.\d+)?\s*[A-Za-z][A-Za-z\s/^()\d*-]*)$/.exec(l);
+    if (m && parseUnit(m[2].replace(/^[\d.]+\s*/, ""))) return [{ symbol: m[1], value: m[2].trim(), meaning: "" }];
+    // The mains frequency is what gets filled in without a word.
+    return [...l.matchAll(/(?<![\w.])\d+(?:\.\d+)?\s*k?Hz\b/g)].map((f) => ({ symbol: "f", value: f[0], meaning: "" }));
+  });
 }
 
 /** "f = 50 Hz" where the problem says nothing of the kind. Only measured values: a count may be written as a word. */
 export function assumedValues(givens: { symbol: string; value: string; meaning: string }[], problem: string): string[] {
   const read = (t: string) => (t.replace(/(\d),(?=\d{3}(?!\d))/g, "$1").replace(/(\d),(?=\d)/g, "$1.").match(/\d*\.?\d+(?:e[-+]?\d+)?/gi) ?? []).map(Number);
-  const known = [...TEXTBOOK, 9.80665, 273.15, ...read(problem).flatMap((n) => [n, n * 3.6, n / 3.6, n * 60, n / 60, n * 3600, n / 3600, ...(/°|\\circ|celsius|\bdeg/i.test(problem) ? [n + 273, n + 273.15] : [])])];
+  const known = [...TEXTBOOK, ...PHYSICS, 9.80665, 273.15, ...read(problem).flatMap((n) => [n, n * 3.6, n / 3.6, n * 60, n / 60, n * 3600, n / 3600, ...(/°|\\circ|celsius|\bdeg/i.test(problem) ? [n + 273, n + 273.15] : [])])];
   const same = (a: number, b: number) => {
     const k = Math.round(Math.log10(a / b));
     return a > 0 && b > 0 && Math.abs(a / b / 10 ** k - 1) < 0.004;
@@ -364,10 +388,11 @@ async function work(raw: Raw, asked: string): Promise<Verified> {
   oncePercent(parts, asked);
   const extra = givenLines(raw, parts.flatMap((p) => p.lines), parts.slice(0, -1).flatMap((p) => p.lines), say);
   const all = [...extra, ...parts.flatMap((p) => p.lines)].slice(0, 40); // the engine takes no more: MAX_STEPS in compute.py
-  const absent = notGiven(raw.givens, all);
+  const absent = notGiven(raw.givens, all, asked);
   const program = await Program.start(all, asked, parts.map((p) => p.unit), absent);
   // x in diff(f, x) or solve(eq, x) is an unknown on purpose.
   const defined = new Set(all.flatMap((l) => [...l.matchAll(/,\s*\[?\s*([A-Za-z]\w*(?:\s*,\s*[A-Za-z]\w*)*)\s*\]?\s*(?=[,)])/g)].filter(() => /\b(?:solve|dsolve|laplace|inv_laplace|diff|grad|hessian|jacobian|integrate|limit|subs|taylor|series_sum)\(/.test(l)).flatMap((m) => m[1].split(/\s*,\s*/))));
+  absent.forEach((n) => defined.add(n));
   const given = new Set(raw.givens.filter((g) => /^[-+\d.[]/.test(g.value.trim())).map((g) => g.symbol.replace(/[$\\{}_]/g, "")));
   const run = (p: { lines: string[]; unit?: string }, where: string, quiet = false): Value | null => {
     const problem = (text: string) => !quiet && problems.push(text);
@@ -436,7 +461,8 @@ async function work(raw: Raw, asked: string): Promise<Verified> {
   const again = v ? run(parts.at(-1)!, "final.check", true) : null;
   const agree = !v || !again ? null : sameValue(v, again);
   if (agree === false) problems.push(`${ROUTES} the steps give "${code}" = ${v!.text}, but final.check "${raw.final.check}" gives ${again!.text}. One of them is set up wrongly. Find out which and correct it.`);
-  const assumed = assumedValues(raw.givens, asked);
+  const listed = new Set(raw.givens.map((g) => g.symbol.replace(/[$\\{}\s]/g, "")));
+  const assumed = [...new Set(assumedValues([...raw.givens, ...valueLines(parts.flatMap((p) => p.lines)).filter((g) => !listed.has(g.symbol))], asked))];
   const names = askedNames(asked, answerNames(raw.final.names, code ?? "", defined));
   // Without a value at the end, the last thing the calculator found is worth more than a sentence.
   const fallback = code || parts.some((p) => p.lines.length) ? steps.findLast((s) => s.result)?.result : undefined;
@@ -465,7 +491,7 @@ async function work(raw: Raw, asked: string): Promise<Verified> {
       verified: honest && steps.every((s) => s.check === null || s.check.ok) && problems.length === 0,
       ...(problems.length > 0 && { issues: problems }),
       ...(assumed.length > 0 && { assumed }),
-      ...(lacking.length > 0 && { missing: lacking.map((n) => `${raw.givens.find((g) => g.symbol.replace(/[$\\{}\s]/g, "") === n)?.meaning || "value"} (${n})`) }),
+      ...(lacking.length > 0 && { missing: lacking.map((n) => `${raw.givens.find((g) => g.symbol.replace(/[$\\{}\s]/g, "") === n)?.meaning || "a value for"} ${n}`) }),
     },
   };
 }
@@ -527,7 +553,7 @@ async function anotherRoute(cfg: ProviderConfig, raw: Raw, problem: string, temp
     const { lines } = route;
     if (!lines.length || lines.some((l) => typedNumbers(l, problem).length)) return null;
     const all = [...givenLines(raw, lines, lines, say), ...lines].slice(0, 40);
-    const program = await Program.start(all, problem, [raw.final.unit], notGiven(raw.givens, all));
+    const program = await Program.start(all, problem, [raw.final.unit], notGiven(raw.givens, all, problem));
     let last: Value | null = null;
     all.forEach((l, i) => (last = program.next(l, i === all.length - 1 ? raw.final.unit && say(`1 ${raw.final.unit}`).slice(2) : undefined, () => []).value));
     const v = last as Value | null;
@@ -621,7 +647,12 @@ export async function solveProblem(cfg: ProviderConfig, problem: string, context
     { role: "system" as const, content: SYSTEM + (context ? `\n\nPassages from the student's material, for notation only when relevant:\n${context}` : "") },
     { role: "user" as const, content: problem },
   ];
-  let raw: Raw = await chatJson(cfg, messages, SolveOut, { think: false, signal });
+  const write = (temperature?: number) => chatJson(cfg, messages, SolveOut, { think: false, signal, maxTokens: STEPS, temperature });
+  let raw: Raw = await write().catch((e: Error) => {
+    if (signal?.aborted || e.message !== CUT_OFF) throw e;
+    onStage("That went in circles. Starting again…");
+    return write(0.7);
+  });
   if (raw.kind === "reasoning") {
     const thought = await reasoned(cfg, problem, context, signal, onStage);
     if (thought) return thought;

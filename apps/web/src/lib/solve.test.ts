@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { askedNames, assumedValues, notGiven, fixedNames, strayNames, typeset, wantsSeveral, answerNames, checkFinalAnswer, confirmed, givenLine, isLiteral, linesOf, nice, oncePercent, redactAnswers, solveProblem, type Solution, typedNumbers, undefinedNames } from "./solve";
+import { askedNames, assumedValues, notGiven, valueLines, fixedNames, strayNames, typeset, wantsSeveral, answerNames, checkFinalAnswer, confirmed, givenLine, isLiteral, linesOf, nice, oncePercent, redactAnswers, solveProblem, type Solution, typedNumbers, undefinedNames } from "./solve";
 import { showQuantity, UnitCalculator } from "./math/units";
 
 describe("find-my-mistake never gives the answer away", () => {
@@ -171,6 +171,24 @@ describe("what the problem does not say", () => {
     expect(assumedValues([given("u", "20 m/s"), given("s", "0.05 km"), given("V", "1.5 m^3"), given("T", "298 K"), given("mu", "0.25 m"), given("g", "9.81 m/s^2"), given("n", "2"), given("v", "0 m/s")], p)).toEqual([]);
   });
   it("finds letters without a value", () => {
-    expect(notGiven([given("F", "20 kN"), given("A", "unknown"), given("x", "?")], ["sigma = F / A", "x = 3"])).toEqual(["A"]);
+    expect(notGiven([given("F", "20 kN"), given("A", "unknown"), given("x", "?")], ["sigma = F / A", "x = 3"], "20 kN")).toEqual(["A"]);
+  });
+  it("finds an area that the model never listed", () => {
+    const rod = "A steel rod is pulled by an axial force of 20 kN. Find the stress in the rod.";
+    expect(notGiven([given("F", "20 kN")], ["sigma = F / A"], rod)).toEqual(["A"]);
+    expect(notGiven([], ["sigma = 20 kN / A"], rod)).toEqual(["A"]);
+  });
+  it.each([
+    [["R = 12 V / A"], "A 12 V battery drives 2 A."],
+    [["A = 200 mm^2", "sigma = F / A"], "A bar of 200 mm^2"],
+    [["E = 5 N/C", "k = 9 N/A"], "a force"],
+    [["mu0 = 1.257e-6 T * m / A"], "a wire"],
+    [["Q = 20 kJ / (5 kg * 3 K)"], "heat"],
+  ])("leaves units alone in %j", (lines, problem) => expect(notGiven([], lines, problem)).toEqual([]));
+  it("sees a value that only the working mentions", () => {
+    const p = "A 10 mH inductor is connected across a 230 V AC supply. Find the current.";
+    expect(assumedValues(valueLines(["f = 50 Hz", "omega = 2 * pi * f", "P = 20 * 1000 W", "g = 9.81 m/s^2", "L = 10 mH", "c = 4186 J/(kg K)"]), p)).toEqual(["f = 50 Hz"]);
+    expect(assumedValues(valueLines(["omega = 2 * pi * 50 Hz"]), p)).toEqual(["f = 50 Hz"]);
+    expect(assumedValues(valueLines(["omega = 2 * pi * 50 Hz"]), "A 230 V, 50 Hz supply")).toEqual([]);
   });
 });

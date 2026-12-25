@@ -138,7 +138,7 @@ async function* linesOf(res: Response, cfg: ProviderConfig): AsyncGenerator<stri
   }
 }
 
-const CUT_OFF = "The model ran out of room before it finished. Try a smaller topic, or a model with a longer context.";
+export const CUT_OFF = "The model ran out of room before it finished. Try a smaller topic, or a model with a longer context.";
 
 /**
  * How much text a local model can hold at once. Ollama's own default is 4096
