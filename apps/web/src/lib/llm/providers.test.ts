@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { pauseFor, ModelError } from "./errors";
-import { chat, chatJson, chatStream, extractJson, resolveBaseUrl } from "./providers";
+import { chat, chatJson, chatStream, extractJson, localContext, resolveBaseUrl } from "./providers";
 
 const reply = (content: string) =>
   new Response([...content].map((c) => JSON.stringify({ message: { content: c } })).join("\n") + '\n{"done":true,"done_reason":"stop"}\n', { status: 200 });
@@ -24,6 +24,33 @@ describe("provider layer", () => {
     const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("http://localhost:11434/api/chat");
     expect(JSON.parse(String(init.body)).options.num_ctx).toBeGreaterThanOrEqual(8192);
+  });
+
+  it("stops a model that thinks in circles, and ends that request before the next", async () => {
+    let open = 0;
+    const seen: { think: boolean; open: number }[] = [];
+    const fetchImpl = vi.fn(async (_: string, init: RequestInit) => {
+      const { think } = JSON.parse(String(init.body));
+      seen.push({ think, open });
+      if (!think) return reply("V = IR");
+      open++;
+      return new Response(
+        new ReadableStream({
+          pull: (c) => c.enqueue(new TextEncoder().encode(`${JSON.stringify({ message: { thinking: "but wait ".repeat(20) } })}\n`)),
+          cancel: () => void open--,
+        }),
+      );
+    });
+    const out = await chat({ provider: "ollama", model: "m" }, [{ role: "user", content: "Ohm?" }], { think: true, fetchImpl: fetchImpl as unknown as typeof fetch });
+    expect(out).toBe("V = IR");
+    expect(seen).toEqual([{ think: true, open: 0 }, { think: false, open: 0 }]);
+  });
+
+  it("takes no more room on the graphics card than the prompt needs", () => {
+    const ask = (n: number) => [{ role: "user" as const, content: "a".repeat(n) }];
+    expect(localContext(ask(9000), {})).toBe(12_288);
+    expect(localContext(ask(30_000), {})).toBe(16_384);
+    expect(localContext(ask(60_000), {})).toBe(24_576);
   });
 
   it("extracts JSON wrapped in prose or fences", () => {

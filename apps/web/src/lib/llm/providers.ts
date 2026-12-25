@@ -52,6 +52,8 @@ export interface CallOpts {
   maxTokens?: number;
   /** Let reasoning models think first. Slower; off by default on local models. */
   think?: boolean;
+  /** Letters a local model may think for before it has to answer from what it has. */
+  thinkFor?: number;
 }
 
 export function resolveBaseUrl(cfg: ProviderConfig): string {
@@ -140,12 +142,29 @@ async function* linesOf(res: Response, cfg: ProviderConfig): AsyncGenerator<stri
 
 export const CUT_OFF = "The model ran out of room before it finished. Try a smaller topic, or a model with a longer context.";
 
+/** Room for the reply, in tokens, when the caller sets none. */
+const REPLY = 4096;
+const THINK_FOR = 7000;
+
 /**
  * How much text a local model can hold at once. Ollama's own default is 4096
  * tokens, less than one passage of notes plus an answer: it then drops the
- * beginning of the prompt or cuts the reply short, without saying so.
+ * beginning of the prompt or cuts the reply short, without saying so. But the
+ * room is taken from the graphics card: with 16k a 9B model no longer fits in
+ * 8 GB and writes a quarter slower (34 instead of 43 tokens a second). So 12k,
+ * and more only for a prompt that needs it, as every change loads the model again.
  */
-const localContext = () => Number(process.env.OPENCHALK_NUM_CTX) || 16_384;
+export function localContext(messages: ChatMessage[], opts: CallOpts): number {
+  const fixed = Number(process.env.OPENCHALK_NUM_CTX);
+  if (fixed) return fixed;
+  let tokens = opts.maxTokens ?? REPLY;
+  if (opts.think) tokens += (opts.thinkFor ?? THINK_FOR) / 3;
+  for (const m of messages)
+    for (const p of typeof m.content === "string" ? [{ type: "text" as const, text: m.content }] : m.content)
+      // Three letters a token is right for formulas and JSON; other scripts take about one a letter.
+      tokens += p.type === "text" ? p.text.length / 3 + (p.text.match(/[^\u0000-\u02ff]/g)?.length ?? 0) / 2 : 1500;
+  return tokens <= 12_288 ? 12_288 : tokens <= 16_384 ? 16_384 : 24_576;
+}
 
 /** Ollama's own chat API. The OpenAI-style one cannot set the context size. */
 async function* ollamaDeltas(cfg: ProviderConfig, messages: ChatMessage[], opts: CallOpts, schema?: unknown): AsyncGenerator<string> {
@@ -155,7 +174,7 @@ async function* ollamaDeltas(cfg: ProviderConfig, messages: ChatMessage[], opts:
     stream: true,
     think: opts.think ? parsed.thinkEffort !== "none" : false,
     ...(schema ? { format: schema } : {}),
-    options: { num_ctx: localContext(), temperature: opts.temperature ?? 0.3, ...(opts.maxTokens && { num_predict: opts.maxTokens }) },
+    options: { num_ctx: localContext(messages, opts), temperature: opts.temperature ?? 0.3, ...(opts.maxTokens && { num_predict: opts.maxTokens }) },
     messages: messages.map((m) =>
       typeof m.content === "string"
         ? m
@@ -172,13 +191,31 @@ async function* ollamaDeltas(cfg: ProviderConfig, messages: ChatMessage[], opts:
     if (body.think && /think/i.test(e.message)) return post(url, { ...body, think: false }, parsed, model, opts);
     throw e;
   });
+  let thoughts = "";
+  let answering = false;
+  let enough = false;
   for await (const line of linesOf(res, parsed)) {
     if (!line.trim()) continue;
-    const m = JSON.parse(line) as { message?: { content?: string }; error?: string; done_reason?: string };
+    const m = JSON.parse(line) as { message?: { content?: string; thinking?: string }; error?: string; done_reason?: string };
     if (m.error) throw new Error(`Ollama: ${m.error}`);
+    thoughts += m.message?.thinking ?? "";
+    answering ||= Boolean(m.message?.content);
+    // Small models go round in circles for minutes. What they have by now is what they will answer with.
+    if (body.think && !answering && (thoughts.length > (opts.thinkFor ?? THINK_FOR) || m.done_reason === "length")) {
+      enough = true;
+      break;
+    }
     if (m.message?.content) yield m.message.content;
     if (m.done_reason === "length") throw new Error(CUT_OFF);
   }
+  // Only now: Ollama answers one request at a time, and leaving the loop is what ends the first.
+  if (enough)
+    yield* ollamaDeltas(
+      cfg,
+      [...messages, { role: "system", content: `Your notes so far, which nobody else sees:\n${thoughts}\n\nStop thinking now. Give the final reply, in the form asked for, from these notes.` }],
+      { ...opts, think: false },
+      schema,
+    );
 }
 
 /** Each service has its own idea of temperature and of how to ask for less thinking. */
