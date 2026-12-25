@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { Icon, type IconName } from "@/components/Icon";
 import { postJson, readNdjson } from "@/lib/client";
+import { youtubeId } from "@/lib/ingest/youtube";
 import { Passages } from "./Passages";
 import { Recorder } from "./Recorder";
 
@@ -28,6 +29,9 @@ export function Sources({ setId, initial }: { setId: string; initial: Src[] }) {
   const [title, setTitle] = useState("");
   const [url, setUrl] = useState("");
   const [drag, setDrag] = useState(false);
+  /** A video whose captions YouTube keeps to itself. */
+  const [video, setVideo] = useState("");
+  const [said, setSaid] = useState("");
   const [reading, setReading] = useState<string | null>(null);
 
   async function upload(files: File[], pasted?: { text: string; title: string }, link?: string): Promise<boolean> {
@@ -52,10 +56,13 @@ export function Sources({ setId, initial }: { setId: string; initial: Src[] }) {
         setLog((l) => [...l, String(o.message)]),
       );
       if (result.failed.length === 0) setLog((l) => [...l, "Done."]);
+      else if (link && youtubeId(link)) setVideo(link);
       else if (link) setLog((l) => [...l, "Your link is still in the box, so you can correct it."]);
       if (pasted) {
         setText("");
         setTitle("");
+        setSaid("");
+        setVideo("");
       }
       if (link && result.failed.length === 0) setUrl("");
       router.refresh();
@@ -159,6 +166,21 @@ export function Sources({ setId, initial }: { setId: string; initial: Src[] }) {
             <input id="link" className="grow" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="A web page, a PDF link or a YouTube lecture" disabled={busy} />
             <button disabled={busy || !url.trim()}>Add link</button>
           </form>
+          {video && (
+            <div className="notice stack" style={{ marginTop: 12 }}>
+              <strong>Add this video by copying its transcript</strong>
+              <ol className="small" style={{ margin: 0, paddingLeft: 20 }}>
+                <li><a href={video} target="_blank" rel="noreferrer">Open the video</a>, open its description and choose <em>Show transcript</em>.</li>
+                <li>Click in the transcript, select it all and copy it. The times may stay in.</li>
+                <li>Paste it here.</li>
+              </ol>
+              <textarea aria-label="Transcript" placeholder="0:00 Welcome to this lecture…" value={said} onChange={(e) => setSaid(e.target.value)} />
+              <div className="row">
+                <button className="primary" disabled={busy || !said.trim()} onClick={() => void upload([], { text: said, title: title.trim() || "YouTube lecture" }).then((ok) => ok && setUrl(""))}>Add transcript</button>
+                <button className="ghost" onClick={() => setVideo("")}>Cancel</button>
+              </div>
+            </div>
+          )}
         </div>
         <Recorder setId={setId} busy={busy} onAdd={(f) => upload([f])} />
         <details>

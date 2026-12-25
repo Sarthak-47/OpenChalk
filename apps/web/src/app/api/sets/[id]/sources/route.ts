@@ -2,7 +2,7 @@ import { getDb, getStudySet } from "@/lib/db";
 import { refuse } from "@/lib/guard";
 import { jsonError, ndjson } from "@/lib/http";
 import { ingestFile, ingestSegments, ingestText } from "@/lib/ingest";
-import { fetchSource } from "@/lib/ingest/web";
+import { fetchSource, transcriptToSegments } from "@/lib/ingest/web";
 import { getProviderConfig } from "@/lib/settings";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -29,7 +29,8 @@ export async function POST(req: Request, { params }: Ctx) {
     const added: { name: string; chunks: number }[] = [];
     const failed: { name: string; error: string }[] = [];
     if (text) {
-      const src = ingestText(db, id, title, text);
+      const spoken = transcriptToSegments(text);
+      const src = spoken ? ingestSegments(db, id, "youtube", title, spoken) : ingestText(db, id, title, text);
       added.push({ name: src.name, chunks: src.chunks });
       send({ type: "progress", message: `Added “${title}”.` });
     }

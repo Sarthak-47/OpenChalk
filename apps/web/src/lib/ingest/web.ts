@@ -1,5 +1,8 @@
 import { fetchLink } from "./address";
 import type { Segment } from "./chunk";
+import { youtubeId } from "./youtube";
+
+export { youtubeId };
 
 /**
  * Web pages and YouTube videos as sources. The student gives the link; we
@@ -126,22 +129,6 @@ function toText(html: string): string {
     .replace(/\n\s*\n+/g, "\n\n");
 }
 
-export function youtubeId(url: string): string | null {
-  try {
-    const u = new URL(url);
-    const host = u.hostname.replace(/^www\.|^m\./, "");
-    if (host === "youtu.be") return u.pathname.slice(1, 12) || null;
-    if (host === "youtube.com" || host === "music.youtube.com") {
-      if (u.pathname === "/watch") return u.searchParams.get("v");
-      const m = /^\/(shorts|embed|live)\/([\w-]{11})/.exec(u.pathname);
-      return m?.[2] ?? null;
-    }
-  } catch {
-    /* not a URL */
-  }
-  return null;
-}
-
 /** Group caption lines into ~1-minute passages with mm:ss locators. */
 export function captionsToSegments(lines: { start: number; text: string }[]): Segment[] {
   const out: Segment[] = [];
@@ -158,6 +145,29 @@ export function captionsToSegments(lines: { start: number; text: string }[]): Se
   }
   if (buf.length) out.push({ locator: `at ${stamp(from)}`, text: buf.join(" ") });
   return out.filter((s) => s.text.trim());
+}
+
+const seconds = (stamp: string) => stamp.split(":").reduce((t, p) => t * 60 + Number(p), 0);
+
+/**
+ * A transcript copied from YouTube's own panel: a time, then what is said,
+ * on the same line or the next. Null when the text is something else.
+ */
+export function transcriptToSegments(text: string): Segment[] | null {
+  const said: { start: number; text: string }[] = [];
+  let rest = 0;
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line) continue;
+    // Screen-reader words such as "1 minute, 5 seconds" are copied along with the time.
+    const m = /^\(?\[?((?:\d{1,2}:)?\d{1,3}:\d{2})\]?\)?(?:\s*(?:\d+ (?:hours?|minutes?|seconds?),? ?)+)?\s*(.*)$/.exec(line);
+    if (m) said.push({ start: seconds(m[1]), text: m[2] });
+    else if (said.length && !/^(?:\d+ (?:hours?|minutes?|seconds?),? ?)+$/.test(line)) said.at(-1)!.text = `${said.at(-1)!.text} ${line}`.trim();
+    else rest++;
+  }
+  const inOrder = said.every((l, i) => i === 0 || l.start >= said[i - 1].start);
+  if (said.length < 5 || !inOrder || rest > said.length) return null;
+  return captionsToSegments(said.filter((l) => l.text));
 }
 
 function checkUrl(raw: string): URL {
@@ -226,7 +236,7 @@ export async function fetchSource(raw: string, signal?: AbortSignal): Promise<Fe
 }
 
 const PASTE_TRANSCRIPT =
-  "YouTube did not share this video's captions. On the video page, open the description, choose Show transcript, copy it, and paste it under Paste text.";
+  "YouTube did not share this video's captions.";
 
 async function fetchYoutube(id: string, signal?: AbortSignal): Promise<FetchedSource> {
   const page = await fetchText(`https://www.youtube.com/watch?v=${id}&hl=en`, signal);

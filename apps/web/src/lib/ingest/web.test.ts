@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { captionsToSegments, decodeEntities, htmlToSegments, youtubeId } from "./web";
+import { captionsToSegments, decodeEntities, htmlToSegments, transcriptToSegments, youtubeId } from "./web";
 
 describe("web sources", () => {
   it("keeps the article, drops navigation, splits at headings", () => {
@@ -24,6 +24,16 @@ describe("web sources", () => {
     expect(segments[0].locator).toBe("§ Calculating");
     expect(segments[0].text).toContain("$R_{\\text{Th}}$");
     expect(segments[0].text).not.toMatch(/sub>|\[edit\]|cite book/);
+  });
+
+  it("reads a transcript copied from YouTube, with the times", () => {
+    const copied = "Transcript\n0:00\nWelcome to the lecture\n0:05\n5 seconds\ntoday we look at beams\n0:40\nfirst the supports\n1:02\n1 minute, 2 seconds\nthen the loads\n1:15\nand the reactions\n1:59\nlet us begin";
+    expect(transcriptToSegments(copied)).toEqual([
+      { locator: "at 0:00", text: "Welcome to the lecture today we look at beams first the supports then the loads" },
+      { locator: "at 1:15", text: "and the reactions let us begin" },
+    ]);
+    expect(transcriptToSegments("0:00 a\n0:10 b\n0:20 c\n0:30 d\n1:00:05 e")).toHaveLength(1 + 0);
+    expect(transcriptToSegments("Lecture at 9:30\nBring the notes.\nExam at 14:00")).toBeNull();
   });
 
   it("reads TeX from Wikipedia's data-mw", () => {
