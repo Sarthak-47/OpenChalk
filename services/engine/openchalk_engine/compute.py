@@ -504,8 +504,15 @@ def _range(*v):
     return [sp.Integer(i) for i in r]
 
 
+def _nullspace(m):
+    found = _mat(m).applyfunc(_num).nullspace()
+    return [list(v) for v in found] if found else [sp.Integer(0)]
+
+
 FUNCS = {
     **{n: _each(getattr(sp, n)) for n in ("sin", "cos", "tan", "asin", "acos", "atan", "sinh", "cosh", "tanh", "exp", "sqrt", "erf", "gamma", "floor")},
+    **{n: _each(getattr(sp, n)) for n in ("cot", "sec", "csc", "cbrt")}, "atan2": lambda y, x: sp.atan2(y, x), "hypot": lambda *v: sp.sqrt(sp.Add(*[x**2 for x in _items(v)])),
+    "gcd": lambda *v: sp.gcd(list(_items(v))), "lcm": lambda *v: sp.lcm(list(_items(v))), "mod": lambda a, b: sp.Mod(a, b), "nullspace": _nullspace,
     "ceil": _each(sp.ceiling), "abs": _each(sp.Abs), "sign": _each(sp.sign),
     "log": _log, "ln": _log, "log2": lambda x: _log(x, 2), "log10": lambda x: _log(x, 10),
     "sigmoid": _each(lambda z: 1 / (1 + sp.exp(-z))), "relu": _each(lambda z: sp.Max(0, z)), "softmax": _softmax,

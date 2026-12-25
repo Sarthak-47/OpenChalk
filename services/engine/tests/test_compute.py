@@ -198,3 +198,8 @@ def test_differential_equations_and_laplace(steps, want):
 def test_dsolve_says_what_is_missing():
     assert "no derivative" in run_steps(["dsolve(y, y, x)"])[0]["error"]
     assert "2 starting" in run_steps(["dsolve(diff(y,x,2) + y, y, x, [1])"])[0]["error"]
+
+
+def test_less_common_functions():
+    lines = ["nullspace([[1,2,3],[2,4,6],[1,1,1]])", "atan2(1, 1) * 4 / pi", "hypot(3, 4)", "cot(pi / 4)", "mod(7, 3)", "lcm(4, 6)"]
+    assert [s["numbers"] for s in run_steps(lines)] == [[1, -2, 1], [1], [5], [1], [1], [12]]

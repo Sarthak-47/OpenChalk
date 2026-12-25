@@ -36,13 +36,24 @@ const CHEMISTRY = /\bpH\b|\bpK|\bK_?\{?[abw]\b|\bbuffer\b|\btitrat/i;
 
 const LENGTH = "(?:mm|cm|km|m|ft|in)";
 
+/** Other names for what the calculator knows. */
+const SAME: [RegExp, string][] = [
+  [/(?<![\w.])(?:(?:np|numpy|math|sympy|sp)\.)?arc(sin|cos|tan|tan2)(?=\s*\()/g, "a$1"],
+  [/(?<![\w.])(sin|cos|tan)\s*(?:\^|\*\*)\s*(?:\(\s*-\s*1\s*\)|-\s*1)\s*(?=\()/g, "a$1"],
+  [/(?<![\w.])(?:Abs|fabs)(?=\s*\()/g, "abs"],
+  [/(?<![\w.])ceiling(?=\s*\()/g, "ceil"],
+  [/(?<![\w.])(?:math\.)?(?:comb|nCr|nCk|choose)(?=\s*\()/g, "binomial"],
+  [/(?<![\w.])(?:np\.|math\.)?(?:radians|deg2rad)\(\s*(\d+(?:\.\d+)?)\s*(?:deg)?\s*\)/g, "($1 * pi / 180)"],
+  [/(?<![\w.])(?:np\.|math\.)?(?:PI|Pi)(?![\w(]|\s*=(?!=))/g, "pi"],
+];
+
 /**
  * What a model writes and what it means are not always the same line:
  * "[a, b] = solve(…)", "6 m ^ 2" for the square of 6 m, "2*pi*300/60 rad/s",
  * and "/ 10^6" to turn N mm into kN m, which the units do by themselves.
  */
 export function asMeant(line: string, problem: string): string {
-  let s = line.replace(/^\s*[[(]\s*([A-Za-z]\w*(?:\s*,\s*[A-Za-z]\w*)+)\s*[\])]\s*=(?!=)/, "$1 =");
+  let s = SAME.reduce((text, [from, to]) => text.replace(from, to), line).replace(/^\s*[[(]\s*([A-Za-z]\w*(?:\s*,\s*[A-Za-z]\w*)+)\s*[\])]\s*=(?!=)/, "$1 =");
   s = s.replace(new RegExp(`(?<![\\w.])(\\d+(?:\\.\\d+)?)\\s*(${LENGTH})\\s*\\^\\s*([234])(?![\\w.])`, "g"), (all, n: string, unit: string, power: string) => {
     const at = (after: string) => new RegExp(`(?<![\\w.])${n.replace(".", "\\.")}\\s*(?:\\\\,|\\\\text\\{|\\\\mathrm\\{)?\\s*${unit}${after}`).test(problem);
     // The problem has 6 m, and nowhere 6 m^2.

@@ -91,6 +91,13 @@ describe("lines as they were meant", () => {
     ["n = 5000 J / 1000", "in 1000 cycles", "n = 5000 J / 1000"],
     ["[C1, C2] = solve([a, b], [x, y])", "", "C1, C2 = solve([a, b], [x, y])"],
     ["r = [1, 2]", "", "r = [1, 2]"],
+    ["phi = arctan((XL - XC) / R)", "", "phi = atan((XL - XC) / R)"],
+    ["t = tan^-1(3 / 4) + np.arccos(0.5)", "", "t = atan(3 / 4) + acos(0.5)"],
+    ["w = 2 * PI * f", "", "w = 2 * pi * f"],
+    ["PI = 0.5", "", "PI = 0.5"],
+    ["n = math.comb(5, 2) * Abs(-3)", "", "n = binomial(5, 2) * abs(-3)"],
+    ["F = 5 N * sin(radians(30))", "", "F = 5 N * sin((30 * pi / 180))"],
+    ["F = 5 N * sin(radians(30 deg))", "", "F = 5 N * sin((30 * pi / 180))"],
   ])("%s", (line, problem, meant) => expect(asMeant(line, problem)).toBe(meant));
 
   it("does not take a missing area for amperes", async () => {
