@@ -1,5 +1,5 @@
 import { compute } from "../math/engine";
-import { checkEquation, evaluateQuantity, numbersIn } from "../math/verify";
+import { checkEquation, evaluateQuantity, numbersIn, sampleFunction } from "../math/verify";
 import type { BoardEvent } from "../whiteboard/events";
 import { speakable } from "./speakable";
 
@@ -53,6 +53,48 @@ export class TurnIds {
 const latexOf = (e: Draw): string | undefined => (e.shape === "math" || e.shape === "answer" || e.shape === "step" ? e.latex : undefined);
 const tidy = (n: number) => String(Number(n.toPrecision(Math.abs(n) >= 1 ? 5 : 4)));
 
+const FORCE_UNIT = /\d\s*(?:k?N(?:\/m)?|kg)\b/;
+const MECHANICAL = /\b(?:beams?|supports?|supported|pin|roller|span|moments?|reactions?|truss|block|car|engine|gravity|friction)\b/i;
+const SYMBOL = /^\s*(?:[VIRCLEZGS](?:[_\d(= ]|$)|[VIRCLE](?:s|th|eq|in|out|L|S|T|cc|BE|CE|tot|total)\b|[\d.]+\s*(?:[munpkMµμ]?(?:V|A|F|H|W|S|Ω|ohms?)|[kM])\b|[\d.]+\s*[munpkMµμ]?Ω)/;
+const ELECTRICAL = /\b(?:batter(?:y|ies)|source|supply|cell|bulb|lamp|LED|diode|motor|switch|resistors?|resistance|capacitors?|inductors?|coil|load|heater|fuse|meter|voltage|current|volts?|amps?|ohms?|parallel|series|internal|ground|sensor)\b/i;
+const NEURAL = /\b(?:input|hidden|output|layer|neurons?|features?|bias|weights?|softmax|relu|sigmoid|tanh|embedding|attention|encoder|decoder|class(?:es)?|x|y|h|z)[\d_]*\b/i;
+
+/**
+ * Small models draw a beam, or the start of a war, as an electric circuit when
+ * it is the first picture that comes to mind. Null when the picture fits;
+ * otherwise what to tell the model, or "" to leave the picture out.
+ */
+export function misfit(e: Draw): string | null {
+  if (e.shape === "circuit") {
+    const labels = e.elements.map((x) => x.label).filter(Boolean);
+    if (labels.some((l) => FORCE_UNIT.test(l) || MECHANICAL.test(l)))
+      return 'The "circuit" picture is only for electricity, so it was not drawn. Draw a beam as {"t":"draw","id":"b1","shape":"beam","supports":[{"type":"pin","at":0},{"type":"roller","at":1}],"loads":[{"type":"point","at":0.5,"label":"10 kN"}]} with the real places and loads, and forces on a body as "free_body".';
+    return !labels.length || labels.some((l) => SYMBOL.test(l) || ELECTRICAL.test(l)) ? null : "";
+  }
+  if (e.shape === "network") {
+    const labels = e.labels ?? [];
+    return labels.some((l) => /\S\s+\S/.test(l.trim())) && !labels.some((l) => NEURAL.test(l)) ? "" : null;
+  }
+  if (e.shape === "plot" && !e.data?.length) {
+    const fns = e.fns?.length ? e.fns.map((f) => f.fn) : e.fn ? [e.fn] : [];
+    const seen = fns.some((fn) => {
+      try {
+        return sampleFunction(fn, e.domain, 40).some((p) => p.y !== null);
+      } catch {
+        return false;
+      }
+    });
+    if (!seen) return `The plot of "${fns.join(", ")}" was empty, because it has letters without a value. Draw it again with numbers for everything except x, such as "9*(1 - exp(-x/2))".`;
+  }
+  return null;
+}
+
+/** Words in a maths line would run together in italics, and "times" would be a variable. */
+function words(latex: string): string {
+  const t = latex.replace(/(?<=[\d)}]\s*)\btimes\b(?=\s*[\d({\\])/g, "\\times");
+  return !/[\\=^_<>+]/.test(t) && /[A-Za-z]{3,}\s+[A-Za-z]{2,}/.test(t) ? `\\text{${t.replace(/[%#&$]/g, "\\$&")}}` : t;
+}
+
 const NAMES = /^(?:[KP]E|Re|Nu|Pr|Gr|Ra|Bi|R?MSE|MAE|SS[ERT]|S[ED]|NTU|COP|LMTD|emf|p[HK]|Var|Cov|Corr|E|P|Pr|det|rank|tr|Loss|Error|[TF][PN])$/i;
 /** One quantity with a name, such as R_B, \hat{y}, f(2) or \frac{dL}{dw}: not a sum or a product of them. */
 function isName(part: string): boolean {
@@ -89,6 +131,9 @@ export function withResult(latex: string, value: string): string | null {
     const at = latex.length - last.length + last.indexOf(m[1]);
     return latex.slice(0, at) + inSameUnit(value, Number(m[1].replace(/\s/g, "")), last) + latex.slice(at + m[1].length);
   }
+  // "\tau = R \cdot C" is the formula. Its value belongs in a later line, with a unit.
+  const plain = parts.at(-1)!.replace(/\\(?:text|mathrm)\{[^{}]*\}|\\[A-Za-z]+/g, " ");
+  if (last.trim() && (/[A-Za-z]/.test(plain) || /\\(?:tau|mu|lambda|sigma|theta|omega|alpha|beta|rho|eta|Omega|text|mathrm)/.test(last))) return null;
   return `${latex.replace(/[\s=]+$/, "")} = ${value}`;
 }
 
@@ -131,10 +176,11 @@ export async function checkWritten(e: Draw, before: string[], run = compute): Pr
     const same = e.rows.flat().every((c, i) => Math.abs(Number(c) - r.numbers[i]) <= Math.max(0.02 * Math.abs(r.numbers[i]), 0.0051));
     return same ? { event } : { event: { ...event, rows } as Draw, fix: `The matrix ${e.name ?? ""} was wrong: the calculator gives ${r.text}. The board now shows that.` };
   }
-  const latex = latexOf(e);
-  if (!latex) return { event: e };
+  const written = latexOf(e);
+  if (!written) return { event: e };
+  const latex = words(written);
   const calc = "calc" in e ? e.calc?.trim() : undefined;
-  const clean = { ...e, calc: undefined } as Draw;
+  const clean = { ...e, latex, calc: undefined } as Draw;
   const wrong = (value: string, asLatex: string | null): Checked => {
     if (asLatex === null) return { event: clean };
     const event = { ...clean, latex: asLatex } as Draw;

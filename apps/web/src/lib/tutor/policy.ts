@@ -53,6 +53,11 @@ export function readPlainly(message: string, state: TutorState): Verdict | null 
   return null;
 }
 
+const OBJECTS = /\bhow can (?:it|that|this|there)\b|\byou (?:said|wrote|told me|made a mistake|are wrong)\b|\byou'?re wrong\b|\b(?:that|this|it)(?:'s| is)(?: not|n't) (?:right|true|correct)\b|\b(?:that|this|it) (?:can'?t|cannot) be\b|\bare you sure\b|\bi (?:don'?t|do not) (?:think|agree)\b|\bi disagree\b|\bbut (?:the|it|you|that|then|if)\b/i;
+/** Said to a student who argues back: a small model otherwise defends its slip, and marks the right answer wrong. */
+export const RECHECK = "The student argues against something you said. Do not defend it. First work it out again from the values given, step by step. If the student is right, say \"You are right, I made a mistake\" and give the correct version. Only if your check shows they are wrong, show them the check.";
+export const objects = (message: string) => OBJECTS.test(message);
+
 const SIMILAR = "Then give a similar problem with different numbers for the student to try.";
 
 /** Instructions for this one reply. */

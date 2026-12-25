@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BoardEvent } from "../whiteboard/events";
-import { checkWritten, givesAway, TurnIds, withResult } from "./live-turn";
+import { checkWritten, givesAway, misfit, TurnIds, withResult } from "./live-turn";
 
 const math = (latex: string, calc?: string) => ({ t: "draw", id: "d1", shape: "math", latex, calc }) as Extract<BoardEvent, { t: "draw" }>;
 
@@ -69,5 +69,32 @@ describe("checking what is written", () => {
     ["KE = 8\\ \\text{J}", "0.5*2*3^2", "KE = 9\\ \\text{J}"],
   ])("still puts right the result in %s", async (latex, calc, now) => {
     expect((await checkWritten(math(latex, calc), [])).event).toMatchObject({ latex: now });
+  });
+
+  it("leaves a formula a formula, and words words", async () => {
+    expect((await checkWritten(math("\\tau = R \\cdot C", "10000*0.0001"), [])).event).toMatchObject({ latex: "\\tau = R \\cdot C" });
+    expect((await checkWritten(math("P = 500 times 9.8 times 0.5", "500*9.8*0.5"), [])).event).toMatchObject({ latex: "P = 500 \\times 9.8 \\times 0.5" });
+    expect((await checkWritten(math("Ultimatum sent to Serbia on 23 July"), [])).event).toMatchObject({ latex: "\\text{Ultimatum sent to Serbia on 23 July}" });
+  });
+});
+
+describe("pictures that do not fit", () => {
+  const circuit = (...labels: string[]) => ({ t: "draw", id: "d2", shape: "circuit", layout: "series", elements: labels.map((label) => ({ kind: "R", label })) }) as Extract<BoardEvent, { t: "draw" }>;
+  const plot = (fn: string) => ({ t: "draw", id: "d2", shape: "plot", fn, domain: [0, 5] }) as Extract<BoardEvent, { t: "draw" }>;
+  // All from real lessons.
+  it("does not draw a beam or a war as a circuit", () => {
+    expect(misfit(circuit("Load 12 kN", "Support A", "Support B"))).toContain('"beam"');
+    expect(misfit(circuit("Simply Supported Beam", "12 kN Load"))).toContain('"beam"');
+    expect(misfit(circuit("Engine", "Car"))).not.toBeNull();
+    expect(misfit(circuit("Austria declares war", "Russia mobilises"))).toBe("");
+    expect(misfit({ t: "draw", id: "d3", shape: "network", layers: [2, 1, 2], labels: ["Triple Alliance", "The Event", "Triple Entente"] } as Extract<BoardEvent, { t: "draw" }>)).toBe("");
+  });
+  it.each([["10 V", "R1 = 2 Ω"], ["5 V", "10 kΩ", "100 μF"], ["12 V", "R_eq", "bulb"], ["Battery", "Charging R", "Flash Capacitor"], ["Vs", "Rth"], ["R_series", "6k"], ["9 V", "C1"], [""]])("draws the circuit %s %s", (...labels) => {
+    expect(misfit(circuit(...labels.filter((l) => l !== undefined)))).toBeNull();
+  });
+  it("asks again for a graph that would be empty", () => {
+    expect(misfit(plot("V_source * (1 - exp(-t/tau))"))).toContain("letters without a value");
+    expect(misfit(plot("9*(1 - exp(-x/2))"))).toBeNull();
+    expect(misfit(plot("x^2 - 4*x + 3"))).toBeNull();
   });
 });

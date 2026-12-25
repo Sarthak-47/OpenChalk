@@ -141,12 +141,29 @@ export const Clear = z.object({ t: z.literal("clear") });
 export const BoardEvent = z.union([Say, Draw, Annotate, AwaitStudent, Plan, Clear]);
 export type BoardEvent = z.infer<typeof BoardEvent>;
 
+/**
+ * Beams are placed from 0 to 1, but a model that has just said "2 m from the
+ * left" writes 2. Give it back as a share of the length.
+ */
+function beamInShares(raw: Record<string, unknown>): Record<string, unknown> {
+  const lists = [raw.supports, raw.loads];
+  if (raw.shape !== "beam" || !lists.every((l) => Array.isArray(l) && l.every((o) => o && typeof o === "object"))) return raw;
+  const [supports, loads] = lists as Record<string, unknown>[][];
+  const num = (v: unknown) => (typeof v === "number" ? v : typeof v === "string" ? parseFloat(v) : NaN);
+  const places = [...supports, ...loads].flatMap((o) => [num(o.at), num(o.to)]).filter(Number.isFinite);
+  const far = Math.max(0, ...places);
+  const span = num(raw.span);
+  const long = far <= 1 ? 1 : span >= far ? span : far;
+  const share = (o: Record<string, unknown>) => ({ ...o, at: num(o.at) / long, ...(o.to === undefined || o.to === null ? { to: undefined } : { to: num(o.to) / long }) });
+  return { ...raw, span: raw.span === undefined || raw.span === null ? undefined : String(raw.span), supports: supports.map(share), loads: loads.map(share) };
+}
+
 /** Parse one streamed line. Invalid lines are dropped, never drawn. */
 export function parseEventLine(line: string): BoardEvent | null {
   const trimmed = line.trim().replace(/^```(?:json)?|```$/g, "").trim().replace(/,$/, "");
   if (!trimmed.startsWith("{")) return null;
   try {
-    const raw = JSON.parse(repairLatexJson(trimmed)) as Record<string, unknown>;
+    const raw = beamInShares(JSON.parse(repairLatexJson(trimmed)) as Record<string, unknown>);
     const result = BoardEvent.safeParse(raw);
     if (result.success) return result.data;
     // A shape we do not have still had something to say: write it as text.

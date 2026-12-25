@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { advance, directive, FRESH, readPlainly, type TutorState } from "./policy";
+import { advance, directive, FRESH, objects, readPlainly, type TutorState } from "./policy";
 
 const open: TutorState = { tries: 0, step: 0, asked: "What is the current?", expected: "3 mA", plan: { goal: "Ohm's law", steps: ["the law", "series circuits"] } };
 
@@ -44,4 +44,9 @@ describe("the lesson moves on", () => {
   it("never quizzes in explain mode", () => {
     expect(directive("go_on", open, "explain")).toMatch(/Do not quiz/);
   });
+});
+
+describe("a student who argues back", () => {
+  it.each(["It is 7.2 V across the 6k before the bulb. How can it be 12 V?", "It increases. But the voltage across the 6k does not stay the same", "are you sure?", "I don't think that is right", "you said it was in series"])("is heard: %s", (m) => expect(objects(m)).toBe(true));
+  it.each(["3 mA", "1 kilo ohm", "because the resistance doubles", "go on"])("is not imagined: %s", (m) => expect(objects(m)).toBe(false));
 });

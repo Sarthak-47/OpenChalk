@@ -48,3 +48,13 @@ it("still draws a circuit when the model copies the list of layouts", () => {
   expect(parseEventLine('{"t":"draw","id":"d2","shape":"circuit","layout":"series|parallel","elements":[{"kind":"V","label":"24 V"},{"kind":"R","label":"R2","across":true}]}')).toMatchObject({ layout: "series", elements: [{ kind: "V" }, { across: true }] });
   expect(parseEventLine('{"t":"draw","id":"d2","shape":"circuit","elements":[{"kind":"R","label":"R = 4\\\\ \\\\Omega"}]}')).toMatchObject({ layout: "series", elements: [{ label: "R = 4 Ω" }] });
 });
+
+describe("beams", () => {
+  it("takes places on a beam in metres", () => {
+    const e = parseEventLine('{"t":"draw","id":"d2","shape":"beam","supports":[{"type":"pin","at":0},{"type":"roller","at":6}],"loads":[{"type":"point","at":2,"label":"12 kN"}]}');
+    expect(e).toMatchObject({ shape: "beam", supports: [{ at: 0 }, { at: 1 }], loads: [{ at: 1 / 3 }] });
+    const over = parseEventLine('{"t":"draw","id":"d2","shape":"beam","span":"8 m","supports":[{"type":"pin","at":0},{"type":"roller","at":"6 m"}],"loads":[{"type":"udl","at":0,"to":4,"label":"3 kN/m"}]}');
+    expect(over).toMatchObject({ span: "8 m", supports: [{ at: 0 }, { at: 0.75 }], loads: [{ at: 0, to: 0.5 }] });
+    expect(parseEventLine('{"t":"draw","id":"d2","shape":"beam","supports":[{"type":"fixed","at":0}],"loads":[{"type":"point","at":1,"label":"P"}]}')).toMatchObject({ loads: [{ at: 1 }] });
+  });
+});

@@ -5,8 +5,8 @@ import { chatStream, type ChatMessage } from "@/lib/llm/providers";
 import { retrieve } from "@/lib/rag";
 import { getProviderConfig } from "@/lib/settings";
 import { readStudent } from "@/lib/tutor/judge";
-import { checkWritten, givesAway, spoken, TurnIds } from "@/lib/tutor/live-turn";
-import { advance, directive, MODES } from "@/lib/tutor/policy";
+import { checkWritten, givesAway, misfit, spoken, TurnIds } from "@/lib/tutor/live-turn";
+import { advance, directive, MODES, objects, RECHECK } from "@/lib/tutor/policy";
 import { liveSystem, PLAN_LINE } from "@/lib/tutor/prompts";
 import { loadState, readable, saveState } from "@/lib/tutor/session";
 import { LineSplitter, parseEventLine, type BoardEvent } from "@/lib/whiteboard/events";
@@ -37,7 +37,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const cfg = getProviderConfig(db);
 
   const all = tutorThread(db, id, thread);
-  const history = all.slice(-6);
+  const history = all.slice(-10);
   const lastSaid = readable([...all].reverse().find((m) => m.role === "assistant")?.content ?? "");
   const before = loadState(db, id, thread);
 
@@ -57,13 +57,14 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         const { verdict, note } = await readStudent(cfg, message, before, lastSaid, req.signal);
         send({ type: "verdict", verdict });
         state = advance(before, verdict);
+        const argues = verdict !== "right" && verdict !== "teach" && objects(message);
         const ctx = retrieve(db, id, [topic, before.asked, message].filter(Boolean).join(" "), 4);
         const doNow = [
           interrupted && `The student interrupted you. You had said: "${interrupted.slice(-600)}". Do not repeat it.`,
           board.length > 0 && verdict !== "teach" && `On the board now (use these ids to point at them): ${board.join("; ")}.`,
           before.asked && verdict !== "teach" && `Your open question was: "${before.asked}".`,
-          note && `What is wrong with the reply: ${note}`,
-          `Do this now: ${directive(verdict, state, mode)}`,
+          note && !argues && `What is wrong with the reply: ${note}`,
+          argues ? RECHECK : `Do this now: ${directive(verdict, state, mode)}`,
           verdict === "teach" && mode !== "quiz" && PLAN_LINE,
           verdict === "teach" ? "Start on a clean board with a heading." : "Do not clear the board unless you start a new part.",
           `Output only the JSON lines. ${mode === "explain" ? 'End with {"t":"await_student","prompt":"Shall I go on?"}.' : "End with one await_student line."}`,
@@ -102,6 +103,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
             if (drawn > 0 && drawn < 5) return null;
             drawn = 0;
           }
+          const odd = e.t === "draw" ? misfit(e) : null;
+          if (odd !== null) return odd || null;
           if (e.t === "draw") drawn++;
           if (trying && (e.t === "say" || e.t === "draw") && givesAway(e.t === "say" ? e.text : "latex" in e && e.latex ? e.latex : "text" in e ? e.text : "", before.expected, before.asked)) return null;
           if (e.t === "say") {
@@ -140,7 +143,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
           const lines = new LineSplitter();
           let fix: string | null = null;
           const soFar: ChatMessage[] = kept.length ? [{ role: "assistant", content: kept.join("\n") }] : [];
-          const more = lastFix ? [...soFar, { role: "system" as const, content: `${lastFix} Continue right after your last line, using the calculator's value from now on. Do not repeat any line.` }] : [];
+          const more = lastFix ? [...soFar, { role: "system" as const, content: `${lastFix} Continue right after your last line, and keep to this from now on. Do not repeat any line.` }] : [];
           const take = async (ls: string[]) => {
             for (const l of ls) if (!fix) fix = await handle(l);
           };
