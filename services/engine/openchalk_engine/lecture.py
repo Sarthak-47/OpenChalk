@@ -16,6 +16,7 @@ import shutil
 import subprocess
 import uuid
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from itertools import pairwise
 from pathlib import Path
 
@@ -152,25 +153,31 @@ def transcribe_lecture(
     audio: np.ndarray,
     transcribe: Callable[[np.ndarray], str],
     on_progress: Callable[[float], None] = lambda _f: None,
+    together: int = 1,
 ) -> list[dict]:
-    """Transcribe piece by piece and group the text into passages of about a
-    minute, each labelled with where it starts ("at 12:30")."""
+    """Transcribe in pieces, a few at a time, and group the text into passages of
+    about a minute, each labelled with where it starts ("at 12:30")."""
     cuts = split_points(audio)
     passages: list[dict] = []
     words: list[str] = []
     start = 0.0
-    for a, b in pairwise(cuts):
-        piece = audio[a:b]
-        if len(piece) > RATE // 2 and float(np.sqrt(np.mean(piece**2))) > 0.003:  # skip silence
-            text = transcribe(piece).strip()
+
+    def read(span: tuple[int, int]) -> str:
+        piece = audio[span[0] : span[1]]
+        loud = len(piece) > RATE // 2 and float(np.sqrt(np.mean(piece**2))) > 0.003
+        return transcribe(piece).strip() if loud else ""  # skip silence
+
+    spans = list(pairwise(cuts))
+    with ThreadPoolExecutor(together) as pool:
+        for (a, b), text in zip(spans, pool.map(read, spans), strict=True):
             if text:
                 if not words:
                     start = a / RATE
                 words.append(text)
-        if words and (b - start * RATE) / RATE >= PASSAGE_SECONDS:
-            passages.append({"locator": f"at {fmt_time(start)}", "text": " ".join(words)})
-            words = []
-        on_progress(b / max(1, len(audio)))
+            if words and (b - start * RATE) / RATE >= PASSAGE_SECONDS:
+                passages.append({"locator": f"at {fmt_time(start)}", "text": " ".join(words)})
+                words = []
+            on_progress(b / max(1, len(audio)))
     if words:
         passages.append({"locator": f"at {fmt_time(start)}", "text": " ".join(words)})
     return passages

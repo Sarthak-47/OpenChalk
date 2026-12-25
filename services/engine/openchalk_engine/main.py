@@ -23,7 +23,7 @@ from pydantic import BaseModel, Field
 from . import compute, mathcheck
 from .guard import LocalOnly
 from .lecture import RATE, AudioError, decode, transcribe_lecture
-from .speech import Stt, Tts, read_wav
+from .speech import TOGETHER, Stt, Tts, read_wav
 from .worker import TooSlow, Worker
 
 app = FastAPI(title="OpenChalk engine", version="1.0.0")
@@ -124,6 +124,7 @@ async def transcribe_recording(req: Request, name: str = "") -> StreamingRespons
                 audio,
                 lambda piece: stt.transcribe(piece, RATE),
                 lambda f: events.put({"type": "progress", "fraction": round(f, 3)}),
+                TOGETHER,
             )
             events.put({"type": "done", "segments": passages, "seconds": round(len(audio) / RATE, 1)})
         except AudioError as e:

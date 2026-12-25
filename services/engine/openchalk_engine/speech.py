@@ -26,6 +26,23 @@ KOKORO_VOICES = MODELS / "kokoro" / "voices-v1.0.bin"
 MOONSHINE_DIR = MODELS / "moonshine"
 
 
+#: More threads than this only get in each other's way: on 28 cores the default
+#: took 2.5 times as long as 4.
+THREADS = max(1, min(4, (os.cpu_count() or 2) // 2))
+#: Pieces of a lecture worked on at the same time.
+TOGETHER = max(1, min(4, (os.cpu_count() or 2) // (2 * THREADS)))
+
+
+def _session(path: Path, threads: int = THREADS):
+    import onnxruntime
+
+    options = onnxruntime.SessionOptions()
+    options.intra_op_num_threads = threads
+    # Waiting threads would otherwise keep a core busy.
+    options.add_session_config_entry("session.intra_op.allow_spinning", "0")
+    return onnxruntime.InferenceSession(str(path), options, providers=["CPUExecutionProvider"])
+
+
 def word_timings(text: str, duration: float) -> list[dict]:
     """Spread the audio's duration over the words, weighting long words and
     pauses after punctuation. Good enough to cue the board pen."""
@@ -91,7 +108,8 @@ class Tts:
             if self._k is None:
                 from kokoro_onnx import Kokoro
 
-                self._k = Kokoro(str(KOKORO_MODEL), str(KOKORO_VOICES))
+                threads = max(1, min(8, (os.cpu_count() or 2) // 2))
+                self._k = Kokoro.from_session(_session(KOKORO_MODEL, threads), str(KOKORO_VOICES))
         return self._k
 
     def speak(self, text: str, voice: str = "af_heart", speed: float = 1.0) -> dict:
@@ -123,6 +141,9 @@ class Stt:
             audio = np.interp(np.linspace(0, len(audio) - 1, n), np.arange(len(audio)), audio).astype(np.float32)
         with self._loading:
             if self._m is None:
-                self._m = moonshine_onnx.MoonshineOnnxModel(models_dir=str(MOONSHINE_DIR), model_name="moonshine/base")
+                m = moonshine_onnx.MoonshineOnnxModel(models_dir=str(MOONSHINE_DIR), model_name="moonshine/base")
+                m.encoder = _session(MOONSHINE_DIR / "encoder_model.onnx")
+                m.decoder = _session(MOONSHINE_DIR / "decoder_model_merged.onnx")
+                self._m = m
         tokens = self._m.generate(audio[None, :])
         return moonshine_onnx.load_tokenizer().decode_batch(tokens)[0].strip()
