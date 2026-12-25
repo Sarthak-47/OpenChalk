@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asksGrowth, masterTheorem } from "./growth";
+import { asksGrowth, isTrace, masterTheorem } from "./growth";
 
 describe("running times", () => {
   it.each([
@@ -16,6 +16,12 @@ describe("running times", () => {
   ])("%s", (problem, bound) => expect(masterTheorem(problem)?.bound).toBe(bound));
   it("leaves other recurrences alone", () => {
     for (const p of ["T(n) = T(n-1) + n", "T(n) = 2T(n/2) + n/log n", "T(n) = T(n/3) + T(2n/3) + n", "Find the current."]) expect(masterTheorem(p), p).toBeNull();
+  });
+  it("knows an algorithm to carry out from a sum", () => {
+    expect(isTrace("Solve the 0/1 knapsack problem by dynamic programming: capacity 9, weights 2, 3, 4, 5")).toBe(true);
+    expect(isTrace("Find the average waiting time under round robin with a quantum of 2 ms.")).toBe(true);
+    expect(isTrace("An L1 cache has a hit time of 1 ns and a miss rate of 5%. Find the average memory access time.")).toBe(false);
+    expect(isTrace("A 12 V battery feeds 4 ohm and 2 ohm in series. Find the current.")).toBe(false);
   });
   it("knows when a bound is asked for", () => {
     expect(asksGrowth("What is the time complexity of merge sort?")).toBe(true);

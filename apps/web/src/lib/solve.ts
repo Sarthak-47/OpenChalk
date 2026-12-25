@@ -1,4 +1,4 @@
-import { asksGrowth, masterTheorem } from "./math/growth";
+import { asksGrowth, isTrace, masterTheorem } from "./math/growth";
 import { z } from "zod";
 import { chatJson, CUT_OFF, type ProviderConfig } from "./llm/providers";
 import { compute, symbolicEqual } from "./math/engine";
@@ -698,7 +698,7 @@ export function measured(problem: string): boolean {
 }
 
 export async function solveProblem(cfg: ProviderConfig, problem: string, context = "", signal?: AbortSignal, onStage: (text: string) => void = () => {}): Promise<Solution> {
-  if (asksGrowth(problem)) {
+  if (asksGrowth(problem) || isTrace(problem)) {
     const rule = masterTheorem(problem);
     const known = rule ? `Worked out exactly by rule: the bound is $${rule.bound}$, because ${rule.why}. Explain how to get there and end with this bound.` : "";
     const thought = await reasoned(cfg, problem, context, signal, onStage, known);

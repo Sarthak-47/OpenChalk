@@ -5,6 +5,11 @@ export function asksGrowth(problem: string): boolean {
   return /\bT\s*\(\s*n\s*\)\s*=|\bmaster(?:'s)? theorem\b|\b(?:time|space|asymptotic|worst[- ]case|average[- ]case) complexity\b|\bbig[- ](?:o|theta|omega)\b|\b(?:asymptotically )?tight bound\b/i.test(problem);
 }
 
+/** An algorithm to carry out by hand, a schedule or a query: trying the calculator first only costs a minute. */
+export function isTrace(problem: string): boolean {
+  return /\b(?:knapsack|dynamic programming|longest common (?:sub)?sequence|dijkstra|bellman[- ]ford|floyd[- ]warshall|kruskal|prim'?s algorithm|(?:breadth|depth)[- ]first|topological (?:sort|order)|huffman|(?:quick|merge|heap|bubble|insertion|selection) ?sort|round robin|shortest (?:job|remaining time)(?: first)?|first come first served|page replacement|banker'?s algorithm|sql|subnets?|truth table|karnaugh|k-map|pseudocode|red[- ]black|avl|b\+?[- ]tree|normal form|turing machine|finite automat\w+|regular expression)\b/i.test(problem);
+}
+
 const plain = (t: string) =>
   t
     .replace(/\\(?:left|right|,|;|!)|\$/g, "")
