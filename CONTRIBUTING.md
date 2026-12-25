@@ -4,7 +4,7 @@ Thanks for helping. Bug reports from real coursework are as useful as code: a pr
 
 ## Set up
 
-Follow the [quick start](README.md#quick-start), then use `npm run dev`. For the engine, install the development tools with `pip install -e ".[dev]"` inside `services/engine/.venv`.
+Follow [Get it](README.md#get-it) in the README, then use `npm run dev`. For the engine, install the development tools with `pip install -e ".[dev]"` inside `services/engine/.venv`.
 
 To try things without touching your own library, point the app at another folder:
 

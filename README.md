@@ -5,9 +5,9 @@
 ![The live tutor writing on the board while it explains](docs/assets/live-tutor.gif)
 
 - **Free forever.** No accounts, ads, limits or payments to us.
-- **Yours.** A Windows app that runs free models on your computer with Ollama, or a website that uses your own OpenAI, Claude, OpenRouter or Groq key. With a local model, your notes never leave your machine.
+- **Yours.** A Windows app that runs free models on your computer with Ollama, or a website that uses your own OpenAI, Claude, OpenRouter or Groq key. With a local model, your notes stay on your machine.
 - **Teaches before it asks.** The tutor explains, works an example, then asks one question. If you are wrong it gives a hint, then a step, and only then the solution.
-- **Does not guess at numbers.** The AI picks the method; a calculator (SymPy) does the sums, from circuits to eigenvalues, gradients and confidence intervals. Answers it could not check are marked.
+- **Sums come from a calculator.** The AI picks the method; a calculator (SymPy) does the arithmetic and keeps track of units, then works the answer out a second way. The method can still be wrong, so only answers where both ways agree get a tick, and the rest say that they were not checked.
 - **Built from your material.** Notes, cards and answers cite the page, slide or minute they came from, and each quote is checked against your file.
 
 > Early, but every tool below works. See the [roadmap](docs/FEATURES.md) for what is still missing.
@@ -26,9 +26,9 @@ OpenChalk is free. The AI model behind it is separate: run one on your own compu
 | **Website** | Any laptop, nothing to install, with your own API key. Checked maths included | In your browser, with copies in a folder you pick |
 | **From source** | macOS, Linux, Docker, or changing the code | In `apps/web/data` |
 
-**Windows app.** Installers are on the [releases page](https://github.com/Sarthak-47/OpenChalk/releases). They are not signed yet, so Windows may warn you before the first start; each release lists checksums to compare. To build it yourself, see [apps/desktop](apps/desktop/README.md). The app helps you install [Ollama](https://ollama.com/download) and picks a model that fits your computer.
+**Windows app.** Installers go on the [releases page](https://github.com/Sarthak-47/OpenChalk/releases); if there is none yet, build it yourself as described in [apps/desktop](apps/desktop/README.md). They are not signed yet, so Windows may warn you before the first start; each release lists checksums to compare. The app helps you install [Ollama](https://ollama.com/download) and picks a model that fits your computer.
 
-**Website.** It is a folder of plain files with no server behind it, so anyone can host a copy: `npm run build:site -w apps/web`, then publish `apps/web/dist/site` at the root of a domain. Your browser talks to the AI service directly. Use Chrome or Edge if you can: they can keep a copy of your work in a folder.
+**Website.** It is a folder of plain files with no server behind it, so anyone can host a copy: `npm run build:site -w apps/web`, then publish `apps/web/dist/site`. For an address with a folder in it, such as `name.github.io/OpenChalk`, set `OPENCHALK_BASE=OpenChalk` when you build. Your browser talks to the AI service directly. Use Chrome or Edge if you can: they can keep a copy of your work in a folder.
 
 **From source.** You need [Node.js 24+](https://nodejs.org).
 
@@ -100,7 +100,7 @@ Open the app and you see **today's plan**: one short list of what to do across a
 |---|---|
 | **Study sets** | PDFs (scanned ones too), slides with speaker notes, Word files, photos, pasted text, web pages, YouTube captions, and lecture recordings, transcribed on your computer. You can also record the lecture in the app; it is saved every few seconds. |
 | **Cited notes and mind map** | Three depths: just what I missed, standard, exam cram. Every claim links to a quote. |
-| **Flashcards** | FSRS scheduling and mastery levels. New cards are suggestions you keep or skip. Picture cards cover the labels on a diagram. Import from Anki text exports, Quizlet, CSV or JSON; export to Anki, CSV or JSON. |
+| **Flashcards** | FSRS scheduling and mastery levels. New cards are suggestions you keep or skip. Picture cards cover the labels on a diagram. Write your own, search and edit them. Import from Anki text exports, Quizlet, CSV or JSON; export to Anki, CSV or JSON. |
 | **Quizzes** | Multiple choice and fill in the blank. You say how sure you are first, so you can see when you are over-confident. Misses become cards. |
 | **Live tutor** | Talks while its chalk writes: equations, matrices, plots, circuits, free-body diagrams, beams, networks and tables. Interrupt with Space or by speaking. Choose lessons with questions, explanation only, or a quiz. Pick up the chalk yourself to circle what you do not follow or write your answer. |
 | **Tutor chat** | Grounded in your material: a worked example, one you finish, then one alone. |
@@ -116,7 +116,13 @@ Open the app and you see **today's plan**: one short list of what to do across a
 
 Your library stays on your computer: there is no OpenChalk server to send it to. There is no login either, so the app answers only on the computer it runs on, and refuses requests from other devices and websites. To put it behind your own login on another address, set `OPENCHALK_ALLOWED_HOSTS`. More in [SECURITY.md](SECURITY.md).
 
-Two things can leave your machine: text sent to a cloud model if you choose one, and your speech if you use the browser's speech recognition instead of the engine.
+This is everything that can go out:
+
+- **An online model, if you choose one:** the parts of your material it needs, your questions and answers, and pictures you want read.
+- **Your speech**, if you use the browser's speech recognition instead of the engine.
+- **Links you add:** the page or video is fetched from its own site.
+- **Downloads you start:** a model through Ollama, or the voice.
+- **The Windows app** asks GitHub for the newest version number when you open Settings. Nothing about you or your work is in that request.
 
 ## If something does not work
 

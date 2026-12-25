@@ -62,7 +62,7 @@ for (const f of readdirSync(path.join(root, "DLLs"))) if (/^(_tkinter|tcl86t|tk8
 for (const f of readdirSync(packages)) if (/^pip(-|$)/.test(f)) drop(packages, f);
 for (const e of readdirSync(packages, { recursive: true, withFileTypes: true })) if (e.isDirectory() && /^(tests|benchmarks)$/.test(e.name)) drop(e.parentPath, e.name);
 for (const e of readdirSync(root, { recursive: true, withFileTypes: true })) if (e.name === "__pycache__" || e.name.endsWith(".pdb")) drop(e.parentPath, e.name);
-// The install folder is read-only in a Store package, so compile now and never check dates.
+// The install folder may be read-only, so compile now and never check dates.
 try {
   python("-m", "compileall", "-q", "-f", "--invalidation-mode", "unchecked-hash", path.join(root, "Lib"), path.join(root, "run_engine.py"));
 } catch {

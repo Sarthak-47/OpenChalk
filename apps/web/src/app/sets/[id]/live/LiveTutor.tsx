@@ -405,6 +405,7 @@ export function LiveTutor({ setId, title, topics, initialTopic, hasSources, engi
 
       {started && (
         <div className="tray">
+          <p className="swipe small muted">Swipe the board to see the rest of it.</p>
           <p className="cap" aria-live="polite">
             {phase === "thinking" && !caption.text ? <span className="muted"><span className="spinner" /> Thinking about where to start…</span> : null}
             {VERDICT_WORDS[verdict] && <strong className={`verdict ${verdict}`}>{VERDICT_WORDS[verdict]} </strong>}

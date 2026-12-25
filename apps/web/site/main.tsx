@@ -10,7 +10,7 @@ import { askFor, install, trouble } from "./bridge";
 import { draw, load } from "./draw";
 import { startKeeping, keepIn } from "./keep";
 import type { Rendered } from "./routes";
-import { nav } from "./shims/navigation";
+import { here, nav, shown } from "./shims/navigation";
 
 install();
 if (import.meta.env.MODE === "test") Object.assign(globalThis, { __ask: askFor, __folder: keepIn });
@@ -47,8 +47,8 @@ function App() {
         next = { tree: null, error: e as Error };
       }
       if (mine !== turn) return; // the student has moved on
-      if (how === "push") history.pushState(null, "", href);
-      if (how === "replace") history.replaceState(null, "", href);
+      if (how === "push") history.pushState(null, "", shown(href));
+      if (how === "replace") history.replaceState(null, "", shown(href));
       nav.href = href;
       document.title = title;
       startTransition(() => {
@@ -58,7 +58,6 @@ function App() {
       if (how === "push") scrollTo(0, 0);
       performance.mark(`shown:${href}`);
     };
-    const here = () => location.pathname + location.search;
     const pop = () => nav.go(here(), "pop");
     const bad = (e: Event) => setView({ tree: null, error: new Error((e as CustomEvent<string>).detail) });
     addEventListener("popstate", pop);

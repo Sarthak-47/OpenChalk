@@ -1,4 +1,4 @@
-/** "npm run pack" makes the installer, the zip and the Microsoft Store package. Run "npm run stage" first. */
+/** "npm run pack" makes the installer and the zip. Run "npm run stage" first. */
 const all = ["**/*"];
 
 module.exports = {
@@ -25,25 +25,12 @@ module.exports = {
     enableEmbeddedAsarIntegrityValidation: true,
     onlyLoadAppFromAsar: true,
   },
-  win: { target: ["nsis", "zip", "appx"], icon: "assets/icon.ico", artifactName: "OpenChalk-${version}-win.${ext}" },
+  win: { target: ["nsis", "zip"], icon: "assets/icon.ico", artifactName: "OpenChalk-${version}-win.${ext}" },
   nsis: {
     oneClick: true, // per user, no administrator prompt
     perMachine: false,
     artifactName: "OpenChalk-Setup-${version}.${ext}",
     deleteAppDataOnUninstall: false,
-  },
-  appx: {
-    // Replace the first two with the values Partner Center shows after the name is reserved.
-    identityName: "00000.OpenChalk",
-    publisher: "CN=00000000-0000-0000-0000-000000000000",
-    publisherDisplayName: "OpenChalk",
-    applicationId: "OpenChalk",
-    backgroundColor: "#17382f",
-    languages: ["en-US"],
-    minVersion: "10.0.19045.0",
-    maxVersionTested: "10.0.26100.0",
-    capabilities: ["runFullTrust", "microphone"],
-    artifactName: "OpenChalk-${version}.${ext}",
   },
   publish: null,
 };

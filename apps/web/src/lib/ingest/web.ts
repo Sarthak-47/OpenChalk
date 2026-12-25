@@ -21,17 +21,60 @@ export function decodeEntities(s: string): string {
   }).replace(/\u2126/g, "Ω"); // the Ohm sign, which looks the same but is a different character
 }
 
+/**
+ * Give every block, such as <math>…</math>, to `put`. Written out rather than
+ * as one pattern: on a page with thousands of tags that are never closed, the
+ * pattern would look through the rest of the page for each of them.
+ */
+function eachBlock(html: string, names: string, put: (block: string) => string): string {
+  const open = new RegExp(`<(${names})\\b`, "gi");
+  const never = new Set<string>();
+  let out = "";
+  let from = 0;
+  for (let m = open.exec(html); m; m = open.exec(html)) {
+    const name = m[1].toLowerCase();
+    if (never.has(name)) continue;
+    const close = new RegExp(`</${name}>`, "gi");
+    close.lastIndex = m.index;
+    if (!close.test(html)) {
+      never.add(name);
+      continue;
+    }
+    out += html.slice(from, m.index) + put(html.slice(m.index, close.lastIndex));
+    from = open.lastIndex = close.lastIndex;
+  }
+  return out + html.slice(from);
+}
+
+/** Comments, and one that is never closed hides the rest, as in a browser. */
+function withoutComments(html: string): string {
+  let out = "";
+  let from = 0;
+  for (let at = html.indexOf("<!--"); at >= 0; at = html.indexOf("<!--", from)) {
+    out += html.slice(from, at);
+    const end = html.indexOf("-->", at + 4);
+    if (end < 0) return out;
+    from = end + 3;
+  }
+  return out + html.slice(from);
+}
+
+/** Marks a heading; it cannot be in a page that was read as text. */
+const CUT = "\u0000";
+
 /** Turn an HTML page into readable sections, split at headings. */
 export function htmlToSegments(html: string): { title: string; segments: Segment[] } {
-  const title = decodeEntities(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1]?.trim() ?? "").replace(/\s+/g, " ");
-  let body = html
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/<(script|style|noscript|svg|nav|footer|header|aside|form|iframe|template)\b[\s\S]*?<\/\1>/gi, "");
+  let title = "";
+  let body = eachBlock(withoutComments(html.replaceAll(CUT, "")), "script|style|noscript|svg|nav|footer|header|aside|form|iframe|template|title", (b) => {
+    if (/^<title/i.test(b)) title ||= decodeEntities(toText(b)).replace(/\s+/g, " ").trim();
+    return "";
+  });
   // Prefer the main content when the page marks it.
-  const main = /<(article|main)\b[^>]*>([\s\S]*?)<\/\1>/i.exec(body);
-  if (main && main[2].length > 500) body = main[2];
+  let main = "";
+  eachBlock(body, "article|main", (b) => ((main ||= b), ""));
+  if (main.length > 500) body = main;
   // Keep maths as TeX where the page includes it (Wikipedia, MathJax, KaTeX).
-  body = body.replace(/<math\b[\s\S]*?<\/math>/gi, (m) => {
+  body = eachBlock(body, "math", (m) => {
     const tex = /<annotation[^>]*encoding="application\/x-tex"[^>]*>([\s\S]*?)<\/annotation>/i.exec(m)?.[1] ?? texFromDataMw(m);
     return tex ? ` $${decodeEntities(tex).replace(/^\{\\displaystyle\s*([\s\S]*)\}$/, "$1").trim()}$ ` : " ";
   });
@@ -40,11 +83,10 @@ export function htmlToSegments(html: string): { title: string; segments: Segment
 
   const segments: Segment[] = [];
   let heading = "Introduction";
-  const parts = body.split(/(<h[1-4]\b[^>]*>[\s\S]*?<\/h[1-4]>)/i);
-  for (const part of parts) {
-    const h = /^<h[1-4]\b[^>]*>([\s\S]*?)<\/h[1-4]>$/i.exec(part);
-    if (h) {
-      heading = toText(h[1]).replace(/\[edit\]/gi, "").replace(/\s+/g, " ").trim() || heading;
+  const parts = eachBlock(body, "h[1-4]", (h) => CUT + h + CUT).split(CUT);
+  for (const [i, part] of parts.entries()) {
+    if (i % 2) {
+      heading = toText(part).replace(/\[edit\]/gi, "").replace(/\s+/g, " ").trim() || heading;
       continue;
     }
     if (SKIP_SECTIONS.test(heading)) continue;
@@ -69,7 +111,7 @@ function texFromDataMw(mathTag: string): string | undefined {
 const SKIP_SECTIONS = /^(references|notes|citations|sources|bibliography|further reading|external links|see also|footnotes)$/i;
 
 /** Matches a whole tag, even when attribute values contain ">" (as in Wikipedia's data-mw). */
-const TAG = /<(?:[^>"']|"[^"]*"|'[^']*')*>/g;
+const TAG = /<(?:[^<>"']|"[^"]*"|'[^']*')*>/g;
 
 function toText(html: string): string {
   return decodeEntities(

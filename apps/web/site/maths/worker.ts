@@ -1,7 +1,7 @@
 import type { PyodideInterface } from "pyodide";
 
 /** Runs the engine's compute.py and mathcheck.py in Python inside the browser. One question at a time; see engine.web.ts. */
-const base = new URL(`/maths/${__MATHS__}/`, self.location.origin).href;
+const base = new URL(`${import.meta.env.BASE_URL}maths/${__MATHS__}/`, self.location.origin).href;
 const MOST = 512 * 1024 * 1024;
 
 // At this size Python sees a MemoryError, rather than the phone closing the tab.

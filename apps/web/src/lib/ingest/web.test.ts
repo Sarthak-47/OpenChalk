@@ -45,4 +45,10 @@ describe("web sources", () => {
     expect(segs[1].locator).toBe("at 1:05");
     expect(decodeEntities("&#8486; &#x3A9;")).toBe("Ω Ω");
   });
+
+  it("is not held up by a page made to be slow", () => {
+    const t = performance.now();
+    for (const tag of ["<math>", "<script>", "<!--", "<h2>", "<title>", "<svg>", '<a "']) htmlToSegments(`<body>${tag.repeat(60_000)}</body>`);
+    expect(performance.now() - t).toBeLessThan(4000);
+  });
 });

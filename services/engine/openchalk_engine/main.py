@@ -26,7 +26,7 @@ from .lecture import RATE, AudioError, decode, transcribe_lecture
 from .speech import Stt, Tts, read_wav
 from .worker import TooSlow, Worker
 
-app = FastAPI(title="OpenChalk engine", version="0.3.0")
+app = FastAPI(title="OpenChalk engine", version="1.0.0")
 app.add_middleware(LocalOnly)
 tts = Tts()
 stt = Stt()

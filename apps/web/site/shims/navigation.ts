@@ -1,5 +1,11 @@
 import { useSyncExternalStore } from "react";
 
+const FOLDER = import.meta.env.BASE_URL.slice(0, -1);
+/** The app's address "/settings" as the browser shows it, which is "/OpenChalk/settings" in a folder of a host. */
+export const shown = (href: string) => (href.startsWith("/") ? FOLDER + href : href);
+/** And the other way round. */
+export const here = () => (location.pathname.startsWith(`${FOLDER}/`) ? location.pathname.slice(FOLDER.length) : "/") + location.search;
+
 /** The part of next/navigation the app uses. main.tsx does the moving. */
 export const nav = {
   href: "/",

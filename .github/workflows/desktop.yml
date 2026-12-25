@@ -42,7 +42,7 @@ jobs:
       - run: npm run pack
       - name: The packaged app, from opening to closing
         run: npm run test:app
-      - run: sha256sum OpenChalk-*.exe OpenChalk-*.zip OpenChalk-*.appx > SHA256SUMS.txt
+      - run: sha256sum OpenChalk-*.exe OpenChalk-*.zip > SHA256SUMS.txt
         working-directory: apps/desktop/out
       - uses: actions/upload-artifact@v4
         with:
@@ -51,7 +51,6 @@ jobs:
           path: |
             apps/desktop/out/OpenChalk-*.exe
             apps/desktop/out/OpenChalk-*.zip
-            apps/desktop/out/OpenChalk-*.appx
             apps/desktop/out/SHA256SUMS.txt
 
   release:
@@ -75,7 +74,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          # The Store package goes to Partner Center: without the Store's signature it cannot be installed.
-          rm -f out/*.appx
-          sed -i '/\.appx$/d' out/SHA256SUMS.txt
           gh release create "$GITHUB_REF_NAME" --draft --generate-notes out/*

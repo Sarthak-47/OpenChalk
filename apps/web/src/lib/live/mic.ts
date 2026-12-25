@@ -1,5 +1,7 @@
 "use client";
 
+import { BASE } from "@/lib/base";
+
 /**
  * Microphone with a simple voice-activity detector. Used to notice when the
  * student starts talking over the tutor (barge-in) and, with the local
@@ -62,7 +64,7 @@ export class Mic {
   async start(): Promise<void> {
     this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
     this.ctx = new AudioContext();
-    await this.ctx.audioWorklet.addModule("/pcm-worklet.js");
+    await this.ctx.audioWorklet.addModule(`${BASE}pcm-worklet.js`);
     const src = this.ctx.createMediaStreamSource(this.stream);
     const node = new AudioWorkletNode(this.ctx, "pcm-tap");
     const frameMs = (2048 / this.ctx.sampleRate) * 1000;

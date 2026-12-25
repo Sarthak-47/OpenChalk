@@ -29,7 +29,7 @@ async function modelProblem(cfg: ProviderConfig): Promise<string | null> {
   if (cfg.provider !== "ollama") return PROVIDERS[cfg.provider].needsKey && !cfg.apiKey ? `${PROVIDERS[cfg.provider].label} needs your key.` : null;
   // Ollama answers this in a few milliseconds, except while it starts. The page does not wait for that.
   const models = await listOllamaModels(cfg.baseUrl, 700).catch((e: Error) => e.name);
-  if (typeof models === "string") return models === "TimeoutError" ? "Ollama is still starting, or busy." : "Ollama is not running.";
+  if (typeof models === "string") return models === "TimeoutError" ? "Ollama is still starting, or busy." : "The AI is not ready: it needs Ollama, a free program that runs it on this computer. If you have it, open it.";
   return models.some((m) => m === cfg.model || m === `${cfg.model}:latest`) ? null : `Ollama does not have ${cfg.model} yet.`;
 }
 

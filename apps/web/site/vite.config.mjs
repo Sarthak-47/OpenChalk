@@ -94,6 +94,7 @@ export default defineConfig(async ({ mode }) => {
   const python = await maths();
   return {
     root: site,
+    base: `/${process.env.OPENCHALK_BASE ?? ""}/`.replace(/\/+/g, "/"),
     publicDir: path.join(root, "public"),
     resolve: { alias: { "@": src } },
     define: { "process.env": "{}", __BUILD__: Date.now(), __MATHS__: JSON.stringify(python.version) },

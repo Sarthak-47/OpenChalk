@@ -1,6 +1,6 @@
 [project]
 name = "openchalk-engine"
-version = "0.2.0"
+version = "1.0.0"
 description = "OpenChalk local engine: SymPy answer checks and on-device speech for the live tutor."
 license = "Apache-2.0"
 requires-python = ">=3.11"

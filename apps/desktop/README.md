@@ -19,7 +19,7 @@ OPENCHALK_STANDALONE=1 npm run build
 cd apps/desktop
 npm ci
 npm run stage      # the built web app, and a Python checked by its hash
-npm run pack       # the installer, a zip and the Store package, in out/
+npm run pack       # the installer and a zip, in out/
 npm test           # Ollama, hardware and version checks
 npm run test:app   # opens the packaged app and tries everything above
 npm run test:voice # downloads the voice for real, then speaks and listens
