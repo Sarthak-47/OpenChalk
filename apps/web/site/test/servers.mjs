@@ -29,7 +29,7 @@ const SOLVED = JSON.stringify({
 const reply = (messages) => {
   const all = JSON.stringify(messages);
   if (/like a good textbook/.test(all)) return SOLVED;
-  return /The whole calculation/.test(all) ? '{"compute":"eigenvals([[2,1,0],[1,3,1],[0,1,5]])"}' : NOTES;
+  return /The whole calculation/.test(all) ? '{"plan":"The eigenvalues are the roots of the characteristic equation.","compute":"eigenvals([[2,1,0],[1,3,1],[0,1,5]])"}' : NOTES;
 };
 
 /** Needed because the Anthropic SDK only talks to https. */
