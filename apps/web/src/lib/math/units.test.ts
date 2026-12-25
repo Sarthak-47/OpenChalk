@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { dialect, quantityLatex } from "./program";
-import { evaluateQuantity, fits, parseUnit, showQuantity, UndefinedName, UnitCalculator } from "./units";
+import { asMeant, dialect, quantityLatex } from "./program";
+import { evaluateQuantity, fits, oddUnit, parseUnit, showQuantity, UndefinedName, UnitCalculator } from "./units";
 
 /** Lines as a model wrote them, and what they come to. */
 function last(lines: string[], unit?: string): string {
@@ -76,4 +76,27 @@ it("writes units so that KaTeX can show them", () => {
   expect(quantityLatex("16534 (kg^2 m^4) / (s^6 A^2)")).toBe("16534\\ \\mathrm{(kg^2\\cdot m^4)/(s^6\\cdot A^2)}");
   expect(quantityLatex("3 m^(-1)")).toBe("3\\ \\mathrm{m^{-1}}");
   expect(quantityLatex("2")).toBe("2");
+});
+
+describe("lines as they were meant", () => {
+  const beam = "A beam of span L = 6 m carries w = 10 kN/m.";
+  it.each([
+    ["M = (10 kN/m * 6 m ^ 2) / 8", beam, "M = (10 kN/m * (6 m)^2) / 8"],
+    ["M = 10 kN/m * 6 m^2 / 8", beam, "M = 10 kN/m * (6 m)^2 / 8"],
+    ["q = 5 W/m^2 * 6 m^2", "A wall of 6 m^2 loses 5 W/m^2", "q = 5 W/m^2 * 6 m^2"],
+    ["Q = 3 W * 6 m^2", "A window of 6 square metres, 6 m²", "Q = 3 W * 6 m^2"],
+    ["omega = 2 * pi * 300 / 60 rad/s", "300 rpm", "omega = (2 * pi * 300 / 60) rad/s"],
+    ["v = 20 m / 4 s", "", "v = 20 m / 4 s"],
+    ["M = 0.36 * 25 MPa * 300 mm * x_u * (500 mm - 0.42 * x_u) / 10^6", "b = 300 mm", "M = 0.36 * 25 MPa * 300 mm * x_u * (500 mm - 0.42 * x_u)"],
+    ["n = 5000 J / 1000", "in 1000 cycles", "n = 5000 J / 1000"],
+    ["[C1, C2] = solve([a, b], [x, y])", "", "C1, C2 = solve([a, b], [x, y])"],
+    ["r = [1, 2]", "", "r = [1, 2]"],
+  ])("%s", (line, problem, meant) => expect(asMeant(line, problem)).toBe(meant));
+
+  it("does not take a missing area for amperes", async () => {
+    const calc = new UnitCalculator(["A"]);
+    expect(() => calc.run("sigma = 20 kN / A")).toThrow(/A is not defined/);
+    expect(oddUnit(new UnitCalculator().run("sigma = 20 kN / A").quantity!)).toBe(true);
+    expect(oddUnit(new UnitCalculator().run("h = 5 W/(m^2 K)").quantity!)).toBe(false);
+  });
 });

@@ -34,13 +34,34 @@ export interface Outcome {
 const HEAT = /°\s*C|\\circ|\bcelsius\b|\bdeg(?:rees?)?\s*C\b|\btemperature|\bheat(?:ed|ing)?\b/i;
 const CHEMISTRY = /\bpH\b|\bpK|\bK_?\{?[abw]\b|\bbuffer\b|\btitrat/i;
 
+const LENGTH = "(?:mm|cm|km|m|ft|in)";
+
+/**
+ * What a model writes and what it means are not always the same line:
+ * "[a, b] = solve(…)", "6 m ^ 2" for the square of 6 m, "2*pi*300/60 rad/s",
+ * and "/ 10^6" to turn N mm into kN m, which the units do by themselves.
+ */
+export function asMeant(line: string, problem: string): string {
+  let s = line.replace(/^\s*[[(]\s*([A-Za-z]\w*(?:\s*,\s*[A-Za-z]\w*)+)\s*[\])]\s*=(?!=)/, "$1 =");
+  s = s.replace(new RegExp(`(?<![\\w.])(\\d+(?:\\.\\d+)?)\\s*(${LENGTH})\\s*\\^\\s*([234])(?![\\w.])`, "g"), (all, n: string, unit: string, power: string) => {
+    const at = (after: string) => new RegExp(`(?<![\\w.])${n.replace(".", "\\.")}\\s*(?:\\\\,|\\\\text\\{|\\\\mathrm\\{)?\\s*${unit}${after}`).test(problem);
+    // The problem has 6 m, and nowhere 6 m^2.
+    return at("(?![\\w^²³⁴])") && !at("\\}?\\s*(?:\\^|[²³⁴2-4])") && !new RegExp(`(?:square|sq\\.?|cubic|cu\\.?)\\s*${unit}`, "i").test(problem) ? `(${n} ${unit})^${power}` : all;
+  });
+  // Numbers up to the end, then one rate: the unit belongs to all of them.
+  s = s.replace(/^(\s*(?:[A-Za-z]\w*\s*=\s*)?)((?:[\d.\s*/()]|\bpi\b)*\/\s*\d[\d.]*)\s+((?:rad|rev|km|cm|mm|m)\s*\/\s*(?:s|min|hr?))\s*$/, "$1($2) $3");
+  const tail = /^(.*[\w)\]])\s*\/\s*(1000|1000000|1e3|1e6|10\s*(?:\^|\*\*)\s*\(?\s*[36]\s*\)?)\s*$/.exec(s);
+  if (tail && !/\d\s*$/.test(tail[1]) && /\d\s*(?:mm|cm|m|N|kN|Pa|kPa|MPa|GPa|W|kW|J|kJ|V|A|g|kg)\b/.test(tail[1]) && !/(?<![\d.])10{3}(?:000)?(?![\d.])/.test(problem.replace(/(\d),(?=\d{3})/g, "$1"))) s = tail[1];
+  return s;
+}
+
 /** What the letters of a line mean depends on the problem: C is a temperature in one and a charge in another. */
 export function dialect(problem: string): (line: string) => string {
   const heat = HEAT.test(problem) && !/coulomb/i.test(problem);
   const acid = CHEMISTRY.test(problem);
   const comma = /\d,\d{1,2}(?!\d)/.test(problem) && !/\d\.\d/.test(problem);
   return (line) => {
-    let s = line.replace(/(\d),(\d{3})(?=\s*[A-Za-z])/g, "$1$2");
+    let s = asMeant(line, problem).replace(/(\d),(\d{3})(?=\s*[A-Za-z])/g, "$1$2");
     if (heat) s = s.replace(/(\d\s*[A-Za-z]+\s*\/\s*\(?\s*(?:kg|g|mol|m\s*\^?\s*[23]|m)\s*[*·]?\s*)(?:°\s*|deg)?C\b/g, "$1K").replace(/(\d)\s*C\b(?!\s*\()/g, "$1 degC");
     // "25 + 273.15" is a temperature in kelvin, whether or not it says so.
     if (heat) s = s.replace(/(?<![\w.])(-?\d+(?:\.\d+)?)\s*(?:degC|K)?\s*\+\s*273(?:\.1[56]?)?(?![\d.])(?:\s*K\b)?/g, "$1 degC");
@@ -91,15 +112,19 @@ export class Program {
     readonly unitful: boolean,
   ) {}
 
-  /** All lines at once: the engine answers them in one go. `asked` lists every unit the solution mentions. */
-  static async start(lines: string[], problem: string, asked: (string | undefined)[]): Promise<Program> {
-    const names = new Set(lines.flatMap((l) => /^\s*([A-Za-z]\w*)\s*=(?!=)/.exec(l)?.[1] ?? []));
+  /**
+   * All lines at once: the engine answers them in one go. `asked` lists every unit the solution mentions,
+   * `open` the letters that stand for something the problem does not give: an area A is no ampere.
+   */
+  static async start(lines: string[], problem: string, asked: (string | undefined)[], open: string[] = []): Promise<Program> {
+    const names = new Set([...open, ...lines.flatMap((l) => /^\s*([A-Za-z]\w*)\s*=(?!=)/.exec(l)?.[1] ?? [])]);
     const has = (n: string) => names.has(n);
     // "2 m" in a sum over m is no metre: the problem or an answer has to have units too.
     const unitful = lines.some((l) => safely(() => readUnits(l, has).hasUnits)) && (asked.some((u) => parseUnit(u)) || Boolean(safely(() => readUnits(problem).hasUnits)));
-    const first = new UnitCalculator();
+    const first = new UnitCalculator(open);
     const si = unitful ? lines.map((l) => safely(() => first.si(l)) ?? l) : lines;
     const program = new Program(si, lines.length ? await compute(si) : null, unitful);
+    program.calc = new UnitCalculator(open);
     if (unitful) lines.forEach((l) => safely(() => program.calc.si(l)));
     return program;
   }

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { askedNames, fixedNames, strayNames, typeset, wantsSeveral, answerNames, checkFinalAnswer, confirmed, givenLine, isLiteral, linesOf, nice, oncePercent, redactAnswers, solveProblem, type Solution, typedNumbers, undefinedNames } from "./solve";
+import { askedNames, assumedValues, notGiven, fixedNames, strayNames, typeset, wantsSeveral, answerNames, checkFinalAnswer, confirmed, givenLine, isLiteral, linesOf, nice, oncePercent, redactAnswers, solveProblem, type Solution, typedNumbers, undefinedNames } from "./solve";
 import { showQuantity, UnitCalculator } from "./math/units";
 
 describe("find-my-mistake never gives the answer away", () => {
@@ -157,5 +157,20 @@ describe("a percentage is multiplied by a hundred once", () => {
     expect(run(["eta = a / b"], "%")).toEqual(["eta = a / b"]);
     expect(run(["P = V * 100"], "W")).toEqual(["P = V * 100"]);
     expect(run(["eta = a / b * 100"], "%", "100 J go in")).toEqual(["eta = a / b * 100"]);
+  });
+});
+
+describe("what the problem does not say", () => {
+  const given = (symbol: string, value: string, meaning = "") => ({ symbol, value, meaning });
+  it("names a value that was made up", () => {
+    const p = "A 10 mH inductor is connected across a 230 V AC supply. Find the current.";
+    expect(assumedValues([given("L", "10 mH"), given("V", "230 V"), given("f", "50 Hz", "Frequency")], p)).toEqual(["Frequency: f = 50 Hz"]);
+  });
+  it("knows the same value in another unit, and constants", () => {
+    const p = "A car going 72 km/h stops in 50 m. The tank holds 1,500 L at 25 °C. El coeficiente es 0,25 m.";
+    expect(assumedValues([given("u", "20 m/s"), given("s", "0.05 km"), given("V", "1.5 m^3"), given("T", "298 K"), given("mu", "0.25 m"), given("g", "9.81 m/s^2"), given("n", "2"), given("v", "0 m/s")], p)).toEqual([]);
+  });
+  it("finds letters without a value", () => {
+    expect(notGiven([given("F", "20 kN"), given("A", "unknown"), given("x", "?")], ["sigma = F / A", "x = 3"])).toEqual(["A"]);
   });
 });

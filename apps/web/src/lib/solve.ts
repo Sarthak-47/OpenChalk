@@ -2,7 +2,7 @@ import { z } from "zod";
 import { chatJson, type ProviderConfig } from "./llm/providers";
 import { compute, symbolicEqual } from "./math/engine";
 import { dialect, Program, type Value } from "./math/program";
-import { normalizeExpr, parseUnit, unitList } from "./math/units";
+import { normalizeExpr, oddUnit, parseUnit, unitList } from "./math/units";
 import { checkAgainst, checkAnswer, checkEquation, closeEnough, latexToPlain, numbersIn, type CheckResult } from "./math/verify";
 
 /**
@@ -97,6 +97,10 @@ export interface Solution {
   answerExpr?: string;
   /** True when the answer and every computed step came from the calculator. */
   verified: boolean;
+  /** What the problem would have to say for a number to come out. */
+  missing?: string[];
+  /** Values the working uses although the problem does not give them: "f = 50 Hz". */
+  assumed?: string[];
   /** Worked out in words: there was nothing for the calculator to do. */
   reasoned?: boolean;
   /** Why not, in the calculator's words. For finding out what went wrong. */
@@ -315,6 +319,27 @@ interface Verified {
   problems: string[];
 }
 
+/** Letters the model lists as given, but that the problem gives no value for. */
+export function notGiven(givens: { symbol: string; value: string }[], lines: string[]): string[] {
+  const set = new Set(lines.flatMap((l) => /^\s*([A-Za-z]\w*)\s*=(?!=)/.exec(l)?.[1] ?? []));
+  return givens.filter((g) => /^\W*(?:unknown|not given|not specified|unspecified|missing|n\/?a|none|\?)?\W*$/i.test(g.value)).map((g) => g.symbol.replace(/[$\\{}\s]/g, "")).filter((n) => /^[A-Za-z]\w*$/.test(n) && !set.has(n));
+}
+
+/** "f = 50 Hz" where the problem says nothing of the kind. Only measured values: a count may be written as a word. */
+export function assumedValues(givens: { symbol: string; value: string; meaning: string }[], problem: string): string[] {
+  const read = (t: string) => (t.replace(/(\d),(?=\d{3}(?!\d))/g, "$1").replace(/(\d),(?=\d)/g, "$1.").match(/\d*\.?\d+(?:e[-+]?\d+)?/gi) ?? []).map(Number);
+  const known = [...TEXTBOOK, 9.80665, 273.15, ...read(problem).flatMap((n) => [n, n * 3.6, n / 3.6, n * 60, n / 60, n * 3600, n / 3600, ...(/°|\\circ|celsius|\bdeg/i.test(problem) ? [n + 273, n + 273.15] : [])])];
+  const same = (a: number, b: number) => {
+    const k = Math.round(Math.log10(a / b));
+    return a > 0 && b > 0 && Math.abs(a / b / 10 ** k - 1) < 0.004;
+  };
+  return givens.flatMap((g) => {
+    const value = g.value.replace(/\$|\\(?:text|mathrm|,)|[{}]/g, " ").trim();
+    const m = /^(\d+(?:\.\d+)?)\s*[A-Za-zΩµ°/]/.exec(value);
+    return !m || !Number(m[1]) || known.some((n) => same(Number(m[1]), n)) ? [] : [`${g.meaning ? `${g.meaning}: ` : ""}${g.symbol.replace(/[$\\{}]/g, "")} = ${value.replace(/\s+/g, " ")}`];
+  });
+}
+
 /** The values of the problem as calculator lines, for the names that no line sets itself. */
 function givenLines(raw: Raw, lines: string[], own: string[], say: (line: string) => string): string[] {
   const named = new Set(lines.flatMap((l) => /^\s*([A-Za-z]\w*)\s*=(?!=)/.exec(l)?.[1] ?? []));
@@ -339,7 +364,8 @@ async function work(raw: Raw, asked: string): Promise<Verified> {
   oncePercent(parts, asked);
   const extra = givenLines(raw, parts.flatMap((p) => p.lines), parts.slice(0, -1).flatMap((p) => p.lines), say);
   const all = [...extra, ...parts.flatMap((p) => p.lines)].slice(0, 40); // the engine takes no more: MAX_STEPS in compute.py
-  const program = await Program.start(all, asked, parts.map((p) => p.unit));
+  const absent = notGiven(raw.givens, all);
+  const program = await Program.start(all, asked, parts.map((p) => p.unit), absent);
   // x in diff(f, x) or solve(eq, x) is an unknown on purpose.
   const defined = new Set(all.flatMap((l) => [...l.matchAll(/,\s*\[?\s*([A-Za-z]\w*(?:\s*,\s*[A-Za-z]\w*)*)\s*\]?\s*(?=[,)])/g)].filter(() => /\b(?:solve|dsolve|laplace|inv_laplace|diff|grad|hessian|jacobian|integrate|limit|subs|taylor|series_sum)\(/.test(l)).flatMap((m) => m[1].split(/\s*,\s*/))));
   const given = new Set(raw.givens.filter((g) => /^[-+\d.[]/.test(g.value.trim())).map((g) => g.symbol.replace(/[$\\{}_]/g, "")));
@@ -391,6 +417,9 @@ async function work(raw: Raw, asked: string): Promise<Verified> {
   // The unknowns of solve() are what was asked for, so they cannot be part of the answer.
   const unknowns = new Set(all.flatMap((l) => [...l.matchAll(/\bsolve\(.*,\s*\[?\s*([A-Za-z]\w*(?:\s*,\s*[A-Za-z]\w*)*)\s*\]?\s*\)/g)].flatMap((m) => m[1].split(/\s*,\s*/))));
   const letters = v?.formula ?? "";
+  const lacking = absent.filter((n) => new RegExp(`(?<!\\w)${n}(?!\\w)`).test(letters || (v ? "" : (code ?? ""))));
+  if (lacking.length) problems.push(`Final answer: the problem gives no value for ${lacking.join(", ")}.`);
+  if (v?.quantity && oddUnit(v.quantity) && !parts.at(-2)!.unit) problems.push(`Final answer: it comes out in "${v.quantity.unit}", which measures nothing. A letter without a value was probably read as a unit.`);
   const open = letters ? [...unknowns].filter((n) => new RegExp(`(?<!\\w)${n}(?!\\w)`).test(letters)) : [];
   if (open.length) problems.push(`Final answer: it still contains ${open.join(", ")} instead of a value. Keep what solve finds under those names: "${[...unknowns].join(", ")} = solve([...], [${[...unknowns].join(", ")}])".`);
   // "v" is still in the answer although the problem says v = 0.5.
@@ -407,6 +436,7 @@ async function work(raw: Raw, asked: string): Promise<Verified> {
   const again = v ? run(parts.at(-1)!, "final.check", true) : null;
   const agree = !v || !again ? null : sameValue(v, again);
   if (agree === false) problems.push(`${ROUTES} the steps give "${code}" = ${v!.text}, but final.check "${raw.final.check}" gives ${again!.text}. One of them is set up wrongly. Find out which and correct it.`);
+  const assumed = assumedValues(raw.givens, asked);
   const names = askedNames(asked, answerNames(raw.final.names, code ?? "", defined));
   // Without a value at the end, the last thing the calculator found is worth more than a sentence.
   const fallback = code || parts.some((p) => p.lines.length) ? steps.findLast((s) => s.result)?.result : undefined;
@@ -434,6 +464,8 @@ async function work(raw: Raw, asked: string): Promise<Verified> {
       answerExpr: honest && v.formula ? v.formula : undefined,
       verified: honest && steps.every((s) => s.check === null || s.check.ok) && problems.length === 0,
       ...(problems.length > 0 && { issues: problems }),
+      ...(assumed.length > 0 && { assumed }),
+      ...(lacking.length > 0 && { missing: lacking.map((n) => `${raw.givens.find((g) => g.symbol.replace(/[$\\{}\s]/g, "") === n)?.meaning || "value"} (${n})`) }),
     },
   };
 }
@@ -495,7 +527,7 @@ async function anotherRoute(cfg: ProviderConfig, raw: Raw, problem: string, temp
     const { lines } = route;
     if (!lines.length || lines.some((l) => typedNumbers(l, problem).length)) return null;
     const all = [...givenLines(raw, lines, lines, say), ...lines].slice(0, 40);
-    const program = await Program.start(all, problem, [raw.final.unit]);
+    const program = await Program.start(all, problem, [raw.final.unit], notGiven(raw.givens, all));
     let last: Value | null = null;
     all.forEach((l, i) => (last = program.next(l, i === all.length - 1 ? raw.final.unit && say(`1 ${raw.final.unit}`).slice(2) : undefined, () => []).value));
     const v = last as Value | null;
@@ -595,6 +627,8 @@ export async function solveProblem(cfg: ProviderConfig, problem: string, context
     if (thought) return thought;
   }
   let best = await work(raw, problem);
+  // No correction finds a value that the problem does not give.
+  if (best.solution.missing) return best.solution;
   const redo = async (notes: string): Promise<{ raw: Raw; result: Verified } | null> => {
     const fixed = await chatJson(
       cfg,
@@ -640,7 +674,10 @@ export async function solveProblem(cfg: ProviderConfig, problem: string, context
   }
   /** The calculation itself as the steps, one line each. */
   const follow = (code: string) => {
-    const lines = linesOf(code);
+    // "x = a + b; x = 1 + 2": only the second says something.
+    const all = linesOf(code);
+    const left = (l: string) => /^\s*([A-Za-z]\w*)\s*=(?!=)/.exec(l)?.[1];
+    const lines = all.filter((l, i) => !(left(l) && left(all[i + 1] ?? "") === left(l) && !new RegExp(`=.*(?<!\\w)${left(l)}(?!\\w)`).test(all[i + 1])));
     const last = lines.pop() ?? "";
     const name = /^\s*([A-Za-z]\w*)\s*=(?!=)/.exec(last)?.[1];
     const steps = (name || lines.length === 0 ? [...lines, last] : lines).map((l, i) => ({ title: `Line ${i + 1} of the calculation`, explain: i === 0 ? raw.concept : "", compute: l }));

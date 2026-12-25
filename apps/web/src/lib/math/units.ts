@@ -354,6 +354,11 @@ export function showQuantity(q: Quantity, asked?: string): string {
   return `${digits(q.value / scale)} ${prefix}${pretty(name)}`;
 }
 
+/** "20000 (kg m)/(s^2 A)" is no answer to anything: some letter was taken for a unit. */
+export function oddUnit(q: Quantity): boolean {
+  return q.unit !== "" && showQuantity(q).endsWith(` ${q.unit}`) && /\/|\s/.test(q.unit);
+}
+
 /** The asked unit measures the same kind of thing as the value. */
 export function fits(q: Quantity, asked: string | undefined): boolean | null {
   const want = parseUnit(asked);
@@ -381,7 +386,12 @@ const converted = (expr: string) =>
 export class UnitCalculator {
   private scope: Record<string, unknown> = {};
   /** Names that some line sets, whether or not it could be run. */
-  private names = new Set<string>();
+  private names: Set<string>;
+
+  /** @param open letters that stand for something without a value, and never for a unit */
+  constructor(private open: string[] = []) {
+    this.names = new Set(open);
+  }
 
   has = (name: string) => this.names.has(name) || Object.hasOwn(this.scope, name);
 
@@ -429,6 +439,7 @@ export class UnitCalculator {
         if (good !== false) return v;
         usual ??= v;
       } catch (e) {
+        if (e instanceof UndefinedName && e.names.some((n) => this.open.includes(n))) throw e;
         firstError ??= e;
       }
     }
