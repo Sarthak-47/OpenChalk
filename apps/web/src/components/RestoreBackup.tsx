@@ -8,6 +8,7 @@ interface Restored {
   createdAt: string;
   added: Partial<Record<string, number>>;
   deletedHere: { id: string; title: string }[];
+  older: { id: string; title: string }[];
   rescheduled: number;
   skipped: number;
   error?: string;
@@ -24,7 +25,7 @@ function summary(r: Restored): string | null {
     r.added.tutor_messages && some(r.added.tutor_messages, "tutor message"),
   ].filter(Boolean);
   const day = new Date(r.createdAt).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
-  if (!parts.length && r.deletedHere.length) return null;
+  if (!parts.length && (r.deletedHere.length || r.older.length)) return null;
   return parts.length ? `Added ${parts.join(", ")} from your copy of ${day}.` : `Your copy of ${day} is joined. It had nothing new to add.`;
 }
 
@@ -39,7 +40,7 @@ export function RestoreBackup({ label }: { label: string }) {
     setBusy(true);
     setError("");
     try {
-      const res = await fetch(`/api/backup${bringBack.length ? `?bringBack=${bringBack.join(",")}` : ""}`, { method: "POST", body: file });
+      const res = await fetch(`/api/backup${bringBack.length ? `?bringBack=${bringBack.map(encodeURIComponent).join(",")}` : ""}`, { method: "POST", body: file });
       const result = (await res.json().catch(() => ({}))) as Restored;
       if (!res.ok) throw new Error(result.error ?? "The backup could not be added.");
       setDone({ file, result });
@@ -53,6 +54,7 @@ export function RestoreBackup({ label }: { label: string }) {
   }
 
   const gone = done?.result.deletedHere ?? [];
+  const older = done?.result.older ?? [];
   return (
     <div className="stack">
       <div>
@@ -81,6 +83,14 @@ export function RestoreBackup({ label }: { label: string }) {
               <div><button disabled={busy} onClick={() => restore(done.file, gone.map((g) => g.id))}>
                 Bring {gone.length === 1 ? "it" : "them"} back
               </button></div>
+            </>
+          )}
+          {older.length > 0 && (
+            <>
+              <p>You have made these again since that copy, and the newer version was kept:</p>
+              <div className="row">
+                {older.map((o) => <button key={o.id} disabled={busy} onClick={() => restore(done.file, [o.id])}>Use the older {o.title}</button>)}
+              </div>
             </>
           )}
         </div>

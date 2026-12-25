@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import { connect, keepCopy, keepDaily } from "./connect";
+import { CHECK_ON_OPEN, connect, keepCopy, keepDaily, putBack, refreshDaily } from "./connect";
 import { migrate } from "./migrate";
 import { transaction } from "./types";
 import { looksLikePaper } from "../exam-map";
@@ -92,24 +92,98 @@ CREATE TABLE IF NOT EXISTS tutor_messages (
 );
 `;
 
-let shared: DatabaseSync | null = null;
+/** The library file itself is broken: a disk fault, or another program wrote to it. */
+export class DamagedLibrary extends Error {
+  constructor() {
+    super("Your library file is damaged.");
+  }
+}
+const isDamage = (e: unknown) => /malformed|not a database|disk image/i.test((e as Error).message);
+
+/** Reads the whole library once. */
+export function checkWhole(db: DatabaseSync): void {
+  const faults = () => db.prepare("PRAGMA quick_check(5)").all().map((r) => String(Object.values(r)[0])).filter((m) => m !== "ok");
+  try {
+    let found = faults();
+    // The search index can be made again from the passages.
+    if (found.length && found.every((m) => /fts/i.test(m))) {
+      db.exec("INSERT INTO chunks_fts(chunks_fts) VALUES ('rebuild')");
+      found = faults();
+    }
+    if (found.length) throw new DamagedLibrary();
+  } catch (e) {
+    throw isDamage(e) ? new DamagedLibrary() : e;
+  }
+}
+
+const isUsed = (db: DatabaseSync) => Boolean(db.prepare("SELECT 1 FROM study_sets LIMIT 1").get());
 
 export function openDb(file?: string): DatabaseSync {
   const db = connect(file);
-  db.exec("PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;");
-  db.exec(SCHEMA);
-  const used = () => Boolean(db.prepare("SELECT 1 FROM study_sets LIMIT 1").get());
-  migrate(db, undefined, () => {
-    if (used()) keepCopy(db, "before-update");
-  });
-  if (used()) keepDaily(db);
-  return db;
+  try {
+    db.exec("PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;");
+    if (CHECK_ON_OPEN) checkWhole(db); // before anything is written to it, or copied over a good copy
+    db.exec(SCHEMA);
+    migrate(db, undefined, () => {
+      if (isUsed(db)) keepCopy(db, "before-update");
+    });
+    if (isUsed(db)) keepDaily(db);
+    return db;
+  } catch (e) {
+    try { db.close(); } catch { /* it never opened */ }
+    throw isDamage(e) ? new DamagedLibrary() : e;
+  }
 }
 
-/** One connection per server process. */
+/** One connection per server process. The bundler may load this file more than once, so it is kept outside. */
+interface Shared {
+  db?: DatabaseSync;
+  copiedAt: number;
+  changes: number;
+}
+const here = globalThis as { openchalkLibrary?: Shared; openchalkLastCopy?: () => void };
+const COPY_EVERY = 20 * 60_000;
+const changesIn = (db: DatabaseSync) => Number(db.prepare("SELECT total_changes() AS n").get()!.n);
+
 export function getDb(): DatabaseSync {
-  shared ??= openDb();
-  return shared;
+  const s = (here.openchalkLibrary ??= { copiedAt: Date.now(), changes: 0 });
+  if (!s.db) {
+    s.db = openDb();
+    s.changes = changesIn(s.db);
+    s.copiedAt = Date.now();
+    // The Windows app calls this as it closes.
+    here.openchalkLastCopy = () => copyNow(0);
+  }
+  copyNow(COPY_EVERY);
+  return s.db;
+}
+
+/** Today's copy again, when there is new work and the last one is old enough. */
+function copyNow(olderThan: number): void {
+  const s = here.openchalkLibrary;
+  if (!s?.db || Date.now() - s.copiedAt < olderThan) return;
+  s.copiedAt = Date.now();
+  const n = changesIn(s.db);
+  if (n === s.changes || !isUsed(s.db)) return;
+  s.changes = n;
+  refreshDaily(s.db);
+}
+
+/** Go back to a copy. What was there is kept: whole in "copies", or beside the library when it is damaged. */
+export function goBackTo(copy: string): void {
+  const s = here.openchalkLibrary;
+  if (s?.db) {
+    try {
+      checkWhole(s.db);
+      if (isUsed(s.db)) keepCopy(s.db, "before-restore");
+    } catch (e) {
+      if (!(e instanceof DamagedLibrary)) throw e;
+    }
+    s.db.close();
+    s.db = undefined;
+  }
+  putBack(copy);
+  getDb();
 }
 
 const id = () => crypto.randomUUID();
@@ -227,6 +301,14 @@ export function setSourcePaper(db: DatabaseSync, srcId: string, paper: boolean):
 
 export function sourceChunks(db: DatabaseSync, srcId: string): ChunkRow[] {
   return db.prepare("SELECT id, source_id, locator, text FROM chunks WHERE source_id = ? ORDER BY ord").all(srcId) as unknown as ChunkRow[];
+}
+
+/** Put right what was misheard or misread. The search finds the new words. */
+export function correctChunk(db: DatabaseSync, chunkId: string, text: string): void {
+  transaction(db, () => {
+    db.prepare("UPDATE chunks SET text = ? WHERE id = ?").run(text, chunkId);
+    db.prepare("UPDATE chunks_fts SET text = ? WHERE chunk_id = ?").run(text, chunkId);
+  });
 }
 
 export function allChunks(db: DatabaseSync, setId: string): ChunkRow[] {

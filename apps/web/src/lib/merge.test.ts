@@ -64,7 +64,7 @@ describe("merge", () => {
     mergeRows(d.b, (await readBackup(file)).rows);
     const before = contents(d.b);
     const again = mergeRows(d.b, (await readBackup(file)).rows);
-    expect(again).toEqual({ added: {}, deletedHere: [], rescheduled: 0, skipped: 0 });
+    expect(again).toEqual({ added: {}, deletedHere: [], older: [], rescheduled: 0, skipped: 0 });
     expect(contents(d.b)).toEqual(before);
   });
 
@@ -116,6 +116,25 @@ describe("merge", () => {
     await sync(d.a, d.b, later); // and the deletion does not come back from the other device
     await sync(d.b, d.a, later);
     expect([count(d.a, "sources"), count(d.b, "sources"), count(d.b, "reviews")]).toEqual([1, 1, 2]);
+  });
+
+  it("offers a deleted source and the notes that were replaced, and brings them back when asked", async () => {
+    const d = await twoDevices();
+    saveArtifact(d.a, d.set, "notes", { level: "exam", generatedAt: "x", sections: [] });
+    d.a.exec("UPDATE artifacts SET updated_at = '2026-01-01T00:00:00Z'");
+    const file = (await readBackup(await writeBackup(d.a, "a"))).rows;
+    deleteSource(d.a, d.src);
+    saveArtifact(d.a, d.set, "notes", { level: "standard", generatedAt: "y", sections: [] });
+    const first = mergeRows(d.a, file);
+    expect(first.deletedHere).toEqual([{ id: d.src, title: "lec1.pdf" }]);
+    expect(first.older).toEqual([{ id: `notes:${d.set}`, title: "notes of Circuits" }]);
+    expect(count(d.a, "sources")).toBe(0);
+    expect(getArtifact(d.a, d.set, "notes")).toMatchObject({ level: "standard" });
+    mergeRows(d.a, file, { bringBack: [d.src, `notes:${d.set}`] });
+    expect(searchChunks(d.a, d.set, "Kirchhoff")).toHaveLength(1);
+    expect(getArtifact(d.a, d.set, "notes")).toMatchObject({ level: "exam" });
+    expect(mergeRows(d.a, file)).toMatchObject({ deletedHere: [], older: [] }); // and it stays
+    expect(count(d.a, "sources")).toBe(1);
   });
 
   it("a deleted source goes on both sides, from search too", async () => {

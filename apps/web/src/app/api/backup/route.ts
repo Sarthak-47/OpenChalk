@@ -32,7 +32,7 @@ export async function GET(req: Request) {
   });
 }
 
-/** Join a backup into this library. ?bringBack=id,id also restores subjects deleted here. */
+/** Join a backup into this library. ?bringBack=id,id also restores what was deleted or replaced here. */
 export async function POST(req: Request) {
   const no = refuse(req);
   if (no) return no;
@@ -42,8 +42,8 @@ export async function POST(req: Request) {
     const { header, rows, unusable } = await readBackup(await req.blob());
     const db = getDb();
     if (db.prepare("SELECT 1 FROM study_sets LIMIT 1").get()) keepCopy(db, "before-restore");
-    const { added, deletedHere, rescheduled, skipped } = mergeRows(db, rows, { bringBack });
-    return Response.json({ createdAt: header.createdAt, added, deletedHere, rescheduled, skipped: skipped + unusable });
+    const { added, deletedHere, older, rescheduled, skipped } = mergeRows(db, rows, { bringBack });
+    return Response.json({ createdAt: header.createdAt, added, deletedHere, older, rescheduled, skipped: skipped + unusable });
   } catch (e) {
     if (e instanceof BadBackup) return jsonError(e.message);
     console.error(e);

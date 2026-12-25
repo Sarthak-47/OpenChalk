@@ -25,3 +25,11 @@ export function transaction<T>(db: Db, work: () => T): T {
     throw e;
   }
 }
+
+/** A copy of the whole library that OpenChalk set aside by itself. */
+export interface LibraryCopy {
+  name: string;
+  at: string;
+  subjects: number;
+  cards: number;
+}

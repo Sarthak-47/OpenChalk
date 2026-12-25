@@ -49,6 +49,7 @@ process.parentPort.on("message", ({ data }) => {
     engineUrl = data.url;
     process.env.OPENCHALK_ENGINE_URL = data.url;
   } else if (data.type === "stop") {
+    try { globalThis.openchalkLastCopy?.(); } catch (e) { console.error("copy", e.message); } // set by lib/db
     try {
       // Bring everything into openchalk.db, so a student who copies that one file has the whole library.
       const db = new DatabaseSync(path.join(process.env.OPENCHALK_DATA_DIR, "openchalk.db"));

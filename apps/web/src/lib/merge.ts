@@ -12,13 +12,17 @@ import { transaction, type Db, type Row, type Value } from "./db/types";
 
 export interface MergeResult {
   added: Partial<Record<Table, number>>;
-  /** Subjects in the file that were deleted here. The student can ask for them back. */
+  /** Subjects and sources in the file that were deleted here. The student can ask for them back. */
   deletedHere: { id: string; title: string }[];
+  /** Notes and the like that were made again since the copy. The student can have the older ones. */
+  older: { id: string; title: string }[];
   rescheduled: number;
   skipped: number;
 }
 
 type Review = Rows["reviews"][number];
+/** What the student would miss when a new version replaced it. */
+const MADE: Record<string, string> = { notes: "notes", formulas: "formula sheet", quiz: "quiz", mindmap: "mind map", podcast: "podcast", exammap: "exam map" };
 const DECIDED = { suggested: 0, rejected: 1, active: 2 };
 
 const scheduler = makeScheduler();
@@ -39,7 +43,7 @@ function newer<R extends object>(theirs: R, mine: R, at: keyof R): boolean {
 export function mergeRows(db: Db, file: Rows, opts: { bringBack?: string[]; now?: Date } = {}): MergeResult {
   return transaction(db, () => {
     const now = (opts.now ?? new Date()).toISOString();
-    const out: MergeResult = { added: {}, deletedHere: [], rescheduled: 0, skipped: 0 };
+    const out: MergeResult = { added: {}, deletedHere: [], older: [], rescheduled: 0, skipped: 0 };
     const cache = new Map<string, ReturnType<Db["prepare"]>>();
     const q = (sql: string) => cache.get(sql) ?? (cache.set(sql, db.prepare(sql)), cache.get(sql)!);
     const insert = (t: Table, r: Row) => {
@@ -75,6 +79,7 @@ export function mergeRows(db: Db, file: Rows, opts: { bringBack?: string[]; now?
       UNION ALL SELECT study_set_id, MAX(COALESCE(updated_at, created_at)) FROM attempts GROUP BY 1
       UNION ALL SELECT c.study_set_id, MAX(r.reviewed_at) FROM reviews r JOIN cards c ON c.id = r.card_id GROUP BY 1`).all()) use(r.s, r.t);
     const back = new Set(opts.bringBack);
+    for (const id of back) gone.delete(`sources/${id}`);
     const dead = (id: string) => gone.has(`study_sets/${id}`) && !back.has(id) && used.get(id)! <= ms(gone.get(`study_sets/${id}`)!);
 
     /* subjects */
@@ -96,7 +101,8 @@ export function mergeRows(db: Db, file: Rows, opts: { bringBack?: string[]; now?
       q("DELETE FROM chunks_fts WHERE study_set_id = ?").run(id);
       q("DELETE FROM study_sets WHERE id = ?").run(id);
     }
-    const sets = ids("SELECT id FROM study_sets");
+    const titles = new Map<string, string>(db.prepare("SELECT id, title FROM study_sets").all().map((r) => [r.id, r.title]));
+    const sets = new Set(titles.keys());
     // Work of a subject deleted here is left out on purpose; only the rest is a fault in the file.
     const inFile = new Set(file.study_sets.map((s) => s.id));
     const orphan = (set?: string) => { if (!set || !inFile.has(set)) out.skipped++; };
@@ -106,7 +112,8 @@ export function mergeRows(db: Db, file: Rows, opts: { bringBack?: string[]; now?
     const fresh = new Map<string, string>();
     for (const s of file.sources) {
       if (!sets.has(s.study_set_id)) { orphan(s.study_set_id); continue; }
-      if (mySources.has(s.id) || gone.has(`sources/${s.id}`)) continue;
+      if (mySources.has(s.id)) continue;
+      if (gone.has(`sources/${s.id}`)) { out.deletedHere.push({ id: s.id, title: s.name }); continue; }
       insert("sources", s);
       fresh.set(s.id, s.study_set_id);
     }
@@ -132,7 +139,9 @@ export function mergeRows(db: Db, file: Rows, opts: { bringBack?: string[]; now?
       const theirs = { ...a, updated_at: cap(a.updated_at) };
       const mine = q("SELECT study_set_id, kind, json, updated_at FROM artifacts WHERE study_set_id = ? AND kind = ?").get(a.study_set_id, a.kind);
       if (!mine) insert("artifacts", theirs);
+      else if (back.has(`${a.kind}:${a.study_set_id}`)) q("UPDATE artifacts SET json = ?, updated_at = ? WHERE study_set_id = ? AND kind = ?").run(theirs.json, now, a.study_set_id, a.kind);
       else if (newer(theirs, mine, "updated_at")) q("UPDATE artifacts SET json = ?, updated_at = ? WHERE study_set_id = ? AND kind = ?").run(theirs.json, theirs.updated_at, a.study_set_id, a.kind);
+      else if (MADE[a.kind] && mine.json !== theirs.json) out.older.push({ id: `${a.kind}:${a.study_set_id}`, title: `${MADE[a.kind]} of ${titles.get(a.study_set_id)}` });
     }
 
     /* cards: later edit wins; the schedule comes from the reviews below */
