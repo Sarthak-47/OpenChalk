@@ -2,9 +2,12 @@ import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { getArtifact, getStudySet, saveArtifact } from "./db";
 import { contextWindows } from "./generate";
+import { evaluateQuantity, showQuantity } from "./math/units";
+import { closeEnough } from "./math/verify";
 import { chatJson, type ProviderConfig } from "./llm/providers";
 import { HOSTS, WORDS_PER_MINUTE, type Podcast, type PodcastLine, type Recall } from "./podcast-shared";
 import { resolveCitation, retrieve, type Context } from "./rag";
+import { isQuantitative } from "./subject";
 
 /**
  * Study podcast: two hosts talk through the student's material. Maya
@@ -32,7 +35,67 @@ const PartOut = z.object({
     .min(4),
 });
 
-function partPrompt(part: number, parts: number, title: string, focus: string | undefined, previous: PodcastLine[]): string {
+const PlanOut = z.object({
+  ideas: z
+    .array(z.object({ idea: z.string().describe("One idea, in a few words"), depth: z.string().describe("What to say about it: why it is true, a picture of it, when it fails") }))
+    .min(2)
+    .describe("Different ideas, in teaching order. Never the same one twice"),
+  mistake: z.string().describe("The mistake students make most often here, and why it is wrong"),
+});
+
+const ExampleOut = z.object({
+  problem: z.string().describe("A small exam-style problem with real numbers and units, in one to three spoken sentences"),
+  steps: z
+    .array(
+      z.object({
+        finds: z.string().describe("What this step finds, such as: the current"),
+        sum: z.string().describe('Calculator input with units and no names: "12 V / (4 kohm + 6 kohm)"'),
+        unit: z.string().describe('Unit to give the result in, such as "mA". Empty for a plain number'),
+        why: z.string().describe("Why this is the right thing to calculate, in under 20 words"),
+      }),
+    )
+    .min(1)
+    .max(4),
+});
+
+/** The steps with the calculator's results, or null when it could not work one of them out. */
+export function workedOut(steps: z.infer<typeof ExampleOut>["steps"]): string[] | null {
+  try {
+    const done = steps.map((s) => {
+      const q = evaluateQuantity(s.sum);
+      if (!Number.isFinite(q.value)) throw new Error("no value");
+      const shown = showQuantity(q, s.unit || undefined);
+      return { sum: s.sum, value: parseFloat(shown), line: `${s.finds}: ${s.sum} = ${shown}. Why: ${s.why}` };
+    });
+    // A result that no later step uses leads nowhere.
+    const used = (v: number, i: number) => done.slice(i + 1).some((d) => [...d.sum.matchAll(/\d+(?:\.\d+)?/g)].some((m) => closeEnough(Number(m[0]), v, 0.02)));
+    return done.filter((d, i) => i === done.length - 1 || used(d.value, i)).map((d) => d.line);
+  } catch {
+    return null;
+  }
+}
+
+/** A worked example for the hosts. The numbers come from the calculator, not from the writer. */
+async function example(cfg: ProviderConfig, ctx: Context, title: string): Promise<string | null> {
+  for (const temperature of [0.3, 0.8]) {
+    const out = await chatJson(
+      cfg,
+      [
+        { role: "system", content: `Set one short worked example for a study podcast about "${title}", using a formula from the passages. Choose easy, realistic numbers. Take only the steps that lead to what the problem asks for; the last one gives it. Every step is one sum for a calculator, written with numbers and units only: put in the numbers from the problem, never a name or "result of step 1".` },
+        { role: "user", content: `Passages:\n${ctx.text}` },
+      ],
+      ExampleOut,
+      { temperature, maxTokens: 900 },
+    ).catch(() => null);
+    const steps = out && workedOut(out.steps);
+    if (steps) return `${out.problem}\n${steps.map((s, i) => `${i + 1}. ${s}`).join("\n")}`;
+  }
+  return null;
+}
+
+const wordsIn = (lines: { text: string }[]) => lines.reduce((n, l) => n + l.text.split(/\s+/).length, 0);
+
+function partPrompt(part: number, parts: number, title: string, focus: string | undefined, previous: PodcastLine[], todo: string, words: number): string {
   const role =
     parts === 1
       ? "This is the whole episode: open with a one-line welcome and what the episode covers, teach, then close with a short recap of the key points."
@@ -45,10 +108,14 @@ function partPrompt(part: number, parts: number, title: string, focus: string | 
   return `You write the script of a study podcast for engineering students about "${title}"${focus ? `, focused on ${focus}` : ""}.
 Hosts: Maya (A) explains clearly with concrete engineering examples. Dev (B) is a fellow student: he asks the questions a learner would ask, tries to answer, and now and then makes a typical mistake that Maya corrects.
 ${role}
-Write about ${WORDS_PER_PART} words in short turns (one to three sentences each), alternating mostly between the hosts.
-Use only the passages below. Say every formula in words (for example "V equals I R") and also give its LaTeX in "formula". Give "ref" with the passage label each line is based on.
+Talk about exactly this, in this order, and go into it properly: the reason behind it, a picture the listener can see, what happens when something changes.
+${todo}
+Write at least ${Math.round(words / 28)} turns of two to four sentences each, about ${words} words in all, alternating between the hosts. Every turn adds something new: never say again what was said before.
+Use only the passages below. Say every formula in words (for example "V equals I R") and also give its LaTeX in "formula", only in the turn that says it. Give "ref" with the passage label each line is based on.
 Never mention passages, labels, or that you were given text.${recent ? `\n\nThe conversation so far ended with:\n${recent}` : ""}`;
 }
+
+const FAREWELL = /\b(?:goodbye|good bye|bye|see you|thanks for listening|thank you for listening|until next time|that'?s (?:all|it) for|happy studying|good luck|to recap|in summary)\b/i;
 
 export async function generatePodcast(
   db: DatabaseSync,
@@ -62,23 +129,73 @@ export async function generatePodcast(
   const parts = Math.max(1, Math.round((opts.minutes * WORDS_PER_MINUTE) / WORDS_PER_PART));
   // With a focus, retrieve passages about it; otherwise walk through the material in order.
   const contexts: Context[] = opts.focus?.trim() ? [retrieve(db, setId, opts.focus, 8)] : contextWindows(db, setId, 9000);
+  const ctxOf = (p: number) => contexts[Math.min(contexts.length - 1, Math.floor((p * contexts.length) / parts))];
   const lines: PodcastLine[] = [];
+  const covered: string[] = [];
+  // Parts that share a passage share one plan, so the second does not repeat the first.
+  const plans = new Map<Context, { ideas: { idea: string; depth: string }[]; mistake: string } | null>();
   for (let p = 0; p < parts; p++) {
-    const ctx = contexts[Math.min(contexts.length - 1, Math.floor((p * contexts.length) / parts))];
+    const ctx = ctxOf(p);
+    const sharing = Array.from({ length: parts }, (_, i) => i).filter((i) => ctxOf(i) === ctx);
+    if (!plans.has(ctx)) {
+      progress(`Planning the episode: part ${p + 1} of ${parts}…`);
+      plans.set(
+        ctx,
+        await chatJson(
+          cfg,
+          [
+            { role: "system", content: `Plan a study podcast about "${title}". List ${sharing.length * 2} to ${sharing.length * 2 + 1} different ideas from the passages worth talking about, the most important ones, in teaching order.${covered.length ? ` Already covered, so leave out: ${covered.join("; ")}.` : ""}` },
+            { role: "user", content: `Passages:\n${ctx.text}` },
+          ],
+          PlanOut,
+          { temperature: 0.3, maxTokens: 1200 },
+        ).catch((e: Error) => {
+          if (e.name === "AbortError") throw e;
+          return null;
+        }),
+      );
+    }
+    const plan = plans.get(ctx);
+    const turn = sharing.indexOf(p);
+    const mine = plan?.ideas.filter((_, i) => Math.min(sharing.length - 1, Math.floor((i * sharing.length) / plan.ideas.length)) === turn) ?? [];
+    // One worked example about every five minutes, never in the opening unless that is all there is.
+    let worked: string | null = null;
+    if ((p % 2 === 1 || parts === 1) && isQuantitative(ctx.text)) {
+      progress(`Working out an example: part ${p + 1} of ${parts}…`);
+      worked = await example(cfg, ctx, title);
+    }
+    const todo = [
+      ...mine.map((i) => `- ${i.idea}: ${i.depth}`),
+      ...(worked ? [`- A worked example. Maya reads out the problem with its numbers, Dev tries each step and says the sum and the result aloud, and Maya says why. The results come from a calculator, so use exactly these numbers:\n${worked}`] : []),
+      ...(plan?.mistake && turn === sharing.length - 1 ? [`- The usual mistake, which Dev makes and Maya puts right: ${plan.mistake}`] : []),
+    ].join("\n");
+    covered.push(...mine.map((i) => i.idea));
     progress(`Writing the episode: part ${p + 1} of ${parts}…`);
-    const out = await chatJson(
-      cfg,
-      [
-        { role: "system", content: partPrompt(p, parts, title, opts.focus, lines) },
-        { role: "user", content: `Passages:\n${ctx.text}` },
-      ],
-      PartOut,
-      { temperature: 0.7 },
-    );
-    for (const l of out.lines) {
-      const text = l.text.replace(/\$+/g, "").replace(/\[?C\d+\]?/g, "").trim();
-      if (!text) continue;
-      lines.push({ host: l.host, text, formula: normalizeFormula(l.formula), citation: resolveCitation(ctx, l.ref, undefined) });
+    const start = lines.length;
+    // Small models stop at two thirds of the length they were asked for: ask once more for what is missing.
+    for (let missing = WORDS_PER_PART, go = 0; go < 2 && missing > WORDS_PER_PART * 0.25; go++, missing = WORDS_PER_PART - wordsIn(lines.slice(start))) {
+      const more = go > 0;
+      const out = await chatJson(
+        cfg,
+        [
+          { role: "system", content: partPrompt(p, parts, title, opts.focus, lines, more ? `- Whatever of this is still missing or was only touched on:\n${todo}\n- Then a new everyday or engineering situation where it matters.` : todo || "- The main ideas of the passages", missing) },
+          { role: "user", content: `Passages:\n${ctx.text}` },
+        ],
+        PartOut,
+        { temperature: 0.7 },
+      ).catch((e: Error) => {
+        // The part is there, only shorter than planned.
+        if (more && e.name !== "AbortError") return { lines: [] };
+        throw e;
+      });
+      // What comes next goes on from here, so a goodbye in the middle has to go.
+      if (more && out.lines.length > 2) while (lines.length - start > 4 && FAREWELL.test(lines.at(-1)!.text)) lines.pop();
+      for (const l of out.lines) {
+        const text = l.text.replace(/\$+/g, "").replace(/\[?C\d+\]?/g, "").trim();
+        if (!text || (text.split(/\s+/).length > 8 && lines.some((x) => x.text.split(/\s+/).length > 8 && sameQuestion(x.text, text)))) continue;
+        const formula = normalizeFormula(l.formula);
+        lines.push({ host: l.host, text, formula: lines.slice(-4).some((x) => x.formula === formula) ? undefined : formula, citation: resolveCitation(ctx, l.ref, undefined) });
+      }
     }
   }
   const podcast: Podcast = { title, minutes: opts.minutes, focus: opts.focus?.trim() || undefined, lines, generatedAt: new Date().toISOString() };

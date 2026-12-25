@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { addSource, createStudySet, getArtifact, openDb } from "./db";
-import { addRecalls, generatePodcast, normalizeFormula, podcastToMarkdown, recallStretches, sameQuestion, type Podcast, type PodcastLine } from "./podcast";
+import { addRecalls, generatePodcast, normalizeFormula, podcastToMarkdown, recallStretches, sameQuestion, workedOut, type Podcast, type PodcastLine } from "./podcast";
 import { listeningFor, minutesLeft } from "./podcast-shared";
 
 function fakeModel(...replies: unknown[]) {
@@ -9,6 +9,9 @@ function fakeModel(...replies: unknown[]) {
     new Response(JSON.stringify({ message: { content: JSON.stringify(queue.shift()) } }), { status: 200 }),
   );
 }
+
+const plan = { ideas: [{ idea: "Ohm's law", depth: "why" }, { idea: "Power", depth: "why" }], mistake: "Halving instead of doubling" };
+const nothing = { lines: [{ host: "A", text: " " }, { host: "B", text: " " }, { host: "A", text: " " }, { host: "B", text: " " }] };
 
 const part = (n: number) => ({
   lines: [
@@ -28,16 +31,23 @@ describe("podcast", () => {
     const db = openDb(":memory:");
     const set = createStudySet(db, "Circuits", "Electrical");
     addSource(db, set.id, "pdf", "lec1.pdf", [{ locator: "p. 3", text: "Ohm's law states that V = IR for an ohmic conductor." }]);
-    const spy = fakeModel(part(1), part(2), { questions: [recall] });
+    const spy = fakeModel(plan, part(1), nothing, part(2), nothing, { questions: [recall] });
     const p = await generatePodcast(db, { provider: "ollama", model: "m" }, set.id, { minutes: 5 });
-    expect(spy).toHaveBeenCalledTimes(3); // 5 min ≈ 750 words ≈ 2 parts, then one recall question for this short script
-    expect(p.lines).toHaveLength(8);
+    expect(spy).toHaveBeenCalledTimes(6); // a plan, 5 min ≈ 750 words ≈ 2 parts, each asked once for more, then one recall question for this short script
+    expect(p.lines).toHaveLength(6); // two turns of the second part only repeat the first
     expect(p.lines[0].text).not.toContain("C1");
     expect(p.lines[0].citation?.source).toBe("lec1.pdf");
     expect(p.lines[3].citation).toBeNull(); // unknown passage label
-    expect(getArtifact<Podcast>(db, set.id, "podcast")?.lines).toHaveLength(8);
+    expect(getArtifact<Podcast>(db, set.id, "podcast")?.lines).toHaveLength(6);
     expect(podcastToMarkdown(p)).toContain("**Maya:** Welcome, part 1.");
     vi.restoreAllMocks();
+  });
+
+  it("takes the numbers of a worked example from the calculator", () => {
+    const step = (finds: string, sum: string, unit: string) => ({ finds, sum, unit, why: "it is needed" });
+    const steps = workedOut([step("the resistance", "4 kohm + 6 kohm", "kohm"), step("the power of a lamp", "3 W * 2", "W"), step("the current", "12 V / (10 kohm)", "mA")]);
+    expect(steps?.map((s) => s.split(". Why")[0])).toEqual([expect.stringMatching(/= 10 k(?:Ω|ohm)$/), "the current: 12 V / (10 kohm) = 1.2 mA"]); // the lamp leads nowhere
+    expect(workedOut([step("the current", "V / R", "A")])).toBeNull();
   });
 
   it("turns spoken formulas into LaTeX, or drops them", () => {
@@ -54,10 +64,10 @@ describe("podcast", () => {
     const db = openDb(":memory:");
     const set = createStudySet(db, "Circuits");
     addSource(db, set.id, "pdf", "lec1.pdf", [{ locator: "p. 3", text: "Ohm's law states that V = IR for an ohmic conductor." }]);
-    fakeModel(part(1), part(2), { questions: [recall] });
+    fakeModel(plan, part(1), nothing, part(2), nothing, { questions: [recall] });
     const p = await generatePodcast(db, { provider: "ollama", model: "m" }, set.id, { minutes: 5 });
     expect(p.recalls).toHaveLength(1);
-    expect(p.recalls![0]).toMatchObject({ after: 7, formula: "I = V / R", topic: "Ohm's law" });
+    expect(p.recalls![0]).toMatchObject({ after: 5, formula: "I = V / R", topic: "Ohm's law" });
     expect(p.recalls![0].citation?.source).toBe("lec1.pdf");
     expect(getArtifact<Podcast>(db, set.id, "podcast")?.recalls).toHaveLength(1);
     expect(podcastToMarkdown(p)).toContain("> **Recall:** At fixed voltage");
