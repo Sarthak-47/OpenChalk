@@ -1,3 +1,4 @@
+import { asksGrowth, masterTheorem } from "./math/growth";
 import { z } from "zod";
 import { chatJson, CUT_OFF, type ProviderConfig } from "./llm/providers";
 import { compute, symbolicEqual } from "./math/engine";
@@ -697,6 +698,13 @@ export function measured(problem: string): boolean {
 }
 
 export async function solveProblem(cfg: ProviderConfig, problem: string, context = "", signal?: AbortSignal, onStage: (text: string) => void = () => {}): Promise<Solution> {
+  if (asksGrowth(problem)) {
+    const rule = masterTheorem(problem);
+    const known = rule ? `Worked out exactly by rule: the bound is $${rule.bound}$, because ${rule.why}. Explain how to get there and end with this bound.` : "";
+    const thought = await reasoned(cfg, problem, context, signal, onStage, known);
+    // The rule has the last word.
+    if (thought) return rule ? { ...thought, answer: `$T(n) = ${rule.bound}$, because ${rule.why}.` } : thought;
+  }
   onStage("Writing the steps, then running each one through the calculator…");
   const messages = [
     { role: "system" as const, content: SYSTEM + (context ? `\n\nPassages from the student's material, for notation only when relevant:\n${context}` : "") },
@@ -792,17 +800,18 @@ const Reasoned = z.object({
 });
 
 /** Traces, SQL, proofs and schedules: nothing to calculate, so the model takes its time, and the page says that no calculator checked it. */
-async function reasoned(cfg: ProviderConfig, problem: string, context: string, signal: AbortSignal | undefined, onStage: (text: string) => void): Promise<Solution | null> {
+async function reasoned(cfg: ProviderConfig, problem: string, context: string, signal: AbortSignal | undefined, onStage: (text: string) => void, known = ""): Promise<Solution | null> {
   onStage("This one needs reasoning rather than a calculator. Thinking it through, which can take a few minutes…");
   try {
     const r = await chatJson(
       cfg,
       [
         { role: "system", content: `You solve problems step by step like a good textbook. Show the work itself in every step: the filled-in table of a dynamic programme, the timeline of a schedule, the running query, each line of a proof. Do sums one at a time and check the final answer against the problem before you give it. At most 8 steps. LaTeX between $ signs for maths, fenced blocks for code and SQL, Markdown tables for traces.${context ? `\n\nPassages from the student's material, for notation only when relevant:\n${context}` : ""}` },
-        { role: "user", content: problem },
+        { role: "user", content: known ? `${problem}\n\n${known}` : problem },
       ],
       Reasoned,
-      { think: true, signal },
+      // With the result known, only the explanation is left to write.
+      { think: !known, signal },
     );
     return { problem: r.problem, givens: [], find: r.find, concept: typeset(r.concept), steps: r.steps.map((s) => ({ ...s, check: null })), answer: r.answer, answerCheck: null, verified: false, reasoned: true };
   } catch (e) {
