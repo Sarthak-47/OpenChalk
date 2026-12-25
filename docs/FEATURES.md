@@ -36,7 +36,7 @@ Legend: **[+]** = asked for by students in our research · **[E]** = engineering
 | Slides (PPTX), Word (DOCX), pasted text | Keep speaker notes **[+]** | 1 |
 | Images and photos of handwritten notes | Vision model | 1 |
 | Web pages | ✅ Main text only (no menus or reference lists), maths kept as LaTeX, PDF links read as PDFs | 3 |
-| YouTube links | ✅ Captions with timestamps when YouTube shares them; otherwise asks you to paste the transcript | 3 |
+| YouTube links | ✅ Captions with timestamps when YouTube shares them; otherwise shows how to copy the transcript, and keeps its times | 3 |
 | Audio and video files (MP4, MOV, WebM…) | ✅ Transcribed on your computer (Moonshine; the Windows app needs no FFmpeg), one-minute passages stamped "at 12:30". Speaker labels later **[+]** | 3 |
 | Record a lecture in the app | ✅ Saved to disk every few seconds; after a crash or reload, what was recorded can be added or downloaded **[+]** | 3 |
 | Import from Anki, Quizlet, CSV **[+]** | ✅ Anki plain-text export, Quizlet, CSV, TSV, JSON. .apkg later | 3 |

@@ -37,7 +37,7 @@ export default function SettingsPage() {
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error("Settings could not be read"))))
       .then((d: Loaded) => {
         setData(d);
-        setForm({ provider: d.config.provider, model: d.config.model, visionModel: d.config.visionModel ?? "", gradingModel: d.config.gradingModel ?? "", baseUrl: d.config.baseUrl ?? "", apiKey: "", thinkEffort: d.config.thinkEffort ?? "", under18: d.config.under18 });
+        setForm({ provider: d.config.provider, model: d.config.model, visionModel: d.config.visionModel ?? "", gradingModel: d.config.gradingModel ?? "", baseUrl: d.config.baseUrl ?? "", apiKey: "", thinkEffort: d.config.thinkEffort === "none" ? "none" : "", under18: d.config.under18 });
       })
       .catch(() => setFailed(true));
   }, []);
@@ -185,13 +185,12 @@ export default function SettingsPage() {
         </div>
         {form.provider === "ollama" && (
           <div className="field">
-            <label htmlFor="effort">Thinking for grading written answers</label>
+            <label htmlFor="effort">Thinking for problems in words</label>
             <select id="effort" value={form.thinkEffort} onChange={(e) => setForm({ ...form, thinkEffort: e.target.value })}>
               <option value="">On (default)</option>
-              <option value="none">Off: much faster</option>
-              <option value="high">High: slowest, most careful</option>
+              <option value="none">Off: faster, less careful</option>
             </select>
-            <p className="small muted">Also used when the calculator rejects a Solve step and the model has to fix it. Chat, the live tutor and find-my-mistake answer without thinking, so they stay fast.</p>
+            <p className="small muted">For proofs, traces and queries in Solve, where there is nothing to calculate. Everything else answers without thinking first, so it stays fast.</p>
           </div>
         )}
         {p.needsKey && (

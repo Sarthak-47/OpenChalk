@@ -102,6 +102,9 @@ async function main() {
   check("downloads a model and shows how far it is", pulled);
   await local.close();
   check("notices that Ollama is gone", ["not-running", "not-installed"].includes(await state()));
+  await w.js("location.href = '/'");
+  check("the home page offers the next step itself", await w.until("/Ollama is not running|Ollama runs the model/.test(document.body.innerText) && !![...document.querySelectorAll('button')].find((b) => /Start Ollama|Get Ollama/.test(b.textContent))"));
+  await w.shot(path.join(work, "home-setup.png"));
   await w.js("location.href = '/settings'");
   await w.until("/Ollama is not running|Ollama runs the model/.test(document.body.innerText)");
   check("Settings offers the next step", true);

@@ -10,6 +10,7 @@ import { byUrgency, homeTasks, todayFor, weekAhead, type SetToday } from "@/lib/
 import { DayBoard } from "./DayBoard";
 import { WeekAhead } from "./WeekAhead";
 import { ImportSet } from "./ImportSet";
+import { ModelSetup } from "./ModelSetup";
 import { CopyReminder } from "@/components/KeepSafe";
 import { RestoreBackup } from "@/components/RestoreBackup";
 import { NewSetForm } from "./NewSetForm";
@@ -77,11 +78,7 @@ export default async function Home() {
             </li>
           ))}
         </ul>
-        {problem && (
-          <p className="notice warn small">
-            {problem} Making notes and quizzes, and the tutor, need a model. <Link href="/settings">Set one up</Link>
-          </p>
-        )}
+        {problem && <ModelSetup problem={problem} local={!WEBSITE && cfg.provider === "ollama"} />}
         <CopyReminder />
         <NewSetForm first={sets.length === 0} />
         <ImportSet />

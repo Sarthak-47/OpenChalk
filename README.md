@@ -133,7 +133,7 @@ This is everything that can go out:
 | Answers are very slow | The model may not fit your graphics memory. `ollama ps` shows how much runs on the GPU; try a smaller one. |
 | A solution says "answer not checked" on matrices or calculus | Start the engine (see above). |
 | The tutor cannot hear you | Allow the microphone in the address bar. You can always type. |
-| A YouTube video has no captions | Copy the transcript from the video page and paste it as text. |
+| A YouTube video has no captions | Add the link anyway: OpenChalk then shows where to copy the transcript and paste it. The times are kept. |
 
 ## Development
 
