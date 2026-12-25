@@ -364,8 +364,10 @@ export function LiveTutor({ setId, title, topics, initialTopic, hasSources, engi
       <div className="live-stage">
         {started ? (
           <>
-            <Board items={items} marks={marks} />
-            <InkLayer strokes={ink} active={pen && pages.live} onStart={interrupt} onStroke={inkApi.add} />
+            <div className="board-view">
+              <Board items={items} marks={marks} />
+              <InkLayer strokes={ink} active={pen && pages.live} onStart={interrupt} onStroke={inkApi.add} />
+            </div>
             <ol className="sr-only" aria-label="On the board">
               {items.filter((i) => i.draw.shape !== "arrow").map((i) => <li key={i.id}>{describeDraw(i.draw)}</li>)}
             </ol>

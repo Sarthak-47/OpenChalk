@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { Icon, type IconName } from "@/components/Icon";
 import { postJson, readNdjson } from "@/lib/client";
+import { Passages } from "./Passages";
 import { Recorder } from "./Recorder";
 
 interface Src {
@@ -27,6 +28,7 @@ export function Sources({ setId, initial }: { setId: string; initial: Src[] }) {
   const [title, setTitle] = useState("");
   const [url, setUrl] = useState("");
   const [drag, setDrag] = useState(false);
+  const [reading, setReading] = useState<string | null>(null);
 
   async function upload(files: File[], pasted?: { text: string; title: string }, link?: string): Promise<boolean> {
     if (busy || (!files.length && !pasted?.text && !link)) return false;
@@ -92,13 +94,15 @@ export function Sources({ setId, initial }: { setId: string; initial: Src[] }) {
       {initial.length > 0 && (
         <ul className="lines" style={{ marginBottom: 34 }}>
           {initial.map((s) => (
-            <li key={s.id} className="row source-row">
+            <li key={s.id} className="row source-row" style={{ flexWrap: "wrap" }}>
               <Icon name={ICON[s.kind] ?? "notes"} />
               <span className="grow">{s.name} <span className="muted small">{KIND[s.kind] ?? s.kind}, {s.chunks} passage{s.chunks === 1 ? "" : "s"}</span></span>
               <label className="check small">
                 <input type="checkbox" checked={s.paper} onChange={(e) => markPaper(s.id, e.target.checked)} /> Past paper
               </label>
+              <button className="ghost small" aria-expanded={reading === s.id} onClick={() => setReading(reading === s.id ? null : s.id)} aria-label={`Text of ${s.name}`}>{reading === s.id ? "Close" : "Text"}</button>
               <button className="ghost danger small" onClick={() => remove(s.id)} aria-label={`Remove ${s.name}`}>Remove</button>
+              {reading === s.id && <Passages srcId={s.id} />}
             </li>
           ))}
         </ul>

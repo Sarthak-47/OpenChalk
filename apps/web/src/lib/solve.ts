@@ -119,7 +119,7 @@ You do NOT do arithmetic. A calculator runs your "compute" and shows the result 
 A function may be defined and called: "f(x) = x^3 - 2; df = diff(f, x); x1 = x0 - f(x0)/df(x0)". Lists are indexed from 0 with range(n): "sum(a[i]*b[i] for i in range(4))". corr(x, y) is the correlation. A sum over data may be written sum((x - mu)^2 for x in data).
 Nothing else exists: no other Python, no "from ... to", no words. Write integrals as integrate(f,x,a,b) and derivatives as diff(f,x). A name must be defined ("name = ...") before it is used, the values from the problem too. "final.compute" uses names from the steps, never a number you worked out. It holds everything the question asks for: two eigenvalues and a ratio are "[lam[0], lam[1], ratio]". "final.check" gets the same answer a second way, straight from the numbers in the problem, so that slips show up: use the built-in function when there is one.
 Prefer built-in functions to working by hand: eigenvals(A) rather than expanding determinants, inv(A) rather than cofactors, unless the problem asks for that method.
-Keep every explanation under 60 words and at most 7 steps.`;
+Every step explains itself in 30 to 80 words: why this step comes now and why the law or method holds here, then the formula, then the same formula with this problem's numbers in it. Never leave an explanation empty. At most 7 steps.`;
 
 /** Turn a program into single lines, so one bad line does not lose the rest. */
 export function linesOf(code: string): string[] {

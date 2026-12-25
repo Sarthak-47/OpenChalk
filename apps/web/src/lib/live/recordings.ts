@@ -18,6 +18,8 @@ export interface RecordingMeta {
   startedAt: number;
   /** Recorded time saved so far, pauses excluded. */
   seconds: number;
+  /** Its words are in the study set. The audio stays until the student deletes it. */
+  added?: boolean;
 }
 
 function open(): Promise<IDBDatabase> {
@@ -50,7 +52,7 @@ async function tx<T>(stores: string[], mode: IDBTransactionMode, run: (t: IDBTra
 const piecesOf = (id: string) => IDBKeyRange.bound([id, 0], [id, Infinity]);
 const lockName = (id: string) => `openchalk-recording:${id}`;
 
-/** Recordings of this set that were never added, leaving out any still being made (in any tab). */
+/** Recordings of this set, leaving out any still being made (in any tab). */
 export async function savedRecordings(setId: string): Promise<RecordingMeta[]> {
   if (typeof indexedDB === "undefined") return [];
   const all = await tx<RecordingMeta[]>(["meta"], "readonly", (t) => t.objectStore("meta").getAll());
@@ -63,6 +65,10 @@ export async function recordingFile(m: RecordingMeta): Promise<File> {
   const ext = m.mime.includes("mp4") ? "m4a" : m.mime.includes("ogg") ? "ogg" : "webm";
   const name = m.title.replace(/[\\/:*?"<>|]+/g, " ").trim() || "Lecture";
   return new File(pieces.map((p) => p.blob), `${name}.${ext}`, { type: m.mime });
+}
+
+export async function markAdded(m: RecordingMeta): Promise<void> {
+  await tx(["meta"], "readwrite", (t) => void t.objectStore("meta").put({ ...m, added: true }));
 }
 
 export async function deleteRecording(id: string): Promise<void> {

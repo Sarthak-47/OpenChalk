@@ -12,6 +12,7 @@ import { NeedSources, PageHead } from "@/components/PageHead";
 import { Meter } from "@/components/Meter";
 import { postJson } from "@/lib/client";
 import type { CardRow } from "@/lib/cards";
+import { CardForm, Deck } from "./Deck";
 
 type C = Omit<CardRow, "fsrs">;
 
@@ -62,7 +63,7 @@ function ImportCards({ setId, onDone }: { setId: string; onDone: () => void }) {
       const res = await fetch(`/api/sets/${setId}/cards/import`, { method: "POST", body: form });
       const j = await res.json();
       if (!res.ok) throw new Error(j.error ?? "Import failed.");
-      setMsg({ ok: true, text: `Imported ${j.added} card${j.added === 1 ? "" : "s"} from ${j.format}${j.skipped ? ` (${j.skipped} already here, skipped)` : ""}.` });
+      setMsg({ ok: true, text: `Imported ${j.added} card${j.added === 1 ? "" : "s"} from ${j.format}${j.skipped ? ` (${j.skipped} already here, skipped)` : ""}.${j.over ? ` The file has ${j.over} more than one import takes: put those in a second file.` : ""}` });
       setText("");
       onDone();
     } catch (e) {
@@ -287,6 +288,22 @@ export function CardsView({ setId, suggested, active, due, hasSources }: { setId
           <p className="small muted">A card counts as mastered only after you recall it on several spaced days, not after one look.</p>
         </section>
       )}
+
+      <section className="section read stack">
+        <h2>Your own cards</h2>
+        <details>
+          <summary>Write a card</summary>
+          <div style={{ marginTop: 14 }}>
+            <CardForm url={`/api/sets/${setId}/cards`} tags={[...new Set(active.flatMap((c) => c.tag ?? []))]} onDone={() => router.refresh()} />
+          </div>
+        </details>
+        {active.length > 0 && (
+          <details>
+            <summary>See, search and edit your deck</summary>
+            <Deck cards={active} onChange={() => router.refresh()} onRemove={(id) => void setStatus(id, "rejected")} />
+          </details>
+        )}
+      </section>
 
       <section className="section read stack">
         <h2>Bring cards in, take them out</h2>

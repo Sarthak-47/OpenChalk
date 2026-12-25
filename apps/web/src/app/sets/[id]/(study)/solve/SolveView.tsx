@@ -143,6 +143,7 @@ export function SolveView({ setId, topic }: { setId: string; /** From the study 
                   {s.check && !s.check.ok && <span className="badge bad"><Icon name="cross" /> check failed</span>}
                 </div>
                 <Md text={s.explain} />
+                {s.compute && s.result && <p className="small muted">Calculator: <code>{s.compute}</code></p>}
                 {s.result && <p><strong>= <Md text={s.result} inline /></strong></p>}
                 {s.check && !s.check.ok && <p className="small notice bad">{s.check.reason}</p>}
               </li>

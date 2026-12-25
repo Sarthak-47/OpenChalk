@@ -539,11 +539,34 @@ export function Board({ items, marks }: { items: Item[]; marks: Mark[] }) {
     }, 350);
   }, []);
 
+  // On a phone the board is wider than the screen: go along with the chalk, unless the student scrolls back.
+  const svg = useRef<SVGSVGElement>(null);
+  const followed = useRef(new Set<string>());
+  const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
+  useEffect(() => {
+    for (const { id, rect, start } of [...items, ...marks]) {
+      if (followed.current.has(id) || !rect.w) continue;
+      followed.current.add(id);
+      const t = setTimeout(() => {
+        timers.current.delete(t);
+        const view = svg.current?.parentElement;
+        if (!view || view.scrollWidth <= view.clientWidth + 8) return;
+        const k = svg.current!.getBoundingClientRect().width / BOARD_W;
+        view.scrollTo({ left: rect.x * k - 8, top: (rect.y + rect.h) * k - view.clientHeight * 0.85, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+      }, Math.max(0, start - performance.now()));
+      timers.current.add(t);
+    }
+  }, [items, marks]);
+  useEffect(() => {
+    const waiting = timers.current;
+    return () => waiting.forEach(clearTimeout);
+  }, []);
+
   const highlights = marks.filter((m) => m.op === "highlight");
   const others = marks.filter((m) => m.op !== "highlight");
 
   return (
-    <svg className="board" viewBox={`0 0 ${BOARD_W} ${BOARD_H}`} role="img" aria-label="Tutor whiteboard">
+    <svg ref={svg} className="board" viewBox={`0 0 ${BOARD_W} ${BOARD_H}`} role="img" aria-label="Tutor whiteboard">
       {highlights.map((m) => <MarkView key={m.id} m={m} onPen={onPen} />)}
       {items.map((it) => {
         const html = writtenHtml(it.draw);

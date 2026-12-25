@@ -10,20 +10,34 @@ export interface ImportedCard {
   tag?: string;
 }
 
+const TAG = "a|abbr|b|big|blockquote|center|code|div|em|font|h[1-6]|i|kbd|li|mark|ol|p|pre|s|small|span|strike|strong|sub|sup|table|tbody|td|tfoot|th|thead|tr|tt|u|ul|section";
+const ATTRS = `(?:\\s+[\\w:-]+\\s*=\\s*(?:"[^"]*"|'[^']*'|[^\\s"'<>]+))*\\s*`;
+
+/** Take web formatting out and leave "P(X<a) and b>c" alone: a tag has a known name, and is closed again. */
+function withoutTags(s: string): string {
+  let out = s
+    .replace(new RegExp(`<sup${ATTRS}>([^<]*)</sup>`, "gi"), (_, x) => (x.length > 1 ? `^(${x})` : `^${x}`))
+    .replace(new RegExp(`<sub${ATTRS}>([^<]*)</sub>`, "gi"), (_, x) => (x.length > 1 ? `_(${x})` : `_${x}`))
+    .replace(new RegExp(`<br${ATTRS}/?>|</(?:div|p|li|tr|h[1-6])\\s*>`, "gi"), "\n")
+    .replace(new RegExp(`<(?:img|hr)${ATTRS}/?>`, "gi"), "");
+  for (const name of new Set([...s.matchAll(new RegExp(`</(${TAG})\\s*>`, "gi"))].map((m) => m[1]))) out = out.replace(new RegExp(`</?${name}${ATTRS}>`, "gi"), "");
+  return out;
+}
+
 /** Anki and HTML exports: \( \) and \[ \] maths, <br>, entities. */
 export function cleanField(s: string): string {
-  return s
-    .replace(/\\\(([\s\S]*?)\\\)/g, (_, m) => `$${m.trim()}$`)
-    .replace(/\\\[([\s\S]*?)\\\]/g, (_, m) => `$$${m.trim()}$$`)
-    .replace(/\[\$\$?\]([\s\S]*?)\[\/\$\$?\]/g, (_, m) => `$${m.trim()}$`)
-    .replace(/<br\s*\/?>|<\/div>|<\/p>/gi, "\n")
-    .replace(/<[^>]+>/g, "")
+  return withoutTags(
+    s
+      .replace(/\\\(([\s\S]*?)\\\)/g, (_, m) => `$${m.trim()}$`)
+      .replace(/\\\[([\s\S]*?)\\\]/g, (_, m) => `$$${m.trim()}$$`)
+      .replace(/\[\$\$?\]([\s\S]*?)\[\/\$\$?\]/g, (_, m) => `$${m.trim()}$`),
+  )
     .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&")
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/&quot;/g, '"')
     .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, "&")
     .replace(/[ \t]+\n/g, "\n")
     .trim();
 }
@@ -78,12 +92,15 @@ function fromJson(text: string): ImportedCard[] | null {
   }
 }
 
-/** Detect the format and return cards (at most 5000). */
-export function parseCards(text: string, filename = ""): { cards: ImportedCard[]; format: string } {
+export const MAX_CARDS = 20_000;
+
+/** Detect the format and return cards. `over` counts those past the limit, so nobody finds out later. */
+export function parseCards(text: string, filename = ""): { cards: ImportedCard[]; format: string; over: number } {
+  const upTo = (cards: ImportedCard[], format: string) => ({ cards: cards.slice(0, MAX_CARDS), format, over: Math.max(0, cards.length - MAX_CARDS) });
   const body = text.replace(/^﻿/, "");
   if (/\.json$/i.test(filename) || /^\s*[[{]/.test(body)) {
     const cards = fromJson(body);
-    if (cards) return { cards: cards.slice(0, 5000), format: "JSON" };
+    if (cards) return upTo(cards, "JSON");
   }
 
   // Anki "Notes in Plain Text": #key:value header lines.
@@ -119,5 +136,5 @@ export function parseCards(text: string, filename = ""): { cards: ImportedCard[]
       return { front: cleanField(r[0]), back: cleanField(r[1]), tag: tag?.trim() || undefined };
     })
     .filter((c) => c.front && c.back);
-  return { cards: cards.slice(0, 5000), format: format || "CSV" };
+  return upTo(cards, format || "CSV");
 }

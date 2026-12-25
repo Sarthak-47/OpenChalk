@@ -46,7 +46,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const now = verdict === "teach" && lesson && lesson !== "worked" ? "Set the problem described in the lesson now." : directive(verdict, state, "guided");
 
   const messages: ChatMessage[] = [
-    { role: "system", content: tutorSystem({ context: ctx.text, lesson, level: level ? NOTE_LEVELS[level] : undefined }) },
+    { role: "system", content: tutorSystem({ context: ctx.text, about: ctx.text || `${message} ${lastTutor}`, lesson, level: level ? NOTE_LEVELS[level] : undefined }) },
     ...history.map((m) => ({ role: m.role as "user" | "assistant", content: m.content })),
     { role: "user", content: message },
     { role: "system", content: [note && `What is wrong with the student's reply: ${note}`, now].filter(Boolean).join("\n") },

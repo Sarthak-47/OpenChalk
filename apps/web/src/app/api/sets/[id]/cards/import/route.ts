@@ -1,5 +1,6 @@
 import { insertCards } from "@/lib/cards";
 import { getDb, getStudySet } from "@/lib/db";
+import { transaction } from "@/lib/db/types";
 import { refuse } from "@/lib/guard";
 import { jsonError } from "@/lib/http";
 import { parseCards } from "@/lib/import";
@@ -25,12 +26,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     name = file.name;
   }
   if (!text.trim()) return jsonError("The file or text is empty.");
-  const { cards, format } = parseCards(text, name);
+  const { cards, format, over } = parseCards(text, name);
   if (cards.length === 0) return jsonError("No cards found. Use one card per line: front, then a tab or comma, then back.");
-  const added = insertCards(
-    db,
-    id,
-    cards.map((c) => ({ kind: "basic" as const, front: c.front, back: c.back, tag: c.tag, origin: "manual" as const, status: "active" as const })),
-  );
-  return Response.json({ format, found: cards.length, added, skipped: cards.length - added });
+  const rows = cards.map((c) => ({ kind: "basic" as const, front: c.front, back: c.back, tag: c.tag, origin: "manual" as const, status: "active" as const }));
+  const added = transaction(db, () => insertCards(db, id, rows));
+  return Response.json({ format, found: cards.length, added, skipped: cards.length - added, over });
 }

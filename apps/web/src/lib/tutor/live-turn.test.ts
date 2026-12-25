@@ -47,5 +47,27 @@ describe("checking what is written", () => {
   it("adds a result that is missing", () => {
     expect(withResult("x = 3 + 4 = ", "7")).toBe("x = 3 + 4 = 7");
     expect(withResult("y = 2.5", "2.4")).toBe("y = 2.4");
+    expect(withResult("E = 0.5 \\cdot 2 \\cdot 3^2", "9")).toBe("E = 0.5 \\cdot 2 \\cdot 3^2 = 9");
+    expect(withResult("I = \\frac{12}{4000} = 5\\ \\text{mA}", "0.003")).toBe("I = \\frac{12}{4000} = 3\\ \\text{mA}");
+  });
+  // The first of these taught a student that R_B = 0.67 kN.
+  it.each([
+    ["R_B \\times 6 - 12 \\times 2 = 0", "(12*2)/6"],
+    ["\\sum M_A = 0 \\\\ R_B \\cdot 6 - 12 \\cdot 2 = 0", "(12*2)/6"],
+    ["12 - 2 I - 4 I = 0", "12/6"],
+    ["\\sum F_y = 0", "8+4"],
+    ["R_A + R_B = 12\\ \\text{kN}", "12-4"],
+    ["6 R_B = 24", "24/6"],
+  ])("never changes a number in the equation %s", async (latex, calc) => {
+    expect(await checkWritten(math(latex, calc), [])).toEqual({ event: { ...math(latex), calc: undefined } });
+  });
+  it.each([
+    ["R_B = \\frac{24}{6} = 5\\ \\text{kN}", "24/6", "R_B = \\frac{24}{6} = 4\\ \\text{kN}"],
+    ["\\hat{y} = 3", "2*2", "\\hat{y} = 4"],
+    ["f(2) = 5", "2^2", "f(2) = 4"],
+    ["\\frac{dL}{dw} = 5", "2^2", "\\frac{dL}{dw} = 4"],
+    ["KE = 8\\ \\text{J}", "0.5*2*3^2", "KE = 9\\ \\text{J}"],
+  ])("still puts right the result in %s", async (latex, calc, now) => {
+    expect((await checkWritten(math(latex, calc), [])).event).toMatchObject({ latex: now });
   });
 });

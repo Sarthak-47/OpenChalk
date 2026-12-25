@@ -79,11 +79,12 @@ export function insertCards(db: DatabaseSync, setId: string, cards: CardInput[],
   const ins = db.prepare(
     "INSERT INTO cards (id, study_set_id, kind, front, back, steps, tag, citation, status, origin, fsrs, due, occlusion) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
   );
-  const exists = db.prepare("SELECT 1 FROM cards WHERE study_set_id = ? AND lower(front) = lower(?) AND status != 'rejected'");
+  const fronts = new Set(db.prepare("SELECT front FROM cards WHERE study_set_id = ? AND status != 'rejected'").all(setId).map((r) => String(r.front).toLowerCase()));
   let n = 0;
   for (const c of cards) {
     // Picture cards share a front: the covers tell them apart.
-    if (!c.occlusion && exists.get(setId, c.front)) continue;
+    if (!c.occlusion && fronts.has(c.front.toLowerCase())) continue;
+    fronts.add(c.front.toLowerCase());
     const fsrs = newCard(now);
     ins.run(
       crypto.randomUUID(),
@@ -121,6 +122,12 @@ export function dueCards(db: DatabaseSync, setId: string, now = new Date(), limi
 
 export function setCardStatus(db: DatabaseSync, cardId: string, status: CardStatus): void {
   db.prepare("UPDATE cards SET status = ? WHERE id = ?").run(status, cardId);
+}
+
+/** The student's own correction. The schedule stays: it is still the same thing to remember. */
+export function editCard(db: DatabaseSync, cardId: string, c: { front: string; back: string; tag: string | null }): void {
+  // The steps of a derivation are shown instead of the back, so an edited back takes their place.
+  db.prepare("UPDATE cards SET front = ?, back = ?, tag = ?, steps = CASE WHEN back = ? THEN steps ELSE NULL END, kind = CASE WHEN kind = 'derivation' AND back <> ? THEN 'basic' ELSE kind END WHERE id = ?").run(c.front, c.back, c.tag, c.back, c.back, cardId);
 }
 
 export function getCard(db: DatabaseSync, cardId: string): CardRow | null {
@@ -163,12 +170,16 @@ export function toCsv(cards: CardRow[]): string {
 }
 
 function ankiField(s: string): string {
-  // Anki reads $..$ poorly; convert to its MathJax delimiters.
-  return s
+  // The file is read as a web page, where "a < b" would start a tag. Anki reads $..$ poorly; convert to its MathJax delimiters.
+  const field = s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
     .replace(/\$\$([\s\S]+?)\$\$/g, "\\[$1\\]")
     .replace(/\$([^$\n]+?)\$/g, "\\($1\\)")
     .replace(/\t/g, " ")
     .replace(/\n/g, "<br>");
+  return field.includes('"') ? `"${field.replace(/"/g, '""')}"` : field;
 }
 
 /** Anki's plain-text import format (File → Import), with headers. */

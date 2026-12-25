@@ -53,13 +53,51 @@ export class TurnIds {
 const latexOf = (e: Draw): string | undefined => (e.shape === "math" || e.shape === "answer" || e.shape === "step" ? e.latex : undefined);
 const tidy = (n: number) => String(Number(n.toPrecision(Math.abs(n) >= 1 ? 5 : 4)));
 
-/** Put the right value where the last number of a line is. */
-export function withResult(latex: string, value: string): string {
-  const at = latex.search(/-?\d+(?:\.\d+)?(?![\s\S]*\d)/);
-  const eq = latex.lastIndexOf("=");
-  const approx = latex.lastIndexOf("\\approx");
-  if (at < 0 || at < Math.max(eq, approx)) return `${latex.replace(/[\s=]+$/, "")} = ${value}`;
-  return latex.slice(0, at) + latex.slice(at).replace(/^-?\d+(?:\.\d+)?/, value);
+const NAMES = /^(?:[KP]E|Re|Nu|Pr|Gr|Ra|Bi|R?MSE|MAE|SS[ERT]|S[ED]|NTU|COP|LMTD|emf|p[HK]|Var|Cov|Corr|E|P|Pr|det|rank|tr|Loss|Error|[TF][PN])$/i;
+/** One quantity with a name, such as R_B, \hat{y}, f(2) or \frac{dL}{dw}: not a sum or a product of them. */
+function isName(part: string): boolean {
+  const s = part
+    .replace(/\\frac\s*\{\s*(?:d|\\partial)[^{}]*\}\s*\{\s*(?:d|\\partial)[^{}]*\}/g, "x")
+    .replace(/\\(?:text|mathrm|mathbf|operatorname|vec|hat|bar|tilde|dot|ddot|boldsymbol|overline)\s*\{([^{}]*)\}/g, (_, w) => (w.trim().length > 2 ? "x" : w))
+    .replace(/_\{[^{}]*\}|_\\?\w+|\^\{?(?:T|\*|\\top|\\prime|-1|\(\d+\))\}?|'/g, "")
+    .replace(/\\left|\\right|\\[,;:! ]/g, "")
+    .replace(/(?<=[A-Za-z}])\s*(?:\([^()]*\)|\[[^[\]]*\])\s*$/, "")
+    .replace(/\\(?!sum|int|prod|frac|times|cdot|sqrt|pm)[A-Za-z]+/g, "x")
+    .replace(/\s+/g, "");
+  return /^[A-Za-z|]$|^\|[A-Za-z]+\|$/.test(s) || NAMES.test(s);
+}
+const UNIT = String.raw`(?:\\[,;:! ]|~|\s|\\(?:text|mathrm|operatorname)\{[^{}]*\}|\\%|%|\\(?:Omega|mu|degree|circ)|\^\{?(?:\\circ|-?\d)\}?|[/·]|\\cdot)*`;
+/** "3 mA" and nothing else. */
+const ONLY_NUMBER = new RegExp(String.raw`^${UNIT}(-?\s*\d+(?:\.\d+)?)${UNIT}$`);
+
+/**
+ * The line with the calculator's value for its result, or null when the line
+ * does not state one: "R_B \times 6 - 12 \times 2 = 0" is an equation, whatever
+ * R_B comes to, and none of its numbers may change.
+ */
+export function withResult(latex: string, value: string): string | null {
+  const start = latex.lastIndexOf("\\\\") + 1 ? latex.lastIndexOf("\\\\") + 2 : 0;
+  const line = latex.slice(start);
+  const parts = line.split(/=|\\approx/);
+  const first = parts[0];
+  // Named, or plain arithmetic from the start.
+  if (!isName(first) && /[A-Za-z]/.test(first.replace(/\\[A-Za-z]+(?:\{[A-Za-z /^0-9]*\})?/g, "").replace(/\\(?:sum|int|prod)/g, "S"))) return null;
+  if (/\\(?:sum|int|prod)(?![A-Za-z])/.test(first)) return null;
+  const last = parts.at(-1)!;
+  const m = parts.length > 1 ? ONLY_NUMBER.exec(last) : null;
+  if (m) {
+    const at = latex.length - last.length + last.indexOf(m[1]);
+    return latex.slice(0, at) + inSameUnit(value, Number(m[1].replace(/\s/g, "")), last) + latex.slice(at + m[1].length);
+  }
+  return `${latex.replace(/[\s=]+$/, "")} = ${value}`;
+}
+
+/** The calculator says 0.003 where the line is in mA. The wrong number still shows which size was meant. */
+function inSameUnit(value: string, said: number, last: string): string {
+  const v = Number(value);
+  if (!v || !said || !/\{\s*(?:[munpkMGμµ]\\?[A-Za-zΩ]|\\mu)/.test(last)) return value;
+  const off = (k: number) => Math.abs(Math.log10(Math.abs(said / (v * k))));
+  return tidy(v * [1, 1e3, 1e-3, 1e6, 1e-6, 1e9].reduce((best, k) => (off(k) < off(best) - 1 ? k : best)));
 }
 
 /**
@@ -97,10 +135,13 @@ export async function checkWritten(e: Draw, before: string[], run = compute): Pr
   if (!latex) return { event: e };
   const calc = "calc" in e ? e.calc?.trim() : undefined;
   const clean = { ...e, calc: undefined } as Draw;
-  const wrong = (value: string, asLatex: string): Checked => ({
-    event: { ...clean, latex: asLatex } as Draw,
-    fix: `The line "${latex}" was wrong: the calculator gives ${value}. The board now shows ${value}.`,
-  });
+  const wrong = (value: string, asLatex: string | null): Checked => {
+    if (asLatex === null) return { event: clean };
+    const event = { ...clean, latex: asLatex } as Draw;
+    // The result was only missing.
+    if (asLatex.startsWith(latex.replace(/[\s=]+$/, ""))) return { event };
+    return { event, fix: `The line "${latex}" was wrong: the calculator gives ${value}. The board now shows ${asLatex}.` };
+  };
   if (calc && calc.length < 1500) {
     let got: { numbers: number[]; latex: string; text: string } | null = null;
     try {
@@ -117,7 +158,7 @@ export async function checkWritten(e: Draw, before: string[], run = compute): Pr
       const scaled = (v: number) => said.some((x) => near(x, v) || [1e3, 1e6, 1e9, 1e-3, 1e-6, 100].some((k) => v !== 0 && Math.abs(x / (v * k) - 1) < 0.02));
       if (got.numbers.every(scaled)) return { event: clean };
       // Several values cannot be patched into the line, so write them out.
-      return got.numbers.length === 1 ? wrong(tidy(got.numbers[0]), withResult(latex, tidy(got.numbers[0]))) : wrong(got.text, `${latex.split("=")[0].trim()} = ${got.latex}`);
+      return got.numbers.length === 1 ? wrong(tidy(got.numbers[0]), withResult(latex, tidy(got.numbers[0]))) : wrong(got.text, isName(latex.split("=")[0]) ? `${latex.split("=")[0].trim()} = ${got.latex}` : null);
     }
   }
   const eq = checkEquation(latex);

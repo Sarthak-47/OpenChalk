@@ -33,26 +33,50 @@ export function toDataUrl(bytes: Uint8Array, mime: string): string {
 }
 
 const MIN_PAGE_TEXT = 40;
+const letterCount = (t: string) => t.replace(/\s/g, "").length;
+
+/**
+ * Pages that may be pictures of text. A scan often has a printed footer or a
+ * library stamp as real text: a few words, much the same on every page. Those
+ * count only when the page really is one large picture (`sure` is false).
+ */
+export function maybeScanned(texts: string[]): { page: number; sure: boolean }[] {
+  const same = (t: string) => t.replace(/\d+/g, "#").replace(/\s+/g, " ").trim();
+  const seen = new Map<string, number>();
+  for (const t of texts) seen.set(same(t), (seen.get(same(t)) ?? 0) + 1);
+  return texts.flatMap((t, page): { page: number; sure: boolean }[] => {
+    const n = letterCount(t);
+    if (n < MIN_PAGE_TEXT) return [{ page, sure: true }];
+    return n < 150 || (n < 400 && seen.get(same(t))! > 1) ? [{ page, sure: false }] : [];
+  });
+}
+/** About 100 dots per inch on a page of A5. */
+const PAGE_PIXELS = 480_000;
 
 /** Scanned PDF pages carry no text layer; read their page image instead. */
 async function fillScannedPages(cfg: ProviderConfig, data: Uint8Array, segs: Segment[], progress: Progress): Promise<Segment[]> {
-  const empty = segs.map((s, i) => ({ s, i })).filter(({ s }) => s.text.replace(/\s/g, "").length < MIN_PAGE_TEXT);
-  if (empty.length === 0) return segs;
+  const candidates = maybeScanned(segs.map((s) => s.text));
+  if (candidates.length === 0) return segs;
   const { getDocumentProxy, extractImages } = await import("unpdf");
   const pdf = await getDocumentProxy(data.slice());
   const out = [...segs];
+  const unread: number[] = [];
   let done = 0;
-  for (const { i } of empty) {
-    progress(`Reading scanned page ${i + 1} (${++done}/${empty.length}) with the vision model…`);
+  for (const { page, sure } of candidates) {
+    done++;
     try {
-      const imgs = await extractImages(pdf, i + 1, { format: "png" });
+      const imgs = await extractImages(pdf, page + 1, { format: "png" });
       const biggest = imgs.sort((a, b) => b.width * b.height - a.width * a.height)[0];
-      if (!biggest) continue;
-      out[i] = { locator: out[i].locator, text: await transcribeImage(cfg, toDataUrl(biggest.data, "image/png")) };
+      if (!biggest || (!sure && biggest.width * biggest.height < PAGE_PIXELS)) continue;
+      progress(`Reading scanned page ${page + 1} (${done}/${candidates.length}) with the vision model…`);
+      out[page] = { locator: out[page].locator, text: await transcribeImage(cfg, toDataUrl(biggest.data, "image/png")) };
     } catch (e) {
-      progress(`Could not read page ${i + 1}: ${(e as Error).message}`);
+      if (cancelSignal(cfg)?.aborted) throw e;
+      unread.push(page + 1);
+      progress(`Could not read page ${page + 1}: ${(e as Error).message}`);
     }
   }
+  if (unread.length) progress(`Not in your material: page${unread.length > 1 ? "s" : ""} ${unread.join(", ")}. Remove the file and add it again to try once more.`);
   return out;
 }
 

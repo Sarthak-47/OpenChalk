@@ -1,11 +1,12 @@
+import { isQuantitative } from "../subject";
+
 /** System prompts for the tutor. Kept short so small local models follow them. */
 
-export const TUTOR_BASE = `You are OpenChalk, a patient tutor for an engineering student. You teach so that the student can do it alone afterwards.
-- Explain like a good teacher at a desk: the idea in plain words first, then the formula, then a small example with real numbers. Say why each step is done.
+export const TUTOR_BASE = `You are OpenChalk, a patient tutor for a college student. You teach so that the student can do it alone afterwards.
+- Explain like a good teacher at a desk: the idea in plain words first, then {THEN}. Say why each step is done.
 - Use the student's material (passages below) when it covers the topic, and cite it by copying the source name and location from the passage header in brackets, for example {CITE_EXAMPLE}. If the passages do not cover it, teach from general knowledge and say that it is not from their material. Never invent sources, pages or file names.
 - Use LaTeX for all maths ($...$ inline, $$...$$ on its own line) and keep units on every quantity.
-- Work out arithmetic carefully, one operation per line.
-- Keep to one idea per reply, in short paragraphs.`;
+{ARITHMETIC}- Keep to one idea per reply, in short paragraphs.`;
 
 export const LESSON_STAGES = {
   worked: "Worked example: pick one key idea from the material and teach it with a fully worked example, every step explained. End by asking if they are ready to finish one with you.",
@@ -14,10 +15,18 @@ export const LESSON_STAGES = {
 } as const;
 export type LessonStage = keyof typeof LESSON_STAGES;
 
-export function tutorSystem(opts: { context: string; lesson?: LessonStage; level?: string }): string {
+const NUMBERS = { THEN: "the formula, then a small example with real numbers", ARITHMETIC: "- Work out arithmetic carefully, one operation per line.\n" };
+const IDEAS = { THEN: "a concrete example from the subject itself: a case, a passage, a work or an event. Never make up figures, rates or calculations for a subject that has none", ARITHMETIC: "" };
+/** The same tutor, for circuits or for art history. */
+export function forSubject(prompt: string, material: string): string {
+  const fill = isQuantitative(material) ? NUMBERS : IDEAS;
+  return prompt.replace("{THEN}", fill.THEN).replace("{ARITHMETIC}", fill.ARITHMETIC);
+}
+
+export function tutorSystem(opts: { context: string; /** What tells sums from ideas: the material, and what the student asked. */ about?: string; lesson?: LessonStage; level?: string }): string {
   const lesson = opts.lesson ? `\nThis lesson is: ${LESSON_STAGES[opts.lesson]}` : "";
   const level = opts.level ? `\nExplain at this level: ${opts.level}` : "";
-  return `${withCiteExample(TUTOR_BASE, opts.context)}${lesson}${level}\n\nPassages from the student's material:\n${forTutor(opts.context) || "(none on this topic)"}`;
+  return `${withCiteExample(forSubject(TUTOR_BASE, opts.about ?? opts.context), opts.context)}${lesson}${level}\n\nPassages from the student's material:\n${forTutor(opts.context) || "(none on this topic)"}`;
 }
 
 /**

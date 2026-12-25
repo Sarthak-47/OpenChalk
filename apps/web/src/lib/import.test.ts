@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseCards } from "./import";
+import { MAX_CARDS, parseCards } from "./import";
 import { toAnkiText, toCsv, type CardRow } from "./cards";
 
 describe("flashcard import", () => {
@@ -30,5 +30,24 @@ describe("flashcard import", () => {
     expect(parseCards(toCsv(rows), "x.csv").cards[0]).toMatchObject({ front: "Ohm's law", back: "$V = IR$" });
     expect(parseCards(toAnkiText(rows, "Deck"), "x.txt").cards[0]).toMatchObject({ front: "Ohm's law", back: "$V = IR$", tag: "circuits" });
     expect(parseCards(JSON.stringify([{ front: "a", back: "b" }]), "x.json").cards).toEqual([{ front: "a", back: "b", tag: undefined }]);
+  });
+
+  it("keeps < and > that are maths, and drops only real formatting", () => {
+    const back = (t: string) => parseCards(`q\t${t}\n`).cards[0].back;
+    expect(back("When P(X<a) and b>c, what holds?")).toBe("When P(X<a) and b>c, what holds?");
+    expect(back("x < 3 and y > 5")).toBe("x < 3 and y > 5");
+    expect(back("a<b and b>c")).toBe("a<b and b>c");
+    expect(back("<div style=\"color: red\"><b>Ohm</b></div><i>x</i><sup>2</sup> &lt; 4&nbsp;V")).toBe("Ohm\nx^2 < 4 V");
+    expect(back("&amp;lt; is written so")).toBe("&lt; is written so");
+  });
+  it("exports signs, quotes and maths so that they come back the same", () => {
+    const front = 'If "a" < b & c > d';
+    const text = toAnkiText([{ id: "1", kind: "basic", front, back: "$x < 3$", steps: null, tag: null, citation: null }] as unknown as CardRow[], "D");
+    expect(text).toContain("\\(x &lt; 3\\)");
+    expect(parseCards(text, "x.txt").cards[0]).toMatchObject({ front, back: "$x < 3$" });
+  });
+  it("says how many cards were left out", () => {
+    const r = parseCards(Array.from({ length: MAX_CARDS + 200 }, (_, i) => `f${i}\tb`).join("\n"));
+    expect([r.cards.length, r.over]).toEqual([MAX_CARDS, 200]);
   });
 });

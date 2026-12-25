@@ -6,6 +6,7 @@ import { insertCards, type CardInput } from "./cards";
 import { chatJson, type ProviderConfig } from "./llm/providers";
 import { cancelSignal } from "./llm/cancel";
 import { CITE_RULES, labelChunks, resolveCitation, retrieve, windows, type Citation, type Context } from "./rag";
+import { styleFor } from "./subject";
 
 /**
  * Everything generated from a study set: notes, cards, quizzes, formula
@@ -16,8 +17,6 @@ import { CITE_RULES, labelChunks, resolveCitation, retrieve, windows, type Citat
 /** A "warning" stays on screen after the work is done. */
 export type Progress = (msg: string, kind?: "warning") => void;
 const noop: Progress = () => {};
-
-const ENGINEERING = `The student is most likely an engineering student. Use LaTeX for all maths ($...$ inline, $$...$$ display). Keep units on every quantity. Prefer formulas, worked numbers and derivation steps over vague prose.`;
 
 const cite = { ref: z.string().describe("Passage label, e.g. C2"), quote: z.string().describe("Exact phrase from that passage") };
 
@@ -126,7 +125,7 @@ export async function generateNotes(db: DatabaseSync, cfg: ProviderConfig, setId
         [
           {
             role: "system",
-            content: `You write structured study notes from the student's own material. ${ENGINEERING}\nLevel: ${NOTE_LEVELS[level]}\n${CITE_RULES}`,
+            content: `You write structured study notes from the student's own material. ${styleFor(ctx.text)}\nLevel: ${NOTE_LEVELS[level]}\n${CITE_RULES}`,
           },
           { role: "user", content: `${subjectLine(db, setId)}\n\nPassages:\n${ctx.text}\n\nWrite notes with 2–6 sections covering these passages.` },
         ],
@@ -191,7 +190,7 @@ export async function generateCards(db: DatabaseSync, cfg: ProviderConfig, setId
         [
           {
             role: "system",
-            content: `You pick a SMALL set of high-value flashcards (at most 8 for these passages), not a dump. One idea per card. Mix kinds: "basic" Q&A, "cloze" fill-in-the-blank, and "derivation" cards that list each step of a derivation in order. Favour definitions, formulas with conditions, and results that exams ask for. ${ENGINEERING}\n${CITE_RULES}`,
+            content: `You pick a SMALL set of high-value flashcards (at most 8 for these passages), not a dump. One idea per card. Mix kinds: "basic" Q&A, "cloze" fill-in-the-blank, and "derivation" cards that list each step of a derivation in order. Favour definitions, formulas with conditions, and results that exams ask for. ${styleFor(ctx.text)}\n${CITE_RULES}`,
           },
           { role: "user", content: `${subjectLine(db, setId)}\n\nPassages:\n${ctx.text}` },
         ],
@@ -262,7 +261,7 @@ export async function generateQuiz(db: DatabaseSync, cfg: ProviderConfig, setId:
       [
         {
           role: "system",
-          content: `Write ${per} exam-style questions${focus ? ` on "${focus}"` : ""}: mostly multiple choice ("mcq", 4 options, plausible distractors based on common mistakes, an explanation for every option) plus some fill-in-the-blank ("blank"). Include numerical questions where the material has numbers. ${ENGINEERING}\n${CITE_RULES}`,
+          content: `Write ${per} exam-style questions${focus ? ` on "${focus}"` : ""}: mostly multiple choice ("mcq", 4 options, plausible distractors based on common mistakes, an explanation for every option) plus some fill-in-the-blank ("blank"). Include numerical questions where the material has numbers. ${styleFor(picked[i].text)}\n${CITE_RULES}`,
         },
         { role: "user", content: `${subjectLine(db, setId)}\n\nPassages:\n${picked[i].text}` },
       ],
@@ -411,7 +410,7 @@ export async function generateTest(
       [
         {
           role: "system",
-          content: `Set ${per} written exam questions (short answer, explain, derive or solve a numerical) like a university semester paper, with 2 to 10 marks each and a marking scheme listing what earns each mark. ${ENGINEERING}\n${CITE_RULES}`,
+          content: `Set ${per} written exam questions (short answer, explain, derive or solve a numerical) like a university semester paper, with 2 to 10 marks each and a marking scheme listing what earns each mark. ${styleFor(picked[i].text)}\n${CITE_RULES}`,
         },
         { role: "user", content: `${subjectLine(db, setId)}\n\nPassages:\n${picked[i].text}` },
       ],

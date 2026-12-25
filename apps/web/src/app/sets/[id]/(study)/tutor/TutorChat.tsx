@@ -120,6 +120,8 @@ export function TutorChat({ setId, initial, hasSources }: { setId: string; initi
             </div>
           ))}
         </div>
+        {/* Read out once, when it is finished: word by word would never let the student listen. */}
+        <p className="sr-only" role="status">{busy ? "The tutor is answering." : msgs.length > initial.length && msgs.at(-1)?.role === "assistant" ? msgs.at(-1)!.content : ""}</p>
         {error && <p className="notice bad small" role="alert">{error} <Link href="/settings">Settings</Link></p>}
         <div className="composer">
           {msgs.length > 0 && (

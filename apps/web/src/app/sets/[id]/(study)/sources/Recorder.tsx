@@ -3,7 +3,7 @@
 import { HERE } from "@/lib/edition";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/Icon";
-import { deleteRecording, LectureRecorder, recordingFile, savedRecordings, type RecordingMeta } from "@/lib/live/recordings";
+import { deleteRecording, LectureRecorder, markAdded, recordingFile, savedRecordings, type RecordingMeta } from "@/lib/live/recordings";
 
 const clock = (s: number) => {
   const mmss = `${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
@@ -34,8 +34,18 @@ export function Recorder({ setId, busy, onAdd }: { setId: string; busy: boolean;
     const t = setInterval(() => setSeconds(rec.current?.seconds ?? 0), 500);
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
     window.addEventListener("beforeunload", warn);
+    // A link to another page of the app is no reload, so the browser would not ask.
+    const link = (e: MouseEvent) => {
+      const a = (e.target as Element | null)?.closest?.("a[href]");
+      if (!a || a.getAttribute("target") === "_blank" || a.hasAttribute("download") || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if (confirm("Stop recording? What was recorded so far is kept and waits for you in Sources, but the rest of the lecture will be missing.")) return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    document.addEventListener("click", link, true);
     return () => {
       clearInterval(t);
+      document.removeEventListener("click", link, true);
       window.removeEventListener("beforeunload", warn);
     };
   }, [active]);
@@ -60,7 +70,7 @@ export function Recorder({ setId, busy, onAdd }: { setId: string; busy: boolean;
   }
 
   async function add(m: RecordingMeta) {
-    if (await onAdd(await recordingFile(m))) await deleteRecording(m.id);
+    if (await onAdd(await recordingFile(m))) await markAdded(m);
     await refresh();
   }
 
@@ -71,6 +81,12 @@ export function Recorder({ setId, busy, onAdd }: { setId: string; busy: boolean;
     setTitle("");
     setState("idle");
     await add(m);
+  }
+
+  async function remove(m: RecordingMeta) {
+    if (!confirm(`Delete the audio of “${m.title}”? It cannot be recovered.`)) return;
+    await deleteRecording(m.id);
+    await refresh();
   }
 
   async function download(m: RecordingMeta) {
@@ -109,16 +125,30 @@ export function Recorder({ setId, busy, onAdd }: { setId: string; busy: boolean;
         )}
       </div>
       {problem && <p className="notice bad small" role="alert">{problem}</p>}
-      {!busy && state === "idle" && saved.map((m) => (
+      {!busy && state === "idle" && saved.filter((m) => !m.added).map((m) => (
         <div key={m.id} className="notice warn small row">
           <span className="grow">
             “{m.title}” ({clock(m.seconds)}, {new Date(m.startedAt).toLocaleString()}) was recorded but not added yet.
           </span>
           <button onClick={() => add(m)}>Add it</button>
           <button onClick={() => download(m)}>Download audio</button>
-          <button className="ghost danger" onClick={async () => { if (confirm(`Delete “${m.title}”? The audio cannot be recovered.`)) { await deleteRecording(m.id); await refresh(); } }}>Delete</button>
+          <button className="ghost danger" onClick={() => remove(m)}>Delete</button>
         </div>
       ))}
+      {!busy && state === "idle" && saved.some((m) => m.added) && (
+        <details>
+          <summary>Audio of lectures you recorded</summary>
+          <ul className="lines">
+            {saved.filter((m) => m.added).map((m) => (
+              <li key={m.id} className="row small">
+                <span className="grow">{m.title} <span className="muted">{clock(m.seconds)}, {new Date(m.startedAt).toLocaleDateString()}</span></span>
+                <button className="ghost" onClick={() => download(m)}>Download</button>
+                <button className="ghost danger" onClick={() => remove(m)}>Delete the audio</button>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
     </div>
   );
 }
