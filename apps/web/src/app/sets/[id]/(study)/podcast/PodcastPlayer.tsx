@@ -81,8 +81,14 @@ export function PodcastPlayer({ setId, initial, hasSources, engineTts }: { setId
   const current = (p: Podcast) => listeningFor(p, readLocal<Listening | null>(placeKey, null));
   const keep = (p: Podcast, patch: Partial<Listening>) => writeLocal(placeKey, { ...current(p), ...patch });
 
+  const ready = useRef<{ host: Host; speed: number; by: Speaker } | null>(null);
   function speaker(host: Host): Speaker {
     const speed = readLocal<number>(RATE_KEY, 1);
+    const kept = ready.current;
+    if (kept?.host === host && kept.speed === speed) {
+      ready.current = null;
+      return kept.by;
+    }
     if (engineTts) return new EngineSpeaker(host === "A" ? "af_heart" : "am_michael", speed);
     const [a, b] = pickVoices();
     return new BrowserSpeaker(host === "A" ? a : b, speed);
@@ -99,6 +105,8 @@ export function PodcastPlayer({ setId, initial, hasSources, engineTts }: { setId
   function stop() {
     abort.current?.abort();
     abort.current = null;
+    ready.current?.by.stop();
+    ready.current = null;
     setPlaying(false);
     setWord(-1);
     setRecall(null);
@@ -117,7 +125,16 @@ export function PodcastPlayer({ setId, initial, hasSources, engineTts }: { setId
       keep(podcast, { index: i });
       setWord(-1);
       const line = podcast.lines[i];
-      await speaker(line.host).speak(speakable(line.text), setWord, ctl.signal);
+      const voice = speaker(line.host);
+      // The next line is made while this one plays, so that there is no gap between them.
+      const following = engineTts && !podcast.recalls?.some((r) => r.after === i) ? podcast.lines[i + 1] : undefined;
+      const spoken = voice.speak(speakable(line.text), setWord, ctl.signal);
+      if (following) {
+        const by = speaker(following.host);
+        by.prepare?.(speakable(following.text));
+        ready.current = { host: following.host, speed: readLocal<number>(RATE_KEY, 1), by };
+      }
+      await spoken;
       if (ctl.signal.aborted) return;
 
       const m = readLocal<RecallMode>(MODE_KEY, "wait");

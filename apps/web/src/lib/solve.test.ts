@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { askedNames, fixedNames, strayNames, typeset, wantsSeveral, answerNames, checkFinalAnswer, givenLine, isLiteral, linesOf, nice, redactAnswers, solveProblem, type Solution, typedNumbers, undefinedNames } from "./solve";
+import { askedNames, fixedNames, strayNames, typeset, wantsSeveral, answerNames, checkFinalAnswer, confirmed, givenLine, isLiteral, linesOf, nice, oncePercent, redactAnswers, solveProblem, type Solution, typedNumbers, undefinedNames } from "./solve";
 import { showQuantity, UnitCalculator } from "./math/units";
 
 describe("find-my-mistake never gives the answer away", () => {
@@ -132,4 +132,30 @@ it("writes Greek names and indexed names as maths, in answers and in sentences",
   expect(typeset("0.9*pi_0 + 0.5*pi_1 = pi_0, with X^T X")).toBe("0.9*$\\pi_{0}$ + 0.5*$\\pi_{1}$ = $\\pi_{0}$, with $X^{T}$ X");
   expect(typeset("the final_val of $x_1$")).toBe("the final_val of $x_1$");
   expect(typeset("read_a file, x_1^2")).toBe("read_a file, x_1^2");
+});
+
+describe("a second calculation confirms what it worked out", () => {
+  it("one value of three is not all three", () => {
+    const mine = { numbers: [20, 4, 25] };
+    expect(confirmed(mine, { numbers: [4] })).toEqual([1]);
+    expect(confirmed(mine, { numbers: [20, 4, 25] })).toEqual([0, 1, 2]);
+    expect(confirmed({ numbers: [0.002, 12], shown: [2, 12] }, { numbers: [2, 12] })).toEqual([0, 1]);
+  });
+});
+
+describe("a percentage is multiplied by a hundred once", () => {
+  const run = (lines: string[], unit: string, asked = "Find the efficiency") => {
+    const parts = [{ lines, unit }];
+    oncePercent(parts, asked);
+    return parts[0].lines;
+  };
+  it("undoes the hundred that the unit already stands for", () => {
+    expect(run(["eta = (P_out * 1000) / P_in * 100"], "%")).toEqual(["eta = ((P_out * 1000) / P_in * 100) / 100"]);
+    expect(run(["eta = 100 * a / b", "[I, eta]"], "A, %")).toEqual(["eta = (100 * a / b) / 100", "[I, eta]"]);
+  });
+  it("leaves shares, other units and a hundred from the problem alone", () => {
+    expect(run(["eta = a / b"], "%")).toEqual(["eta = a / b"]);
+    expect(run(["P = V * 100"], "W")).toEqual(["P = V * 100"]);
+    expect(run(["eta = a / b * 100"], "%", "100 J go in")).toEqual(["eta = a / b * 100"]);
+  });
 });

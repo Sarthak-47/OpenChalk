@@ -80,3 +80,21 @@ describe("live player sync", () => {
     expect(said.endsWith("…")).toBe(true);
   });
 });
+
+describe("no silence between sentences", () => {
+  it("prepares the next sentence while this one is spoken", async () => {
+    const log: string[] = [];
+    const speaker: Speaker = { ...fakeSpeaker(log), prepare: (t) => void log.push(`prepare:${t}`) };
+    const p = new LivePlayer(sink(log), speaker, { onCaption() {}, onAwait() {}, onIdle() {} });
+    p.push({ t: "say", id: "s1", text: "one two" });
+    p.push({ t: "say", id: "s2", text: "three" });
+    p.push({ t: "say", id: "s3", text: "four" });
+    p.end();
+    await new Promise((r) => setTimeout(r, 200));
+    const at = (x: string) => log.indexOf(x);
+    expect(at("prepare:three")).toBeGreaterThanOrEqual(0);
+    expect(at("prepare:three")).toBeLessThan(at("word:three"));
+    expect(at("prepare:four")).toBeLessThan(at("word:four"));
+    expect(log).not.toContain("prepare:one two");
+  });
+});

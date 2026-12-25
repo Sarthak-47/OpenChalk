@@ -21,6 +21,8 @@ import type { BoardEvent } from "@/lib/whiteboard/events";
 import { describeDraw, inkMessage, readInk } from "@/lib/whiteboard/ink";
 
 const noSubscribe = () => () => {};
+/** How long a student may pause, after the microphone hears silence, before the answer is sent. */
+const GO_ON_MS = 800;
 
 type Phase = "idle" | "thinking" | "speaking" | "listening";
 
@@ -81,6 +83,8 @@ export function LiveTutor({ setId, title, topics, initialTopic, hasSources, engi
 
   /** Each lesson is its own conversation, so old topics stay out of it and of its summary. */
   const thread = useRef("live");
+  /** Counts what the student says, so that words that go on after a pause replace the first half. */
+  const utterance = useRef(0);
   const phaseRef = useRef<Phase>("idle");
   const player = useRef<LivePlayer | null>(null);
   const fetchAbort = useRef<AbortController | null>(null);
@@ -236,9 +240,16 @@ export function LiveTutor({ setId, title, topics, initialTopic, hasSources, engi
   }, [beginListening]);
 
   async function transcribe(wav: Blob) {
+    const mine = ++utterance.current;
+    const ended = performance.now();
     setHeard("…");
     const res = await fetch("/api/engine/stt", { method: "POST", headers: { "content-type": "audio/wav" }, body: wav }).catch(() => null);
     const text = res?.ok ? ((await res.json()) as { text: string }).text.trim() : "";
+    if (utterance.current !== mine) return;
+    // A moment to go on after a pause; writing the words down took most of it.
+    if (text) setHeard(text);
+    await new Promise((r) => setTimeout(r, Math.max(0, GO_ON_MS - (performance.now() - ended))));
+    if (utterance.current !== mine || phaseRef.current !== "listening") return;
     if (text) void ask(text);
     else if (phaseRef.current === "listening") setHeard("");
   }
@@ -247,12 +258,14 @@ export function LiveTutor({ setId, title, topics, initialTopic, hasSources, engi
     if (mic.current) return;
     const m = new Mic({
       onSpeechStart: () => {
+        utterance.current++;
         if (phaseRef.current === "speaking" && settings.current.autoBarge) interrupt();
       },
       onSpeechEnd: (wav) => {
         if (engine.stt && phaseRef.current === "listening") void transcribe(wav);
       },
     });
+    m.joinWithin = GO_ON_MS;
     try {
       await m.start();
       mic.current = m;

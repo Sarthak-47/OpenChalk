@@ -54,6 +54,8 @@ describe("beams", () => {
     const e = parseEventLine('{"t":"draw","id":"d2","shape":"beam","supports":[{"type":"pin","at":0},{"type":"roller","at":6}],"loads":[{"type":"point","at":2,"label":"12 kN"}]}');
     expect(e).toMatchObject({ shape: "beam", supports: [{ at: 0 }, { at: 1 }], loads: [{ at: 1 / 3 }] });
     const over = parseEventLine('{"t":"draw","id":"d2","shape":"beam","span":"8 m","supports":[{"type":"pin","at":0},{"type":"roller","at":"6 m"}],"loads":[{"type":"udl","at":0,"to":4,"label":"3 kN/m"}]}');
+    const mixed = parseEventLine('{"t":"draw","id":"d3","shape":"beam","span":"6 m","supports":[{"type":"pin","at":0},{"type":"roller","at":1}],"loads":[{"type":"point","at":2,"label":"12 kN"}]}');
+    expect(mixed).toMatchObject({ supports: [{ at: 0 }, { at: 1 }], loads: [{ at: 2 / 6 }] });
     expect(over).toMatchObject({ span: "8 m", supports: [{ at: 0 }, { at: 0.75 }], loads: [{ at: 0, to: 0.5 }] });
     expect(parseEventLine('{"t":"draw","id":"d2","shape":"beam","supports":[{"type":"fixed","at":0}],"loads":[{"type":"point","at":1,"label":"P"}]}')).toMatchObject({ loads: [{ at: 1 }] });
   });

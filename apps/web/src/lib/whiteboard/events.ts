@@ -95,6 +95,8 @@ export const Draw = z.discriminatedUnion("shape", [
   DrawBase.extend({
     shape: z.literal("free_body"),
     body: z.string(),
+    /** The body stands on a slope of this many degrees. */
+    slope_deg: z.coerce.number().min(-80).max(80).optional().catch(undefined),
     forces: z.array(z.object({ label: z.string(), angle_deg: z.number() })).min(1).max(8),
   }),
   DrawBase.extend({
@@ -154,8 +156,11 @@ function beamInShares(raw: Record<string, unknown>): Record<string, unknown> {
   const far = Math.max(0, ...places);
   const span = num(raw.span);
   const long = far <= 1 ? 1 : span >= far ? span : far;
+  // Supports at 0 and 1 are the two ends, even when the loads are in metres: no beam stands on its first metre.
+  const at = supports.map((o) => o.at);
+  const ends = long > 1.5 && at.length === 2 && at.includes(0) && at.includes(1);
   const share = (o: Record<string, unknown>) => ({ ...o, at: num(o.at) / long, ...(o.to === undefined || o.to === null ? { to: undefined } : { to: num(o.to) / long }) });
-  return { ...raw, span: raw.span === undefined || raw.span === null ? undefined : String(raw.span), supports: supports.map(share), loads: loads.map(share) };
+  return { ...raw, span: raw.span === undefined || raw.span === null ? undefined : String(raw.span), supports: ends ? supports : supports.map(share), loads: loads.map(share) };
 }
 
 /** Parse one streamed line. Invalid lines are dropped, never drawn. */

@@ -9,6 +9,8 @@ export interface Speaker {
   /** Speak; onWord fires as each word starts (index into splitWords(text)). */
   speak(text: string, onWord: (index: number) => void, signal: AbortSignal): Promise<void>;
   stop(): void;
+  /** What comes next, so that its sound is ready when this sentence ends. */
+  prepare?(text: string): void;
   readonly kind: "engine" | "browser" | "silent";
 }
 
@@ -169,21 +171,35 @@ interface TtsReply {
 export class EngineSpeaker implements Speaker {
   readonly kind = "engine" as const;
   private audio: HTMLAudioElement | null = null;
+  private next: { text: string; reply: Promise<TtsReply | null>; cancel: AbortController } | null = null;
   constructor(
     private voice = "af_heart",
     private rate = 1,
   ) {}
 
-  async speak(text: string, onWord: (i: number) => void, signal: AbortSignal): Promise<void> {
+  private async sound(text: string, signal: AbortSignal): Promise<TtsReply | null> {
     const res = await fetch("/api/engine/tts", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ text, voice: this.voice }),
       signal,
     }).catch(() => null);
-    if (!res?.ok) return new BrowserSpeaker().speak(text, onWord, signal);
-    const reply = (await res.json()) as TtsReply;
+    return res?.ok ? ((await res.json().catch(() => null)) as TtsReply | null) : null;
+  }
+
+  prepare(text: string): void {
+    if (this.next?.text === text) return;
+    this.next?.cancel.abort();
+    const cancel = new AbortController();
+    this.next = { text, cancel, reply: this.sound(text, cancel.signal) };
+  }
+
+  async speak(text: string, onWord: (i: number) => void, signal: AbortSignal): Promise<void> {
+    const ready = this.next?.text === text ? this.next : null;
+    if (ready) this.next = null;
+    const reply = (await ready?.reply) ?? (signal.aborted ? null : await this.sound(text, signal));
     if (signal.aborted) return;
+    if (!reply) return new BrowserSpeaker().speak(text, onWord, signal);
     const words = splitWords(text);
     // Engine words may differ in tokenisation; map by proportion.
     const times = words.map((_, i) => reply.words[Math.floor((i * reply.words.length) / words.length)]?.start ?? 0);
@@ -215,6 +231,8 @@ export class EngineSpeaker implements Speaker {
 
   stop() {
     this.audio?.pause();
+    this.next?.cancel.abort();
+    this.next = null;
   }
 }
 

@@ -89,6 +89,18 @@ export function misfit(e: Draw): string | null {
   return null;
 }
 
+const DEGREES = /(\d+(?:\.\d+)?)\s*(?:°|-?\s*deg(?:ree)?s?\b|\^?\{?\\circ)/i;
+
+/**
+ * A block on a slope: small models draw it on flat ground, with the normal
+ * force straight up. The slope is taken from what the lesson is about.
+ */
+export function onSlope(e: Draw, about: string): Draw {
+  if (e.shape !== "free_body" || e.slope_deg !== undefined || !/\b(?:inclined?|ramp|(?:on|up|down|along)\s+(?:an?|the)\s+(?:[\w°.-]+\s+){0,3}?(?:slope|hill))\b/i.test(about)) return e;
+  const angle = Number(DEGREES.exec(about)?.[1] ?? 30);
+  return angle > 0 && angle < 80 ? { ...e, slope_deg: angle } : e;
+}
+
 /** Words in a maths line would run together in italics, and "times" would be a variable. */
 function words(latex: string): string {
   const t = latex.replace(/(?<=[\d)}]\s*)\btimes\b(?=\s*[\d({\\])/g, "\\times");
@@ -157,6 +169,28 @@ export function givesAway(line: string, expected: string | undefined, asked = ""
   return !all(asked).some(same) && all(line).some(same);
 }
 
+/**
+ * "49.05*cos(30)" for a line that says 30°: calculators count in radians. The
+ * angles of sin, cos and tan become radians, and asin, acos and atan give degrees.
+ */
+export function inDegrees(calc: string, latex: string): string {
+  if (!/\\circ|\\degree|°/.test(latex) || /\bpi\b|\bdeg|\brad/i.test(calc)) return calc;
+  let out = "";
+  for (let i = 0; i < calc.length; ) {
+    const m = /^(a(?:rc)?)?(sin|cos|tan)\s*\(/.exec(calc.slice(i));
+    if (!m || /\w/.test(calc[i - 1] ?? "")) {
+      out += calc[i++];
+      continue;
+    }
+    let end = i + m[0].length;
+    for (let open = 1; end < calc.length && open; end++) open += calc[end] === "(" ? 1 : calc[end] === ")" ? -1 : 0;
+    const inside = inDegrees(calc.slice(i + m[0].length, end - 1), latex);
+    out += m[1] ? `(180/pi*a${m[2]}(${inside}))` : `${m[2]}((${inside})*pi/180)`;
+    i = end;
+  }
+  return out;
+}
+
 export interface Checked {
   event: Draw;
   /** What the calculator says, when the line was wrong. */
@@ -179,7 +213,7 @@ export async function checkWritten(e: Draw, before: string[], run = compute): Pr
   const written = latexOf(e);
   if (!written) return { event: e };
   const latex = words(written);
-  const calc = "calc" in e ? e.calc?.trim() : undefined;
+  const calc = "calc" in e && e.calc ? inDegrees(e.calc.trim(), latex) : undefined;
   const clean = { ...e, latex, calc: undefined } as Draw;
   const wrong = (value: string, asLatex: string | null): Checked => {
     if (asLatex === null) return { event: clean };

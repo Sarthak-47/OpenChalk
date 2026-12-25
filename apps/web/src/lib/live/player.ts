@@ -70,6 +70,7 @@ export class LivePlayer {
         for (const o of this.orphans.get(e.id) ?? []) this.attach(entry, o);
         this.orphans.delete(e.id);
         this.enqueue(() => this.speakEntry(entry));
+        this.prepareNext();
         break;
       }
       case "draw":
@@ -117,6 +118,13 @@ export class LivePlayer {
     while (!this.abort.signal.aborted && this.board.busyFor() > maxLeft) await sleep(60);
   }
 
+  /** Fetch the sound of the next sentence while this one is spoken. */
+  private prepareNext() {
+    if (!this.current) return;
+    const next = [...this.says.values()].find((s) => !s.started);
+    if (next) this.speaker.prepare?.(next.text);
+  }
+
   private async speakEntry(entry: SayEntry) {
     // Don't run ahead of the pen by more than a moment.
     await this.waitPen(600);
@@ -124,6 +132,7 @@ export class LivePlayer {
     this.current = entry;
     entry.started = true;
     this.hooks.onCaption(entry.text, -1);
+    this.prepareNext();
     await this.speaker.speak(
       entry.text,
       (i) => {

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { chatJson, type ProviderConfig } from "./llm/providers";
 import { compute, symbolicEqual } from "./math/engine";
 import { dialect, Program, type Value } from "./math/program";
-import { normalizeExpr, parseUnit } from "./math/units";
+import { normalizeExpr, parseUnit, unitList } from "./math/units";
 import { checkAgainst, checkAnswer, checkEquation, closeEnough, latexToPlain, numbersIn, type CheckResult } from "./math/verify";
 
 /**
@@ -276,6 +276,36 @@ export function wantsSeveral(problem: string): boolean {
   return !/\bbetween\b/i.test(ask) && (/\b(?:and|as well as)\s+(?:the|its|their|also)\b/i.test(ask) || /^\s*\$?[A-Za-z](?:_?\d)?\$?(?:\s*,\s*\$?[A-Za-z](?:_?\d)?\$?)*,?\s+and\s+\$?[A-Za-z](?:_?\d)?\$?(?!\w)/.test(ask));
 }
 
+/**
+ * "eta = P_out / P_in * 100" with the unit % would be shown as 9708 %: the
+ * unit already stands for the hundred. Not when 100 is a value of the problem.
+ */
+export function oncePercent(parts: { lines: string[]; unit?: string }[], asked: string): void {
+  if (/(?<![\d.])100(?![\d.])/.test(asked.replace(/100\s*%/g, ""))) return;
+  const wanted = new Set<string>();
+  for (const p of parts) {
+    const last = p.lines.at(-1);
+    if (!last || !p.unit?.includes("%")) continue;
+    const name = /^\s*([A-Za-z]\w*)\s*=(?!=)/.exec(last)?.[1];
+    const items = last.replace(/^\s*[A-Za-z]\w*\s*=(?!=)/, "").trim().replace(/^\[(.*)\]$/, "$1").split(",").map((x) => x.trim());
+    const units = unitList(p.unit, items.length);
+    if (name && items.length === 1) wanted.add(name);
+    items.forEach((x, i) => units[i]?.trim() === "%" && /^[A-Za-z]\w*$/.test(x) && wanted.add(x));
+  }
+  const all = parts.flatMap((p) => p.lines);
+  for (const p of parts)
+    p.lines = p.lines.map((line, i) => {
+      const [, name, value] = /^\s*([A-Za-z]\w*)\s*=(?!=)\s*(.*)$/.exec(line) ?? [null, "", line];
+      const mine = name ? wanted.has(name) : p.unit === "%" && i === p.lines.length - 1;
+      let flat = value;
+      for (let k = 0; k < 6; k++) flat = flat.replace(/\([^()]*\)/g, "_");
+      if (!mine || !/^100\s*\*(?!\*)|(?<!\*)\*\s*100$/.test(flat.trim()) || /[+-]/.test(flat)) return line;
+      // Used again further on, it may be the hundredfold that is meant.
+      if (name && all.some((l) => l !== line && new RegExp(`(?<!\\w)${name}(?!\\w)`).test(l) && /[*/+^-]/.test(l))) return line;
+      return `${name ? `${name} = ` : ""}(${value}) / 100`;
+    });
+}
+
 const ROUTES = "The two routes disagree:";
 /** "final_val = 2" says nothing to a student. */
 const WORKING_NAME = /^(?:\\text\{)?(?:final|result|ans(?:wer)?|output|res|val(?:ue)?)\b/i;
@@ -306,6 +336,7 @@ async function work(raw: Raw, asked: string): Promise<Verified> {
   const problems: string[] = [];
   const say = dialect(asked);
   const parts = [...raw.steps.map((s) => ({ code: s.compute, unit: s.unit })), { code: raw.final.compute, unit: raw.final.unit }, { code: raw.final.check, unit: raw.final.unit }].map((p) => ({ lines: p.code ? linesOf(p.code).map(say) : [], unit: p.unit && say(`1 ${p.unit}`).slice(2) }));
+  oncePercent(parts, asked);
   const extra = givenLines(raw, parts.flatMap((p) => p.lines), parts.slice(0, -1).flatMap((p) => p.lines), say);
   const all = [...extra, ...parts.flatMap((p) => p.lines)].slice(0, 40); // the engine takes no more: MAX_STEPS in compute.py
   const program = await Program.start(all, asked, parts.map((p) => p.unit));
@@ -422,7 +453,14 @@ interface Result {
 /** Every value of the shorter list is in the longer one. */
 export function agrees(a: number[], b: number[]): boolean {
   const [few, many] = a.length <= b.length ? [a, b] : [b, a];
-  return few.length > 0 && few.every((x) => many.some((y) => Math.abs(x - y) <= Math.max(0.01 * Math.abs(y), 1e-12)));
+  return few.length > 0 && few.every((x) => many.some((y) => alike(x, y)));
+}
+
+const alike = (x: number, y: number) => Math.abs(x - y) <= Math.max(0.01 * Math.abs(y), 1e-12);
+
+/** Which values of an answer a second calculation confirms. One of three is not all three. */
+export function confirmed(mine: { numbers: number[]; shown?: number[] }, vote: { numbers: number[]; shown?: number[] }): number[] {
+  return mine.numbers.flatMap((x, i) => (vote.numbers.some((y) => alike(x, y) || (mine.shown?.[i] !== undefined && alike(mine.shown[i], y))) || vote.shown?.some((y) => alike(x, y)) ? [i] : []));
 }
 
 /** The same answer, reached twice. Formulas are compared by SymPy, piece by piece. */
@@ -439,19 +477,21 @@ async function sameResult(a: Result, b: Result): Promise<boolean> {
 type Vote = Result & { code: string; says: string };
 
 /** The problem worked out again from nothing, without seeing the first solution. */
-async function anotherRoute(cfg: ProviderConfig, raw: Raw, problem: string, temperature: number, signal?: AbortSignal): Promise<Vote | null> {
+async function anotherRoute(cfg: ProviderConfig, raw: Raw, problem: string, temperature: number, think: boolean, signal?: AbortSignal): Promise<Vote | null> {
   try {
     const { compute: code } = await chatJson(
       cfg,
       [
         { role: "system", content: `You turn problems into input for a calculator. First be clear which formula applies and what every number means.\n${SYSTEM.slice(SYSTEM.indexOf(LANGUAGE_AT))}\nReply only with "compute".` },
-        { role: "user", content: problem },
+        { role: "user", content: `${problem}${raw.find ? `\n\nThe last line gives all of this, as one list when it is more than one value: ${raw.find}` : ""}` },
       ],
       Route,
-      { think: false, temperature, signal, maxTokens: SHORT },
+      think ? { think, temperature, signal } : { think, temperature, signal, maxTokens: SHORT },
     );
     const say = dialect(problem);
-    const lines = linesOf(code).map(say);
+    const route = { lines: linesOf(code).map(say), unit: raw.final.unit };
+    oncePercent([route], problem);
+    const { lines } = route;
     if (!lines.length || lines.some((l) => typedNumbers(l, problem).length)) return null;
     const all = [...givenLines(raw, lines, lines, say), ...lines].slice(0, 40);
     const program = await Program.start(all, problem, [raw.final.unit]);
@@ -507,13 +547,19 @@ async function crossCheck(cfg: ProviderConfig, raw: Raw, problem: string, best: 
   if (!(await compute(["1"]))) return best.problems.length ? rewritten() : unsure("The maths engine is not running, so nothing confirms this one.");
   const votes: Vote[] = [];
   let careful: (typeof votes)[number] | undefined;
+  const sure = new Set<number>();
   for (const temperature of [0.2, 0.7, 0.9]) {
-    onStage(votes.length ? "The two ways disagree. Working it out once more…" : "Working it out a second way, to be sure…");
-    const vote = await anotherRoute(cfg, raw, problem, temperature, signal);
+    onStage(votes.length ? "The two ways disagree. Thinking it through more carefully…" : "Working it out a second way, to be sure…");
+    // Two quick attempts can share a slip, so what decides between two answers takes its time.
+    const vote = await anotherRoute(cfg, raw, problem, temperature, votes.length > 0, signal);
     if (!vote) continue;
-    // One value of the two that were asked for is not the whole answer.
-    if (mine && mine.numbers.length >= vote.numbers.length && (await sameResult(mine, vote))) return settled(await rewritten(vote));
-    for (const v of votes) if (await sameResult(v, vote)) careful = v;
+    if (mine && mine.numbers.length >= vote.numbers.length && (await sameResult(mine, vote))) {
+      // One value of the three that were asked for does not confirm the other two.
+      confirmed(mine, vote).forEach((i) => sure.add(i));
+      if (mine.formula || sure.size === mine.numbers.length) return settled(await rewritten(vote));
+      continue;
+    }
+    for (const v of votes) if (v.numbers.length === vote.numbers.length && (await sameResult(v, vote))) careful = v;
     if (careful) break;
     votes.push(vote);
   }
@@ -523,6 +569,7 @@ async function crossCheck(cfg: ProviderConfig, raw: Raw, problem: string, best: 
     const issue = "Only one calculation gave a result, so nothing confirms it.";
     return { problems: [issue], solution: { ...shown.solution, verified: false, issues: [...shown.problems, issue] } };
   }
+  if (!careful && !votes.length && sure.size) return unsure("A second calculation confirms only part of this answer.");
   // The check inside the solution often repeats its own mistake, so it does not count as a second calculation.
   if (!careful && !votes.length) return best.problems.length ? rewritten() : unsure("A second, separate calculation did not succeed, so nothing confirms this one.");
   if (!careful) return unsure(`Working it out again gave something else: ${votes.map((v) => v.says.slice(0, 80)).join("; ")}.`);

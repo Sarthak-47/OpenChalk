@@ -5,7 +5,7 @@ import { chatStream, type ChatMessage } from "@/lib/llm/providers";
 import { retrieve } from "@/lib/rag";
 import { getProviderConfig } from "@/lib/settings";
 import { readStudent } from "@/lib/tutor/judge";
-import { checkWritten, givesAway, misfit, spoken, TurnIds } from "@/lib/tutor/live-turn";
+import { checkWritten, givesAway, misfit, onSlope, spoken, TurnIds } from "@/lib/tutor/live-turn";
 import { advance, directive, MODES, objects, RECHECK } from "@/lib/tutor/policy";
 import { liveSystem, PLAN_LINE } from "@/lib/tutor/prompts";
 import { loadState, readable, saveState } from "@/lib/tutor/session";
@@ -34,6 +34,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const body = Body.safeParse(await req.json().catch(() => null));
   if (!body.success) return jsonError("Say something first.");
   const { thread, message, topic, mode, interrupted, board = [] } = body.data;
+  const about = `${topic ?? ""} ${message}`;
   const cfg = getProviderConfig(db);
 
   const all = tutorThread(db, id, thread);
@@ -103,6 +104,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
             if (drawn > 0 && drawn < 5) return null;
             drawn = 0;
           }
+          if (e.t === "draw") e = onSlope(e, about);
           const odd = e.t === "draw" ? misfit(e) : null;
           if (odd !== null) return odd || null;
           if (e.t === "draw") drawn++;

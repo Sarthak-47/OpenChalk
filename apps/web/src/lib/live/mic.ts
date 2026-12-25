@@ -55,9 +55,14 @@ export class Mic {
   private speaking = false;
   private above = 0;
   private below = 0;
+  /** The last piece of speech, and when it ended. */
+  private said: Float32Array[] = [];
+  private endedAt: number | null = null;
   private floor = 0.01;
   /** Raise the bar while the tutor is talking, so its own voice is not mistaken for the student's. */
   sensitivity: "normal" | "guarded" = "normal";
+  /** People stop to think in the middle of an answer. Speech that goes on within this time belongs to the same answer. */
+  joinWithin = 0;
 
   constructor(private events: MicEvents) {}
 
@@ -89,7 +94,7 @@ export class Mic {
       this.below = 0;
       if (!this.speaking && this.above >= (this.sensitivity === "guarded" ? 300 : 160)) {
         this.speaking = true;
-        this.frames = [...this.preroll];
+        this.frames = this.endedAt !== null && performance.now() - this.endedAt < this.joinWithin ? [...this.said, ...this.preroll] : [...this.preroll];
         this.events.onSpeechStart?.();
       }
     } else {
@@ -97,6 +102,8 @@ export class Mic {
       this.above = Math.max(0, this.above - frameMs);
       if (this.speaking && this.below >= 750) {
         this.speaking = false;
+        this.said = this.frames;
+        this.endedAt = performance.now();
         const len = this.frames.reduce((n, x) => n + x.length, 0);
         const all = new Float32Array(len);
         let o = 0;

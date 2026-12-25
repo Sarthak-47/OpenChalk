@@ -210,19 +210,44 @@ function circuit(d: Extract<Draw, { shape: "circuit" }>, r: Rect): Geometry {
   return { strokes, labels };
 }
 
+/**
+ * Forces on a body that stands on a slope. The normal force is at right angles
+ * to the slope, friction and pulls run along it, and weight stays straight down.
+ * When the model already tilted the normal force, its angles are used as given.
+ */
+export function tilt(forces: { label: string; angle_deg: number }[], slope = 0): { forces: { label: string; angle_deg: number }[]; tilt: number } {
+  if (!slope) return { forces, tilt: 0 };
+  const turn = (a: number) => ((a % 360) + 360) % 360;
+  const up = forces.map((f) => turn(f.angle_deg)).find((a) => a > 10 && a < 170 && Math.abs(Math.abs(a - 90) - Math.abs(slope)) < 6);
+  if (up !== undefined) return { forces, tilt: up - 90 };
+  // Downhill to the right, so that friction drawn to the left holds the body back.
+  const t = -Math.abs(slope);
+  return { forces: forces.map((f) => ([0, 90, 180].includes(turn(f.angle_deg)) ? { ...f, angle_deg: f.angle_deg + t } : f)), tilt: t };
+}
+
 function freeBody(d: Extract<Draw, { shape: "free_body" }>, r: Rect): Geometry {
   const cx = r.x + r.w / 2;
   const cy = r.y + r.h / 2;
   const bw = 120;
   const bh = 90;
-  const strokes: Stroke[] = [{ kind: "rect", x: cx - bw / 2, y: cy - bh / 2, w: bw, h: bh }];
+  const { forces, tilt: lean } = tilt(d.forces, d.slope_deg);
+  const l = deg(lean);
+  const at = (x: number, y: number): Pt => [cx + x * Math.cos(l) + y * Math.sin(l), cy - x * Math.sin(l) + y * Math.cos(l)];
+  const [w, h] = [bw / 2, bh / 2];
+  const strokes: Stroke[] = lean
+    ? [
+        { kind: "line", pts: [at(-w, -h), at(w, -h), at(w, h), at(-w, h), at(-w, -h)] },
+        { kind: "line", pts: [at(-w - 55, h), at(w + 55, h)] },
+      ]
+    : [{ kind: "rect", x: cx - w, y: cy - h, w: bw, h: bh }];
   const labels: Label[] = [{ x: cx, y: cy + 9, text: d.body, anchor: "middle", size: 24 }];
-  for (const f of d.forces) {
+  for (const f of forces) {
     const a = deg(f.angle_deg);
     const dx = Math.cos(a);
     const dy = -Math.sin(a);
     // Start at the box edge in that direction.
-    const t = Math.min(Math.abs(bw / 2 / (dx || 1e-9)), Math.abs(bh / 2 / (dy || 1e-9)));
+    const own = a - l;
+    const t = Math.min(Math.abs(w / (Math.cos(own) || 1e-9)), Math.abs(h / (Math.sin(own) || 1e-9)));
     const start: Pt = [cx + dx * t, cy + dy * t];
     const end: Pt = [start[0] + dx * 110, start[1] + dy * 110];
     strokes.push(...arrow(start, end, BLUE));

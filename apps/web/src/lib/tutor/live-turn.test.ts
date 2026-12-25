@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BoardEvent } from "../whiteboard/events";
-import { checkWritten, givesAway, misfit, TurnIds, withResult } from "./live-turn";
+import { checkWritten, givesAway, inDegrees, misfit, onSlope, TurnIds, withResult } from "./live-turn";
 
 const math = (latex: string, calc?: string) => ({ t: "draw", id: "d1", shape: "math", latex, calc }) as Extract<BoardEvent, { t: "draw" }>;
 
@@ -96,5 +96,41 @@ describe("pictures that do not fit", () => {
     expect(misfit(plot("V_source * (1 - exp(-t/tau))"))).toContain("letters without a value");
     expect(misfit(plot("9*(1 - exp(-x/2))"))).toBeNull();
     expect(misfit(plot("x^2 - 4*x + 3"))).toBeNull();
+  });
+});
+
+describe("angles in degrees", () => {
+  const none = async () => null;
+  it.each([
+    ["N = 49.05 \\cos(30^\\circ) = 42.48\\ \\text{N}", "49.05*cos(30)"],
+    ["F_x = 100 \\cos(60^\\circ) = 50", "100*cos(60)"],
+    ["\\theta = \\tan^{-1}(0.75) = 36.87^\\circ", "atan(0.75)"],
+    ["W_x = 5 \\cdot 9.81 \\sin(30°) = 24.53", "5*9.81*sin(30)"],
+    ["N = 49.05 \\cos(30^\\circ) = 42.48", "49.05*cos(30*pi/180)"],
+    ["N = 49.05 \\cos(30^\\circ) = 42.48", "49.05*cos(30 deg)"],
+  ])("leaves %s alone", async (latex, calc) => {
+    expect(await checkWritten(math(latex, calc), [], none)).toMatchObject({ event: { latex } });
+  });
+  it("still corrects a wrong value, in degrees", async () => {
+    expect((await checkWritten(math("N = 49.05 \\cos(30^\\circ) = 24.5", "49.05*cos(30)"), [], none)).event).toMatchObject({ latex: "N = 49.05 \\cos(30^\\circ) = 42.479" });
+  });
+  it("turns nested angles, and nothing without a degree sign", () => {
+    expect(inDegrees("2*sin(30)+cos((10+20))", "x^\\circ")).toBe("2*sin((30)*pi/180)+cos(((10+20))*pi/180)");
+    expect(inDegrees("sin(1)", "y = \\sin(1)")).toBe("sin(1)");
+  });
+  it.each(["P = 500 times 9.8 times 0.5", "P = 500 \times 9.8 \times 0.5"])("never puts the result in place of a factor: %s", async (latex) => {
+    const { event } = await checkWritten(math(latex, "500*9.8*0.5"), [], none);
+    expect((event as { latex: string }).latex).toMatch(/9\.8.*0\.5/);
+  });
+});
+
+describe("a block on a slope", () => {
+  const block = { t: "draw", id: "f", shape: "free_body", body: "block", forces: [{ label: "N", angle_deg: 90 }] } as Extract<BoardEvent, { t: "draw" }>;
+  it("takes the angle from the lesson", () => {
+    expect(onSlope(block, "a 5 kg block on a 25 degree incline")).toMatchObject({ slope_deg: 25 });
+    expect(onSlope(block, "a block on an incline of $40^\\circ$")).toMatchObject({ slope_deg: 40 });
+    expect(onSlope(block, "a block on a table")).toBe(block);
+    expect(onSlope(block, "a crate slides down a rough slope")).toMatchObject({ slope_deg: 30 });
+    expect(onSlope(block, "slope and deflection of a beam")).toBe(block);
   });
 });
