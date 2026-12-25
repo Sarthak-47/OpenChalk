@@ -55,16 +55,16 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       const kept: string[] = [];
       let state = before;
       try {
-        const { verdict, note } = await readStudent(cfg, message, before, lastSaid, req.signal);
+        const { verdict, note } = await readStudent(cfg, message, before, lastSaid, req.signal, topic);
         send({ type: "verdict", verdict });
         state = advance(before, verdict);
-        const argues = verdict !== "right" && verdict !== "teach" && objects(message);
+        const argues = verdict !== "right" && verdict !== "ahead" && verdict !== "teach" && objects(message);
         const ctx = retrieve(db, id, [topic, before.asked, message].filter(Boolean).join(" "), 4);
         const doNow = [
           interrupted && `The student interrupted you. You had said: "${interrupted.slice(-600)}". Do not repeat it.`,
           board.length > 0 && verdict !== "teach" && `On the board now (use these ids to point at them): ${board.join("; ")}.`,
           before.asked && verdict !== "teach" && `Your open question was: "${before.asked}".`,
-          note && !argues && `What is wrong with the reply: ${note}`,
+          note && !argues && (verdict === "ahead" || verdict === "aside" ? `The student's number is ${note}.` : `What is wrong with the reply: ${note}`),
           argues ? RECHECK : `Do this now: ${directive(verdict, state, mode)}`,
           verdict === "teach" && mode !== "quiz" && PLAN_LINE,
           verdict === "teach" ? "Start on a clean board with a heading." : "Do not clear the board unless you start a new part.",

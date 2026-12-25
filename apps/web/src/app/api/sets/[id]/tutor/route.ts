@@ -40,16 +40,17 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   // Changing lesson stage starts a fresh problem.
   const base = lesson && prev.lesson !== lesson ? { ...FRESH, lesson } : { ...prev, lesson };
   const cfg = getProviderConfig(db);
-  const { verdict, note } = await readStudent(cfg, message, base, lastTutor, req.signal);
+  const firstAsked = [...history].reverse().find((m) => m.role === "user" && m.content.length > 40)?.content;
+  const { verdict, note } = await readStudent(cfg, message, base, lastTutor, req.signal, firstAsked);
   const state = { ...advance(base, verdict), lesson };
   // A stage button brings its own instructions: the lesson text above has them.
-  const now = verdict === "teach" && lesson && lesson !== "worked" ? "Set the problem described in the lesson now." : verdict !== "right" && verdict !== "teach" && objects(message) ? RECHECK : directive(verdict, state, "guided");
+  const now = verdict === "teach" && lesson && lesson !== "worked" ? "Set the problem described in the lesson now." : verdict !== "right" && verdict !== "ahead" && verdict !== "teach" && objects(message) ? RECHECK : directive(verdict, state, "guided");
 
   const messages: ChatMessage[] = [
     { role: "system", content: tutorSystem({ context: ctx.text, about: ctx.text || `${message} ${lastTutor}`, lesson, level: level ? NOTE_LEVELS[level] : undefined }) },
     ...history.map((m) => ({ role: m.role as "user" | "assistant", content: m.content })),
     { role: "user", content: message },
-    { role: "system", content: [note && now !== RECHECK && `What is wrong with the student's reply: ${note}`, now].filter(Boolean).join("\n") },
+    { role: "system", content: [note && now !== RECHECK && (verdict === "ahead" || verdict === "aside" ? `The student's number is ${note}.` : `What is wrong with the student's reply: ${note}`), now].filter(Boolean).join("\n") },
   ];
   return textStream(chatStream(cfg, messages, { signal: req.signal }), (full) => {
     // Saved with its answer: a question that failed is sent again, and must not be there twice.

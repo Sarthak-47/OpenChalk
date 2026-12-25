@@ -41,7 +41,7 @@ const MODE_NAMES: Record<Mode, string> = {
 };
 
 /** What the tutor made of the answer. Said in words, not only by colour. */
-const VERDICT_WORDS: Record<string, string> = { right: "That's right.", partly: "Partly right.", wrong: "Not quite." };
+const VERDICT_WORDS: Record<string, string> = { right: "That's right.", ahead: "Right, and a step ahead.", partly: "Partly right.", wrong: "Not quite." };
 
 interface Props {
   setId: string;

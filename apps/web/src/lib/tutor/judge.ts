@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { chatJson, type ProviderConfig } from "../llm/providers";
-import { checkAnswer, numbersIn } from "../math/verify";
+import { evaluateQuantity } from "../math/units";
+import { checkAgainst, checkAnswer, closeEnough, numbersIn, readQuantity } from "../math/verify";
 import { readPlainly, type TutorState, type Verdict } from "./policy";
 
 /**
@@ -15,6 +16,56 @@ const Judged = z.object({
   verdict: z.enum(["right", "partly", "wrong", "confused", "question", "go_on", "off_topic"]),
   note: z.string().describe("If partly or wrong: the slip in the student's answer, in under 20 words. Otherwise empty"),
 });
+
+const Sums = z.object({
+  asked: z.string().describe("Calculator input, with units, that gives the true answer to the tutor's question from the values of the problem"),
+  gives: z.string().describe("Which quantity the student's number is, going by its unit and words, such as: the current. Empty if it is just the one asked for"),
+  sum: z.string().describe("Calculator input, with units, that gives the true value of THAT quantity from the values of the problem. Never use the student's number. Empty if it is the one asked for"),
+});
+
+/**
+ * Small models call a right value wrong when it answers the next question, or
+ * when they slip in the sum themselves. So the model only says what the number
+ * is and how to work it out; the calculator decides.
+ */
+export function settle(sums: { asked: string; gives: string; sum: string }, message: string, expected?: string): Reading | null {
+  const mine = numbersIn(message);
+  const unitOf = (calc: string | undefined) => {
+    try {
+      return readQuantity(calc ?? "").unit;
+    } catch {
+      return undefined;
+    }
+  };
+  /** The unit of the sum's value when the student's number is that value. */
+  const matches = (calc: string): string | null => {
+    // A sum that is only a number was not worked out from anything.
+    if (!/\d[^+*/^]*[-+*/^]/.test(calc.replace(/e-?\d+/gi, ""))) return null;
+    try {
+      // "100 people * 0.99": people are counted, not measured.
+      const q = evaluateQuantity(calc.replace(/(\d+(?:\.\d+)?)\s*%/g, "($1/100)").replace(/(?<![A-Za-z])(?!ohms?\b|kohms?\b|volts?\b|watts?\b|joules?\b|newtons?\b|litres?\b|liters?\b)[a-z]{4,}(?![A-Za-z])/g, ""));
+      if (q.value === 0) return null;
+      const bare = !q.unit && mine.length === 1 && (closeEnough(q.value, mine[0], 0.01) || (/%/.test(message) && [100, 1].some((k) => closeEnough(q.value * k, mine[0], 0.03))));
+      return bare || checkAgainst(q, message).ok ? q.unit : null;
+    } catch {
+      return null;
+    }
+  };
+  const what = sums.gives.trim().slice(0, 120);
+  const want = unitOf(expected);
+  const direct = matches(sums.asked);
+  // 1.2 mA is no resistance, whatever the model says was asked for.
+  if (direct !== null) return want !== undefined && want !== direct && expected && /\d/.test(expected) ? { verdict: "ahead", note: what || "a value from later in the problem" } : { verdict: "right", note: "" };
+  if (!what) return null;
+  const other = matches(sums.sum);
+  const unit = unitOf(message);
+  // Another quantity, and the sum for it does not confirm the number. It may be the sum that is off.
+  if (other === null) return want !== undefined && unit !== undefined && unit !== want ? { verdict: "aside", note: what } : null;
+  // "4 kN" for the left support, when it is the right one that carries 4 kN, is a mix-up. "The right one carries 4 kN" is not.
+  const named = message.replace(/[\d.]+\s*[A-Za-zµΩ%°/^]*/g, " ").split(/[^\p{L}]+/u).some((w) => w.length > 3 && what.toLowerCase().includes(w.toLowerCase()));
+  if (!named && other === (want ?? unitOf(sums.asked))) return { verdict: "wrong", note: `That is ${what}, not what was asked for.` };
+  return { verdict: "ahead", note: what };
+}
 
 export interface Reading {
   verdict: Verdict;
@@ -32,10 +83,28 @@ export function matchesExpected(expected: string | undefined, message: string): 
   return want.every((v, i) => Math.abs(got[i] - v) <= Math.max(0.02 * Math.abs(v), 0.0051));
 }
 
-export async function readStudent(cfg: ProviderConfig, message: string, state: TutorState, lastSaid: string, signal?: AbortSignal): Promise<Reading> {
+export async function readStudent(cfg: ProviderConfig, message: string, state: TutorState, lastSaid: string, signal?: AbortSignal, about = ""): Promise<Reading> {
   const plain = readPlainly(message, state);
   if (plain) return { verdict: plain, note: "" };
   if (matchesExpected(state.expected, message)) return { verdict: "right", note: "" };
+  const talk = `${about ? `The lesson is about: ${about.slice(0, 500)}\n\n` : ""}The tutor just explained: ${lastSaid.slice(-1400)}\n\nThe tutor asked: ${state.asked}`;
+  if (/\d/.test(message) && message.length < 300) {
+    try {
+      const ask = (temperature: number) =>
+        chatJson(cfg, [
+          { role: "system", content: `A student answered a tutor's question with a number, perhaps for another quantity of the same problem than the one asked for. Say which quantity it is, and write the sums for a calculator. Percentages as decimals. Sums hold only numbers with units and + - * / ^ ( ), no names: "12 V / (4 kohm + 6 kohm)", "12 kN * 2 m / (6 m)". The student may be wrong: write the correct sum, whatever number the student gave.` },
+          { role: "user", content: `${talk}\n\nThe student replied: ${message}` },
+        ], Sums, { think: false, signal, temperature, maxTokens: 300 });
+      const settled = settle(await ask(0), message, state.expected);
+      if (settled?.verdict === "aside") {
+        const again = settle(await ask(0.6), message, state.expected);
+        return again?.verdict === "ahead" ? again : settled;
+      }
+      if (settled) return settled;
+    } catch (e) {
+      if (signal?.aborted) throw e;
+    }
+  }
   try {
     const j = await chatJson(
       cfg,
@@ -47,7 +116,7 @@ right = answers the question correctly. partly = correct but incomplete, or one 
         },
         {
           role: "user",
-          content: `The tutor just explained: ${lastSaid.slice(-900)}\n\nThe tutor asked: ${state.asked}\n${state.expected ? `The tutor's expected answer (check it, it may be wrong): ${state.expected}\n` : ""}\nThe student replied: ${message}`,
+          content: `${talk}\n${state.expected ? `The tutor's expected answer (check it, it may be wrong): ${state.expected}\n` : ""}\nThe student replied: ${message}`,
         },
       ],
       Judged,

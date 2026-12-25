@@ -12,7 +12,7 @@ export const MODES = ["guided", "explain", "quiz"] as const;
 export type Mode = (typeof MODES)[number];
 
 /** What the student's message was. */
-export const VERDICTS = ["teach", "right", "partly", "wrong", "confused", "hint", "show_me", "next_step", "question", "go_on", "off_topic"] as const;
+export const VERDICTS = ["teach", "right", "ahead", "aside", "partly", "wrong", "confused", "hint", "show_me", "next_step", "question", "go_on", "off_topic"] as const;
 export type Verdict = (typeof VERDICTS)[number];
 
 export interface TutorState {
@@ -77,6 +77,10 @@ export function directive(v: Verdict, s: TutorState, mode: Mode): string {
         : `Teach this now; the student has not been taught it yet, so do not start with a question. Say what it is and why it matters in one or two sentences, then work the first example step by step with real numbers, explaining why each step is done. ${end}`;
     case "right":
       return `The student's answer is RIGHT. Say so in one short sentence that names what they did. ${mode === "quiz" ? "Then ask the next, slightly harder question." : `${onward} ${end}`}`;
+    case "ahead":
+      return `The student's number is RIGHT, but it belongs to a later question than the one you asked. Say it is right and name what it is, say in one sentence how your question leads to it, and do not ask that question again. ${mode === "quiz" ? "Then ask the next, slightly harder question." : `${onward} ${end}`}`;
+    case "aside":
+      return `The student gave a value for something you have not asked for yet. Do not call it right or wrong. Say that it is a different quantity and name it, then lead them back to your open question${s.asked ? `: "${s.asked}"` : ""} as the step that will confirm it.`;
     case "go_on":
       return `The student is ready to continue. ${mode === "quiz" ? "Ask the next question." : `${onward} ${end}`}`;
     case "partly":
@@ -109,6 +113,7 @@ export function advance(s: TutorState, v: Verdict): TutorState {
     case "teach":
       return { ...FRESH };
     case "right":
+    case "ahead":
     case "go_on":
       return { ...s, tries: 0, step: s.step + 1 };
     case "wrong":
