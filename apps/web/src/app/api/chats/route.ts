@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { boardOf, CHAT_TYPES, createChat, listChats, pickSubject } from "@/lib/chats";
+import { boardOf, CHAT_TYPES, createChat, fileQuestion, listChats } from "@/lib/chats";
 import { studentNow } from "@/lib/clock";
 import { createStudySet, getArtifact, getDb, getStudySet, listStudySets } from "@/lib/db";
 import { WEBSITE } from "@/lib/edition";
@@ -42,6 +42,6 @@ export async function POST(req: Request) {
   const { setId, ...chat } = body.data;
   const db = getDb();
   if (setId && !getStudySet(db, setId)) return jsonError("Subject not found.", 404);
-  const chosen = setId ?? pickSubject(db, chat.ask ?? chat.title ?? "") ?? createStudySet(db, "My questions").id;
+  const chosen = setId ?? (await fileQuestion(db, getProviderConfig(db), chat.ask ?? chat.title ?? "", { signal: AbortSignal.any([req.signal, AbortSignal.timeout(12_000)]) })) ?? createStudySet(db, "My questions").id;
   return Response.json({ ...createChat(db, chosen, chat), subject: getStudySet(db, chosen)!.title });
 }

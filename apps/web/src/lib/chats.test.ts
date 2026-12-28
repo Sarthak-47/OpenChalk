@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { DatabaseSync } from "node:sqlite";
-import { boardOf, BOARDS, createChat, deleteChat, editChat, getChat, listChats, moveChat, nameFrom, pickSubject, settleChats } from "./chats";
+import { boardOf, BOARDS, createChat, deleteChat, editChat, fileQuestion, getChat, listChats, moveChat, nameFrom, pickSubject, settleChats } from "./chats";
 import { addSource, addTutorMessage, createStudySet, deleteSource, getArtifact, openDb, saveArtifact, tutorThread } from "./db";
 import { getImage } from "./occlusion";
 import { decksOf, dropLostFiles, fileId, getSource, keepFile, loadSlides, pageTexts, saveSlides } from "./slides";
@@ -58,10 +58,26 @@ describe("chats", () => {
   });
 
   it("files a question under the subject it is about", () => {
-    expect(pickSubject(db, "Why is the bending moment largest in the middle of beams?")).toBe(beams);
-    expect(pickSubject(db, "What limits the efficiency of a Carnot engine?")).toBe(heat);
+    expect(pickSubject(db, "Why is the bending moment largest in the middle of beams?")).toEqual({ id: beams, sure: true });
+    expect(pickSubject(db, "What limits the efficiency of a Carnot engine?")).toEqual({ id: heat, sure: true });
     createChat(db, heat, { type: "chat", ask: "Anything" });
-    expect(pickSubject(db, "zzz qqq")).toBe(heat);
+    expect(pickSubject(db, "zzz qqq")).toEqual({ id: heat, sure: false });
+    createChat(db, beams, { type: "chat", ask: "Mohr circle" });
+    expect(pickSubject(db, "Draw a Mohr circle")).toEqual({ id: beams, sure: false });
+  });
+
+  it("asks the AI only when no words match, and does without it when it fails", async () => {
+    const cfg = { provider: "ollama", model: "m" } as const;
+    let calls = 0;
+    const says = (content: string) => (async () => (calls++, new Response(`${JSON.stringify({ message: { content }, done_reason: "stop" })}\n`))) as unknown as typeof fetch;
+    // Newest first: 1 is Thermodynamics, 2 is Mechanics of Materials.
+    expect(await fileQuestion(db, cfg, "What is a Mohr circle?", { fetchImpl: says('{"subject":2}') })).toBe(beams);
+    expect(calls).toBe(1);
+    expect(await fileQuestion(db, cfg, "The bending moment again", { fetchImpl: says('{"subject":1}') })).toBe(beams);
+    expect(calls).toBe(1);
+    const none = (async () => { throw new Error("off"); }) as unknown as typeof fetch;
+    createChat(db, heat, { type: "chat", ask: "Anything" });
+    expect(await fileQuestion(db, cfg, "What is a Mohr circle?", { fetchImpl: none })).toBe(heat);
   });
 
   it("gives each subject a board of its own", () => {

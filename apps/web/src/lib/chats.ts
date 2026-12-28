@@ -1,7 +1,9 @@
 import type { DatabaseSync } from "node:sqlite";
+import { z } from "zod";
 import { readable } from "./tutor/session";
 import { transaction, type Db } from "./db/types";
 import { getArtifact, saveArtifact, searchChunks } from "./db";
+import { chatJson, type CallOpts, type ProviderConfig } from "./llm/providers";
 
 /**
  * The chats in the menu. A chat is a thread of tutor messages and a small
@@ -178,25 +180,53 @@ const stem = (w: string) => w.replace(/(?:ations?|ings?|ers?|ies|ed|es|s)$/, "")
  * The subject whose name, chats and material share the most words with the
  * question. Rare words count for more, so "beam" decides and "load" does not.
  */
-export function pickSubject(db: DatabaseSync, question: string): string | null {
+export function pickSubject(db: DatabaseSync, question: string): { id: string; sure: boolean } | null {
   const sets = db.prepare("SELECT id, title, COALESCE(subject, '') AS subject FROM study_sets ORDER BY created_at DESC, rowid DESC").all() as { id: string; title: string; subject: string }[];
-  if (sets.length < 2) return sets[0]?.id ?? null;
+  if (sets.length < 2) return sets[0] ? { id: sets[0].id, sure: true } : null;
   const words = wordsOf(question);
   const score = new Map(sets.map((s) => [s.id, 0]));
   const chats = listChats(db);
+  /** Subjects whose name or material has a word of it. An earlier chat proves less: it may have been filed wrongly. */
+  const known = new Set<string>();
   const names = new Map(sets.map((s) => [s.id, new Set(wordsOf(`${s.title} ${s.subject}`).map(stem))]));
   const asked = new Map(sets.map((s) => [s.id, new Set(chats.filter((c) => c.setId === s.id).flatMap((c) => wordsOf(c.title)).map(stem))]));
   for (const w of words) {
     const inMaterial = sets.filter((s) => searchChunks(db, s.id, w, 1).length > 0);
+    for (const s of inMaterial) known.add(s.id);
     for (const s of inMaterial) score.set(s.id, score.get(s.id)! + (1 - (inMaterial.length - 1) / sets.length) * 2);
     for (const s of sets) {
-      if (names.get(s.id)!.has(stem(w))) score.set(s.id, score.get(s.id)! + 3);
+      if (names.get(s.id)!.has(stem(w))) {
+        known.add(s.id);
+        score.set(s.id, score.get(s.id)! + 3);
+      }
       if (asked.get(s.id)!.has(stem(w))) score.set(s.id, score.get(s.id)! + 1);
     }
   }
   const [best, points] = [...score].sort((a, b) => b[1] - a[1])[0];
   // Nothing in common with any subject: the one in use.
-  return points > 0 ? best : (chats[0]?.setId ?? sets[0].id);
+  return points > 0 ? { id: best, sure: known.has(best) } : { id: chats[0]?.setId ?? sets[0].id, sure: false };
+}
+
+/** For a question that shares no words with any subject: the AI knows that Carnot is thermodynamics. */
+export async function fileQuestion(db: DatabaseSync, cfg: ProviderConfig, question: string, opts: CallOpts = {}): Promise<string | null> {
+  const guess = pickSubject(db, question);
+  if (!guess || guess.sure || !question.trim()) return guess?.id ?? null;
+  const sets = db.prepare("SELECT id, title, COALESCE(subject, '') AS subject FROM study_sets ORDER BY created_at DESC, rowid DESC").all() as { id: string; title: string; subject: string }[];
+  try {
+    const { subject } = await chatJson(
+      cfg,
+      [
+        { role: "system", content: "Say which of a student's subjects a question belongs to. Answer with its number, or 0 if it fits none of them." },
+        { role: "user", content: `${sets.map((s, i) => `${i + 1}. ${s.title}${s.subject ? ` (${s.subject})` : ""}`).join("\n")}\n\nQuestion: ${question.slice(0, 1000)}` },
+      ],
+      z.object({ subject: z.number().int().min(0).max(sets.length) }),
+      { think: false, temperature: 0, maxTokens: 40, ...opts },
+    );
+    return sets[subject - 1]?.id ?? guess.id;
+  } catch {
+    // No AI, or a slow one. The chat can be moved.
+    return guess.id;
+  }
 }
 
 /** The board colour of each subject, by the order they were made in. */
