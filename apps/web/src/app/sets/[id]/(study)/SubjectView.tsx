@@ -31,64 +31,56 @@ function why(task: PlanTask, today: SetToday): string {
   return `${t && t.weak > 0 ? `${t.weak} of your ${t.cards} cards on it ${t.weak === 1 ? "is" : "are"} not solid yet. ` : ""}${WHY[task.kind]}`;
 }
 
-export function TodayView({ today, peek }: { today: SetToday; peek: Peek }) {
+export function SubjectView({ today, peek }: { today: SetToday; peek: Peek }) {
   const tasks = today.tasks.map((task) => ({ setId: today.id, date: today.date, task }));
   const { open } = useDone(tasks);
   const next = open[0];
   const rest = tasks.filter((t) => t !== next);
 
+  const days = today.daysLeft;
   return (
     <>
       <section className={`next ${next && peek ? "" : "solo"}`}>
-        {next ? (
-          <>
-            <div className="next-text">
-              <h2>{next.task.title}</h2>
-              <p>{why(next.task, today)}</p>
+        <div className="next-text">
+          <h2>{days === null ? (next ? "Next up" : "Done for today") : days === 0 ? "Exam today" : `Exam in ${days} day${days === 1 ? "" : "s"}`}</h2>
+          {next ? (
+            <>
+              <p>{next.task.title}. {why(next.task, today)}</p>
               <div className="row">
-                <Link className="btn primary" href={taskHref(next)}><Icon name="play" /> Start, {next.task.minutes} min</Link>
+                <Link className="btn go" href={taskHref(next)}><Icon name="play" /> Start, {next.task.minutes} min</Link>
                 <FocusButton task={next} />
               </div>
-            </div>
-            {peek && (
-              <div className="peek">
-                {peek.kind === "formula" ? <><Md text={`$$${peek.latex}$$`} /><small>{peek.name}</small></> : <Md className="front" text={peek.front} />}
-              </div>
-            )}
-          </>
-        ) : (
-          <div className="next-text">
-            <h2>Done for today</h2>
-            <p>Everything planned for today is done. Stop here, or pick anything from the menu to get ahead.</p>
+            </>
+          ) : (
+            <p style={{ marginBottom: 0 }}>Everything planned for today is done. Stop here, or pick anything below to get ahead.</p>
+          )}
+        </div>
+        {next && peek && (
+          <div className="peek">
+            {peek.kind === "formula" ? <><Md text={`$$${peek.latex}$$`} /><small>{peek.name}</small></> : <Md className="front" text={peek.front} />}
           </div>
         )}
       </section>
-      <div className="two">
+      {rest.length > 0 && (
         <section>
-          <h2>What you know</h2>
-          {today.topics.length === 0 ? (
-            <p className="muted">Nothing to show yet. Topics appear here once you keep some flashcards, with how many you remember.</p>
-          ) : (
-            <>
-              <ul className="topics">
-                {today.topics.slice(0, 8).map((t) => (
-                  <li key={t.topic}>
-                    <span>{t.topic}</span>
-                    <Meter done={t.cards - t.weak} total={t.cards} label={`${t.cards - t.weak} of ${t.cards} remembered`} />
-                  </li>
-                ))}
-              </ul>
-              <p className="small muted">Flashcards you remember, out of those in your deck.</p>
-            </>
-          )}
+          <h2>{next ? "Also today" : "Done today"}</h2>
+          <TaskList tasks={rest} />
         </section>
-        {rest.length > 0 && (
-          <section>
-            <h2>{next ? "Also today" : "Done today"}</h2>
-            <TaskList tasks={rest} />
-          </section>
-        )}
-      </div>
+      )}
+      {today.topics.length > 0 && (
+        <details style={{ marginTop: 22 }}>
+          <summary>What you know so far</summary>
+          <ul className="topics" style={{ marginTop: 10 }}>
+            {today.topics.slice(0, 8).map((t) => (
+              <li key={t.topic}>
+                <span>{t.topic}</span>
+                <Meter done={t.cards - t.weak} total={t.cards} label={`${t.cards - t.weak} of ${t.cards} remembered`} />
+              </li>
+            ))}
+          </ul>
+          <p className="small muted">Flashcards you remember, out of those in your deck.</p>
+        </details>
+      )}
     </>
   );
 }

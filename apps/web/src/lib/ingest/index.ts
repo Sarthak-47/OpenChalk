@@ -4,6 +4,7 @@ import { addSource, type Source } from "../db";
 import { chat, type ProviderConfig } from "../llm/providers";
 import { cancelSignal } from "../llm/cancel";
 import { transcribeRecording } from "../math/engine";
+import { keepFile } from "../slides";
 import { chunkSegments, type Segment } from "./chunk";
 import { detectKind, extract, extractPlainText } from "./extract";
 
@@ -115,6 +116,7 @@ export async function ingestFile(
   if (chunks.length === 0) throw new Error(`${file.name}: no readable text found.`);
   progress(`Indexing ${chunks.length} passages from ${file.name}…`);
   const src = addSource(db, setId, kind, file.name, chunks);
+  keepFile(db, setId, src.id, file.name, file.bytes);
   return { ...src, chunks: chunks.length };
 }
 

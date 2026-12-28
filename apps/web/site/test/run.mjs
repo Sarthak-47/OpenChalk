@@ -72,7 +72,7 @@ async function run(browser, seen) {
     ok("the first screen offers no demo and no example text", await t.eval(() => !/demo/i.test(document.body.innerText) && !document.querySelector("[placeholder]")));
     const made = (await api(t, "/api/demo", {})).body.id;
     await t.eval((x) => location.assign(new URL(`/sets/${x}`, location.origin)), made);
-    await t.until(() => location.pathname.startsWith("/sets/") && document.querySelector(".side") && document.querySelector("h1"));
+    await t.until(() => location.pathname.startsWith("/sets/") && document.querySelector(".sb") && document.querySelector("h1"));
     id = (await t.eval(() => location.pathname)).split("/")[2];
     ok("the ready-made subject opens", id?.length === 36);
     ok("a bad request gets the app's own answer", (await api(t, "/api/sets", { title: "" })).status === 400);
@@ -172,9 +172,20 @@ async function run(browser, seen) {
     }
     const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
     await api(t, `/api/sets/${id}/cards/occlusion`, { title: "Pic", image: `data:image/png;base64,${png}`, boxes: [{ x: 0, y: 0, w: 0.5, h: 0.5, label: "A" }] });
-    const [image] = await sql(t, "SELECT id, length(data) n FROM images");
+    const [image] = await sql(t, "SELECT id, length(data) n FROM images WHERE id NOT LIKE 'file-%'");
     const got = await t.eval((u) => fetch(u).then(async (r) => [r.headers.get("content-type"), (await r.blob()).size]), `/api/images/${image.id}`);
     ok("a picture card keeps its picture", got[0] === "image/png" && got[1] === image.n, got);
+    const [pdf] = await sql(t, "SELECT id FROM sources WHERE name = 'a.pdf'");
+    const chat = (await api(t, "/api/chats", { setId: id, type: "slide", title: "Slides", source: pdf.id })).body;
+    t.logs.length = 0;
+    await t.go(`${SITE}/sets/${id}/chat/${chat.thread}`);
+    const drawn = await t.until(() => {
+      const c = document.querySelector(".sheet canvas");
+      if (!c || !document.querySelector(".tutor-pen")) return false;
+      const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+      return d.some((v, i) => i % 4 === 0 && v < 100);
+    }).catch(() => false);
+    ok("the pages of a PDF are drawn as they are", Boolean(drawn), t.logs.slice(0, 5));
   });
 
   await part("AI", async () => {

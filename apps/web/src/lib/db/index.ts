@@ -292,6 +292,7 @@ export function listSources(db: DatabaseSync, setId: string): (Source & { chunks
 
 export function deleteSource(db: DatabaseSync, srcId: string): void {
   db.prepare("DELETE FROM chunks_fts WHERE chunk_id IN (SELECT id FROM chunks WHERE source_id = ?)").run(srcId);
+  db.prepare("DELETE FROM images WHERE id = ?").run(`file-${srcId}`);
   db.prepare("DELETE FROM sources WHERE id = ?").run(srcId);
 }
 

@@ -108,6 +108,8 @@ export interface BoardApi {
   clear: () => void;
   /** Milliseconds until the pen finishes everything queued. */
   busyFor: () => number;
+  /** Put things on the board at once, without the pen: an answer from before, or for a student who wants no motion. */
+  still: (on: boolean) => void;
 }
 
 /** What the student has drawn over the board. It stays with its page. */
@@ -127,6 +129,7 @@ type PageInk = InkStroke & { page: number };
 export function useBoard() {
   const layout = useRef(new BoardLayout());
   const penFree = useRef(0);
+  const atOnce = useRef(false);
   const [allItems, setItems] = useState<Item[]>([]);
   const [allMarks, setMarks] = useState<Mark[]>([]);
   const [allInk, setInkState] = useState<PageInk[]>([]);
@@ -175,6 +178,9 @@ export function useBoard() {
 
   const api: BoardApi = useMemo(
     () => ({
+      still(on) {
+        atOnce.current = on;
+      },
       draw(d) {
         if (placed.current.has(d.id)) return;
         const page = () => layout.current.page;
@@ -189,7 +195,7 @@ export function useBoard() {
             w: Math.abs(ends[0][0] - ends[1][0]),
             h: Math.abs(ends[0][1] - ends[1][1]),
           };
-          const dur = durationOf(d, 0);
+          const dur = atOnce.current ? 1 : durationOf(d, 0);
           const item: Item = { id: d.id, page: page(), draw: d, rect, start: schedule(dur), dur, ends };
           placed.current.set(item.id, item);
           setItems((xs) => [...xs, item]);
@@ -198,7 +204,7 @@ export function useBoard() {
         const { size, symbols } = measure(d);
         const title = [...placed.current.values()].find((i) => i.draw.shape === "heading");
         let { rect, newPage } = layout.current.place(d, size);
-        const dur = durationOf(d, symbols);
+        const dur = atOnce.current ? 1 : durationOf(d, symbols);
         const start = schedule(dur);
         const added: Item[] = [];
         if (newPage) {
@@ -225,7 +231,7 @@ export function useBoard() {
           setItems((xs) => xs.map((x) => (x.id === target.id && x.page === target.page ? { ...x, erased: true } : x)));
           return;
         }
-        const dur = 700;
+        const dur = atOnce.current ? 1 : 700;
         const start = schedule(dur);
         setMarks((ms) => [...ms, { id: `${a.target}-${a.op}-${ms.length}`, page: target.page, target: a.target, op: a.op, rect: target.rect, start, dur }]);
       },

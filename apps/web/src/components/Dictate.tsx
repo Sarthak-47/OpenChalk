@@ -7,7 +7,7 @@ import { browserSttAvailable, listenOnce, Mic } from "@/lib/live/mic";
 const noSubscribe = () => () => {};
 
 /** Speak instead of typing. Each finished sentence is handed over as text. */
-export function Dictate({ local, onText, disabled }: { /** Speech-to-text runs on this computer. */ local: boolean; onText: (t: string) => void; disabled?: boolean }) {
+export function Dictate({ local, onText, disabled, bare = false }: { /** Only the picture of a microphone. */ bare?: boolean; /** Speech-to-text runs on this computer. */ local: boolean; onText: (t: string) => void; disabled?: boolean }) {
   const browser = useSyncExternalStore(noSubscribe, browserSttAvailable, () => false);
   const [on, setOn] = useState(false);
   const [error, setError] = useState("");
@@ -53,6 +53,8 @@ export function Dictate({ local, onText, disabled }: { /** Speech-to-text runs o
       <button
         type="button"
         className={`mic ${on ? "on" : ""}`}
+        aria-label={bare ? (on ? "Stop listening" : "Speak your question") : undefined}
+        title={bare ? "Speak your question" : undefined}
         disabled={disabled}
         onClick={() => {
           if (!on) return void start();
@@ -61,7 +63,7 @@ export function Dictate({ local, onText, disabled }: { /** Speech-to-text runs o
           setOn(false);
         }}
       >
-        <Icon name="mic" /> {on ? "Stop" : "Speak"}
+        <Icon name="mic" /> {(on || !bare) && (on ? "Stop" : "Speak")}
       </button>
       {error && <span className="small bad-text">{error}</span>}
     </>

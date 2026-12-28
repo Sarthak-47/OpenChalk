@@ -3,7 +3,9 @@ import { getDb, getSetting, setSetting } from "@/lib/db";
 import { keepCopy } from "@/lib/db/connect";
 import { refuse } from "@/lib/guard";
 import { jsonError } from "@/lib/http";
+import { settleChats } from "@/lib/chats";
 import { mergeRows } from "@/lib/merge";
+import { dropLostFiles } from "@/lib/slides";
 
 /** A short made-up name for this copy of the library. It says nothing about the computer. */
 function deviceName(db: ReturnType<typeof getDb>): string {
@@ -43,6 +45,8 @@ export async function POST(req: Request) {
     const db = getDb();
     if (db.prepare("SELECT 1 FROM study_sets LIMIT 1").get()) keepCopy(db, "before-restore");
     const { added, deletedHere, older, rescheduled, skipped } = mergeRows(db, rows, { bringBack });
+    settleChats(db);
+    dropLostFiles(db);
     return Response.json({ createdAt: header.createdAt, added, deletedHere, older, rescheduled, skipped: skipped + unusable });
   } catch (e) {
     if (e instanceof BadBackup) return jsonError(e.message);

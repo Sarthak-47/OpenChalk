@@ -2,7 +2,9 @@ import { Component, startTransition, useEffect, useState, type ReactNode } from 
 import { createRoot } from "react-dom/client";
 import ErrorPage from "@/app/error";
 import { FocusBar } from "@/components/FocusBar";
+import { Sidebar } from "@/components/Sidebar";
 import { Theme } from "@/components/Theme";
+import { Toasts } from "@/components/Toast";
 import "katex/dist/katex.min.css";
 import "@/app/globals.css";
 import "./fonts.css";
@@ -83,7 +85,13 @@ function App() {
           <button onClick={() => location.reload()}>Reload</button>
         </div>
       )}
-      <Catch on={view}>{view.error ? <ErrorPage error={view.error} reset={() => nav.go(nav.href, "refresh")} /> : (draw(view.tree) as ReactNode)}</Catch>
+      <div className="app">
+        <Sidebar />
+        <div className="stage">
+          <Catch on={view}>{view.error ? <ErrorPage error={view.error} reset={() => nav.go(nav.href, "refresh")} /> : (draw(view.tree) as ReactNode)}</Catch>
+        </div>
+      </div>
+      <Toasts />
     </>
   );
 }

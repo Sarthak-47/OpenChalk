@@ -1,19 +1,21 @@
 import Link from "next/link";
-import { Brand } from "@/components/Brand";
 import { Icon } from "@/components/Icon";
-import { WEBSITE } from "@/lib/edition";
+import { CopyReminder } from "@/components/KeepSafe";
+import { RestoreBackup } from "@/components/RestoreBackup";
+import { TopBar } from "@/components/TopBar";
 import { studentNow } from "@/lib/clock";
 import { getDb, listStudySets } from "@/lib/db";
+import { WEBSITE } from "@/lib/edition";
 import { listOllamaModels, PROVIDERS, type ProviderConfig } from "@/lib/llm/providers";
+import { engineHealth } from "@/lib/math/engine";
 import { getProviderConfig } from "@/lib/settings";
 import { byUrgency, homeTasks, todayFor, weekAhead, type SetToday } from "@/lib/today";
 import { DayBoard } from "./DayBoard";
-import { WeekAhead } from "./WeekAhead";
 import { ImportSet } from "./ImportSet";
 import { ModelSetup } from "./ModelSetup";
-import { CopyReminder } from "@/components/KeepSafe";
-import { RestoreBackup } from "@/components/RestoreBackup";
 import { NewSetForm } from "./NewSetForm";
+import { StartChat } from "./StartChat";
+import { WeekAhead } from "./WeekAhead";
 
 export const dynamic = "force-dynamic";
 
@@ -37,58 +39,46 @@ async function modelProblem(cfg: ProviderConfig): Promise<string | null> {
 export default async function Home() {
   const db = getDb();
   const cfg = getProviderConfig(db);
-  const [now, problem] = await Promise.all([studentNow(), modelProblem(cfg)]);
+  const [now, problem, engine] = await Promise.all([studentNow(), modelProblem(cfg), engineHealth()]);
   const sets = byUrgency(listStudySets(db).map((s) => todayFor(db, s, now)));
-  const tasks = homeTasks(sets).map(({ set, task }) => ({ setId: set.id, date: set.date, task, note: sets.length > 1 ? set.title : undefined }));
+  const setup = problem && <ModelSetup problem={problem} local={!WEBSITE && cfg.provider === "ollama"} />;
 
+  if (sets.length === 0)
+    return (
+      <>
+        <TopBar title="OpenChalk" heading={false} />
+        <main className="start" id="main" tabIndex={-1}>
+          <h1>Start with one subject</h1>
+          <p className="lead">
+            Add your lecture notes, slides and past papers. OpenChalk explains them on a board, goes through your slides with you, marks your
+            working line by line, and turns it all into notes, flashcards and mock papers.
+          </p>
+          <div className="first">
+            <NewSetForm first />
+            {setup}
+            <div className="row"><ImportSet /><RestoreBackup label="Bring your work back" /></div>
+          </div>
+        </main>
+      </>
+    );
+
+  const tasks = homeTasks(sets).map(({ set, task }) => ({ setId: set.id, date: set.date, task, note: sets.length > 1 ? set.title : undefined }));
   return (
-    <main className="home">
-      <section className="home-day">
-        <Brand />
-        {sets.length > 0 ? (
-          <DayBoard
-            weekday={now.toLocaleDateString("en", { weekday: "long" })}
-            tasks={tasks}
-            lead={lead(sets[0], sets.length > 1)}
-            fiveFor={sets.find((s) => s.hasSources)?.id ?? null}
-          />
-        ) : (
-          <>
-            <h1>Start with one subject</h1>
-            <p className="lead">
-              Add your lecture notes, slides and past papers. OpenChalk turns them into cited notes, flashcards, solved problems, mock
-              papers and a tutor that works through it with you on a board.
-            </p>
-          </>
-        )}
-      </section>
-      <section className="home-sets">
-        <h2>{sets.length > 0 ? "Your subjects" : "Start your first subject"}</h2>
-        <ul className="subjects">
-          {sets.map((s) => (
-            <li key={s.id}>
-              <Link href={`/sets/${s.id}`}>
-                <b>{s.title}</b>
-                <span className={`when ${s.daysLeft !== null && s.daysLeft <= 7 ? "soon" : ""}`}>{s.daysLeft === null ? "No exam date" : `Exam ${inDays(s.daysLeft)}`}</span>
-                <span>
-                  {s.subject && `${s.subject}, `}
-                  {!s.hasSources ? "no material yet" : s.due > 0 ? `${s.due} card${s.due === 1 ? "" : "s"} due` : "no cards due"}
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-        {problem && <ModelSetup problem={problem} local={!WEBSITE && cfg.provider === "ollama"} />}
+    <>
+      <TopBar title="New chat" heading={false} />
+      <main className="start" id="main" tabIndex={-1}>
+        <h1>What are you stuck on?</h1>
+        <StartChat subjects={sets.map(({ id, title }) => ({ id, title }))} stt={engine.stt} hint="Ask anything, or add a photo of the problem" />
+        {setup && <div style={{ marginTop: 20 }}>{setup}</div>}
         <CopyReminder />
-        <NewSetForm first={sets.length === 0} />
-        <ImportSet />
-        {sets.length === 0 && <RestoreBackup label="Bring your work back" />}
+        <DayBoard tasks={tasks} lead={lead(sets[0], sets.length > 1)} fiveFor={sets.find((s) => s.hasSources)?.id ?? null} />
         <WeekAhead days={weekAhead(sets)} />
-        <div className="home-foot small">
-          <span className="muted">{WEBSITE && problem ? "" : `${PROVIDERS[cfg.provider].label}, ${cfg.model}`}</span>
-          <Link href="/settings" className="btn ghost"><Icon name="gear" /> Settings</Link>
+        <div className="set-up">
+          <NewSetForm first={false} />
+          <ImportSet />
         </div>
-      </section>
-    </main>
+        <p className="small muted" style={{ marginTop: 28 }}>{WEBSITE && problem ? "" : `Answers come from ${PROVIDERS[cfg.provider].label}, ${cfg.model}. `}<Link href="/settings"><Icon name="gear" /> Settings</Link></p>
+      </main>
+    </>
   );
 }

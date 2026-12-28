@@ -1,8 +1,7 @@
 "use client";
 
+import { TopBar } from "@/components/TopBar";
 import { useEffect, useState } from "react";
-import Link from "next/link";
-import { Icon } from "@/components/Icon";
 import { ThemeChoice } from "@/components/Theme";
 import { OllamaSetup } from "./OllamaSetup";
 import { VoiceSetup } from "./VoiceSetup";
@@ -76,8 +75,9 @@ export default function SettingsPage() {
   if (!data) return <main className="page"><span className="spinner" /></main>;
 
   return (
-    <main className="page">
-      <Link className="btn ghost" style={{ marginLeft: -12 }} href="/"><Icon name="back" /> Home</Link>
+    <>
+    <TopBar title="OpenChalk" heading={false} />
+    <main className="page" id="main" tabIndex={-1} style={{ paddingTop: 10 }}>
       <h1 style={{ marginTop: 18 }}>Settings</h1>
       <p className="muted">
         Your subjects, results and keys are kept {HERE}. OpenChalk has no server of its own and never sees them.
@@ -238,5 +238,6 @@ export default function SettingsPage() {
         {!data.engine.ok && <p className="small muted">Start it from <code>services/engine</code>. The README shows how.</p>}
       </section>}
     </main>
+    </>
   );
 }

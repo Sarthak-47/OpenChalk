@@ -59,7 +59,7 @@ export interface Rendered {
 /** Run a page and the layouts around it. */
 export async function render(href: string): Promise<Rendered> {
   const url = new URL(href, self.location.origin);
-  if (/^\/sets\/[^/]+\/(solve|live|quiz)$/.test(url.pathname)) preloadMaths();
+  if (/^\/sets\/[^/]+\/(solve|live|quiz|chat\/[^/]+)$/.test(url.pathname)) preloadMaths();
   const hit = find(views, url.pathname);
   const notFound = (): Rendered => ({ tree: null, title: "Not found · OpenChalk" });
   const lost = async () => ({ ...notFound(), tree: await flatten(createElement(Object.values(missing)[0].default as () => ReactNode)) });

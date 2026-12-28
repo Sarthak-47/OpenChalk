@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
+import { boardOf } from "@/lib/chats";
 import { getDb, getStudySet } from "@/lib/db";
-import { SetNav } from "./SetNav";
+import { StudyBar } from "./StudyBar";
 
 export const dynamic = "force-dynamic";
 
@@ -13,13 +14,13 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 
 export default async function SetLayout({ children, params }: { children: ReactNode; params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const set = getStudySet(getDb(), id);
+  const db = getDb();
+  const set = getStudySet(db, id);
   if (!set) notFound();
   return (
-    <div className="shell">
-      <a className="skip" href="#main">Skip to the page</a>
-      <SetNav id={id} title={set.title} />
-      <main className="main" id="main" tabIndex={-1}>{children}</main>
-    </div>
+    <>
+      <StudyBar id={id} title={set.title} />
+      <main className="main" id="main" tabIndex={-1} style={{ "--slate": boardOf(db, id) } as CSSProperties}>{children}</main>
+    </>
   );
 }

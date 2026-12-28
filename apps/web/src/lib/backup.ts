@@ -12,7 +12,7 @@ import { SCHEMA_VERSION, stableId } from "./db/migrate";
  */
 
 export const FORMAT = 1;
-export const LIMITS = { packed: 300_000_000, unpacked: 600_000_000, line: 25_000_000, rows: 2_000_000 };
+export const LIMITS = { packed: 300_000_000, unpacked: 600_000_000, line: 29_000_000, rows: 2_000_000 };
 
 const id = z.string().regex(/^[\w:.-]{1,100}$/);
 const line = z.string().max(2_000);
@@ -63,14 +63,14 @@ function usable(kind: string, json: string): boolean {
   const shape = Object.hasOwn(SHAPES, kind) ? SHAPES[kind] : null;
   return !shape || shape.safeParse(JSON.parse(json)).success;
 }
-const KIND = /^(notes|formulas|quiz|mindmap|podcast|exammap|exam|test|mock|teach|(tutor|summary):[\w:.-]{1,80})$/;
+const KIND = /^(notes|formulas|quiz|mindmap|podcast|exammap|exam|test|mock|teach|(tutor|summary|chat|work|slide):[\w:.-]{1,80})$/;
 
 export const ROWS = {
   deletions: z.object({ kind: z.enum(["study_sets", "sources"]), id, deleted_at: time }),
   study_sets: z.object({ id, title: z.string().min(1).max(500), subject: line.nullable(), created_at: time, updated_at: time }),
   sources: z.object({ id, study_set_id: id, kind: line, name: line, status: line, error: line.nullable(), is_paper: z.number().int().min(0).max(1), created_at: time }),
   chunks: z.object({ id, source_id: id, study_set_id: id, ord: z.number().int().min(0), locator: line, text }),
-  images: z.object({ id, study_set_id: id, mime: z.enum(["image/jpeg", "image/png", "image/webp"]), data: z.base64().max(20_000_000) }),
+  images: z.object({ id, study_set_id: id, mime: z.enum(["image/jpeg", "image/png", "image/webp", "application/pdf"]), data: z.base64().max(28_000_000) }),
   artifacts: z.object({ study_set_id: id, kind: z.string().regex(KIND), json: json(Artifact, 10_000_000), updated_at: time }),
   cards: z.object({
     id, study_set_id: id, kind: z.enum(["basic", "cloze", "derivation", "occlusion"]), front: text, back: text,

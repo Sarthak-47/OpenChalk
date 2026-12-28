@@ -29,7 +29,7 @@ export function licenses() {
   for (const f of readdirSync(inside, { recursive: true })) {
     if (/(^|[\\/])licen[cs]e(\.\w+)?$/i.test(f)) texts.set(`${path.dirname(f).replaceAll("\\", "/")}, inside next`, readFileSync(path.join(inside, f), "utf8").trim());
   }
-  texts.set("Kalam and Schibsted Grotesk fonts (OFL-1.1)", readFileSync(path.join(import.meta.dirname, "src/app/fonts/OFL.txt"), "utf8").trim());
+  texts.set("Figtree, Caveat Brush, Architects Daughter and Kalam fonts (OFL-1.1)", readFileSync(path.join(import.meta.dirname, "src/app/fonts/OFL.txt"), "utf8").trim());
   const line = "-".repeat(80);
   return `OpenChalk contains these packages.\n\n${[...texts].sort(([a], [b]) => a.localeCompare(b)).map(([name, body]) => `${line}\n${name}\n\n${body}\n`).join("\n")}`;
 }

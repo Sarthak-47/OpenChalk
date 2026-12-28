@@ -8,6 +8,7 @@ import { InkLayer, inkToPng } from "@/components/board/InkLayer";
 import { Icon } from "@/components/Icon";
 import { Md } from "@/components/Md";
 import { SummaryCard } from "@/components/Summary";
+import { TopBar } from "@/components/TopBar";
 import { postJson } from "@/lib/client";
 import { useDesktop } from "@/lib/desktop";
 import { DEMO } from "@/lib/live/demo";
@@ -49,11 +50,13 @@ interface Props {
   /** Topics to suggest, weakest first. */
   topics: string[];
   initialTopic: string;
+  /** A chat to go on with. */
+  chat?: { thread: string; title: string };
   hasSources: boolean;
   engine: { stt: boolean; tts: boolean };
 }
 
-export function LiveTutor({ setId, title, topics, initialTopic, hasSources, engine }: Props) {
+export function LiveTutor({ setId, title, topics, initialTopic, chat, hasSources, engine }: Props) {
   const { api, items, marks, ink, inkApi, pages } = useBoard();
   const app = useDesktop();
   const [mode, setMode] = useLocal<Mode>("openchalk:live:mode", "guided");
@@ -277,11 +280,12 @@ export function LiveTutor({ setId, title, topics, initialTopic, hasSources, engi
 
   async function start(demo = false) {
     unlockSpeech();
-    thread.current = `live:${Date.now()}`;
+    thread.current = chat && !demo ? chat.thread : `live:${Date.now()}`;
     setStarted(true);
     if (demo) return playDemo();
     // The lesson starts while the browser is still asking about the microphone.
     void startMic();
+    if (chat && !topic.trim()) return void ask("Let us go on from where we were.");
     void ask(topic.trim() ? `${mode === "quiz" ? "Quiz me on" : "Teach me"}: ${topic.trim()}` : "Start the lesson: teach me the most important idea in my material, step by step.");
   }
 
@@ -330,10 +334,8 @@ export function LiveTutor({ setId, title, topics, initialTopic, hasSources, engi
   const busyTurn = phase === "speaking" || phase === "thinking";
 
   return (
-    <main className="live">
-      <header className="live-top">
-        <Link className="back" href={`/sets/${setId}`}><Icon name="back" /> <span>{title}</span></Link>
-        <div className="row">
+    <main className="live" id="main">
+      <TopBar set={{ id: setId, title }} title={chat?.title ?? "Live lesson"} heading={false}>
           {started && (
             <>
               <button className="ghost" onClick={() => api.clear()}><span>Wipe<span className="label"> the board</span></span></button>
@@ -371,8 +373,7 @@ export function LiveTutor({ setId, title, topics, initialTopic, hasSources, engi
               {sttMode === "browser" && <p className="muted">Browser speech recognition may send audio to your browser maker&apos;s servers. {WEBSITE ? "Run from source with its voice engine, OpenChalk can listen on your own computer instead." : "Run the OpenChalk engine to keep listening on this computer."}</p>}
             </div>
           </details>
-        </div>
-      </header>
+      </TopBar>
 
       <div className="live-stage">
         {started ? (
@@ -393,9 +394,9 @@ export function LiveTutor({ setId, title, topics, initialTopic, hasSources, engi
             )}
           </>
         ) : (
-          <form className="live-start stack" onSubmit={(e) => { e.preventDefault(); if (hasSources) void start(false); }}>
-            <h1>What do you want to work through?</h1>
-            <input placeholder={topics[0] ? `e.g. ${topics[0]}` : "Leave empty and the tutor picks"} value={topic} onChange={(e) => setTopic(e.target.value)} disabled={!hasSources} aria-label="Topic" />
+          <form className="live-start stack" onSubmit={(e) => { e.preventDefault(); if (hasSources || chat) void start(false); }}>
+            <h1>{chat ? `Go on with “${chat.title}”` : "What do you want to work through?"}</h1>
+            <input placeholder={chat ? "Leave empty to go on from where you were" : topics[0] ? `e.g. ${topics[0]}` : "Leave empty and the tutor picks"} value={topic} onChange={(e) => setTopic(e.target.value)} disabled={!hasSources && !chat} aria-label="Topic" />
             {topics.length > 0 && (
               <div className="row">
                 {topics.map((t) => <button key={t} type="button" className="chip" onClick={() => setTopic(t)}>{t}</button>)}
@@ -407,10 +408,10 @@ export function LiveTutor({ setId, title, topics, initialTopic, hasSources, engi
               ))}
             </div>
             <div className="row">
-              <button className="primary" disabled={!hasSources}><Icon name="play" /> Start the lesson</button>
+              <button className="primary" disabled={!hasSources && !chat}><Icon name="play" /> Start the lesson</button>
               <button type="button" onClick={() => start(true)}>Watch a 30-second demo</button>
             </div>
-            {!hasSources && <p className="muted">The tutor teaches from your material. <Link href={`/sets/${setId}/sources`}>Add some</Link> to start a lesson; the demo works now.</p>}
+            {!hasSources && !chat && <p className="muted">The tutor teaches from your material. <Link href={`/sets/${setId}/sources`}>Add some</Link> to start a lesson; the demo works now.</p>}
           </form>
         )}
         {summary && <div className="live-summary"><SummaryCard s={summary} onClose={() => setSummary(null)} /></div>}

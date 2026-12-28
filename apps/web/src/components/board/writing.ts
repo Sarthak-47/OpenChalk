@@ -115,13 +115,17 @@ function leaves(node: Node, out: Leaf[]): void {
 }
 
 /** Fetch the maths fonts before the first equation, so its size is known at once. */
-export function warmFonts(): void {
+export const warmFonts = (): void => void boardFonts();
+
+export async function boardFonts(): Promise<void> {
+  const all: Promise<unknown>[] = [];
   for (const f of ["KaTeX_Main", "italic 400 KaTeX_Math", "KaTeX_Size1", "KaTeX_Size2", "KaTeX_AMS"]) {
     const [family, ...style] = f.split(" ").reverse();
-    void document.fonts.load(`${style.reverse().join(" ")} 40px ${family}`.trim()).catch(() => []);
+    all.push(document.fonts.load(`${style.reverse().join(" ")} 40px ${family}`.trim()).catch(() => []));
   }
   const hand = getComputedStyle(document.documentElement).getPropertyValue("--hand");
-  for (const w of [400, 700]) void document.fonts.load(`${w} 34px ${getComputedStyle(document.body).getPropertyValue("--hand") || hand}`).catch(() => []);
+  for (const w of [400, 700]) all.push(document.fonts.load(`${w} 34px ${getComputedStyle(document.body).getPropertyValue("--hand") || hand}`).catch(() => []));
+  await Promise.all(all);
 }
 
 /** Load the fonts a node uses, so the pen follows the real letters. */
