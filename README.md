@@ -103,8 +103,9 @@ Open the app and you see **today's plan**: one short list of what to do across a
 | **Flashcards** | FSRS scheduling and mastery levels. New cards are suggestions you keep or skip. Picture cards cover the labels on a diagram. Write your own, search and edit them. Import from Anki text exports, Quizlet, CSV or JSON; export to Anki, CSV or JSON. |
 | **Quizzes** | Multiple choice and fill in the blank. You say how sure you are first, so you can see when you are over-confident. Misses become cards. |
 | **Live tutor** | Talks while its chalk writes: equations, matrices, plots, circuits, free-body diagrams, beams, networks and tables. Interrupt with Space or by speaking. Choose lessons with questions, explanation only, or a quiz. Pick up the chalk yourself to circle what you do not follow or write your answer. |
-| **Tutor chat** | Grounded in your material: a worked example, one you finish, then one alone. |
-| **Solve** | Type or photograph a problem. You get the givens, a hint, then one step at a time, with every number from the calculator. **Find my mistake** reads your working and points at the first wrong line without giving the fix away. |
+| **Chats by subject** | Ask anything, and the answer is drawn on a board. Each question is filed under its subject, and the list at the side keeps them all to search, pin, rename and move. Or start a lesson: a worked example, one you finish, then one alone. |
+| **Your slides, explained** | Go through a lecture PDF page by page. The tutor explains each one in plain words and circles or underlines what it is talking about, on your own slide. PowerPoint files show their words; save them as PDF to see the pictures. |
+| **Solve** | Type or photograph a problem. You get the givens, a hint, then one step at a time, with every number from the calculator. Give it your working, typed or photographed, and every line gets a tick or a cross. It points at the first slip without giving the fix away, then goes through it with you on the board. |
 | **Teach it back** | Explain a topic to Dev, a classmate who missed the lecture and asks about whatever was vague. |
 | **Written tests** | Semester-style questions marked against a scheme, point by point, with an appeal button. |
 | **Podcast** | Two hosts talk through your material. Pause to ask your own question; every few minutes it checks what you remember. |

@@ -73,7 +73,8 @@ Legend: **[+]** = asked for by students in our research · **[E]** = engineering
 | Feature | Notes | Phase |
 |---|---|---|
 | Tutor lessons: structured lesson built from your upload | Worked example → faded → solo **[+]** | 2 |
-| Tutor chat grounded in your material | Attempt first → hint → partial step → solution **[+]** | 1 |
+| Tutor chat grounded in your material | ✅ Answers drawn on a board, chats kept by subject. Attempt first → hint → partial step → solution **[+]** | 1 |
+| Go through lecture slides with the tutor **[+]** | ✅ PDF pages and photos as they are, with the tutor's pen on them; the words of PowerPoint slides | 4 |
 | **Live voice tutor** ("talk it through") | ✅ Unlimited, local, interruptible (barge-in) **[+]**. Lessons with questions, explanation only, or a quiz; follows a plan and judges each answer before replying | 2 |
 | **Whiteboard pen draws in sync with the voice** **[+]** | ✅ The chalk follows the strokes of each letter and symbol; earlier boards are kept | 2 |
 | Two-way board: you write or circle, tutor reads it **[+]** | ✅ Circles, underlines and crossings-out from their position; handwriting by the vision model, shown back to you | 4 |
@@ -153,7 +154,7 @@ Legend: **[+]** = asked for by students in our research · **[E]** = engineering
 
 1. ✅ **Core** (built) — study sets, PDF/slides/Word/images/text input, cited notes, FSRS flashcards, quizzes, fill-in-the-blank, text tutor (attempt-first), provider switch, Anki/CSV export, web app + Docker, progress.
 2. ✅ **Live tutor** (built; local Kokoro/Moonshine voice, one download in the Windows app, browser voice otherwise) — voice tutor with barge-in, whiteboard pen in sync, Solve, tutor lessons, written tests with grading, calibration, mistakes → cards, "first 5 minutes".
-3. 🚧 **More inputs + podcast + launch** — ✅ a redesign for college students (today's plan and the week ahead across subjects, light and dark, a Today page per subject, grouped navigation, full-screen live tutor, phone layout), web pages, YouTube captions, audio/video files, card imports, podcast with voice Q&A, recall pauses and saved position, recording a lecture in the app. **Public launch here.**
+3. 🚧 **More inputs + podcast + launch** — ✅ a redesign for college students (today's plan and the week ahead across subjects, light and dark, a Today page per subject, chats by subject in a sidebar, full-screen live tutor, phone layout), web pages, YouTube captions, audio/video files, card imports, podcast with voice Q&A, recall pauses and saved position, recording a lecture in the app. **Public launch here.**
 4. ✅ **Exam prep + depth** (built) — daily plan, timed mock exams, exam map from past papers, backlog triage, two-way board, teach-back, picture cards, mind maps, focus mode, sharing. Left for later: syllabus map, interleaved review, error log, burnout check-ins.
 5. 🚧 **Two editions + languages** — ✅ a website for people with an API key and a Windows app for local models. Next: Hindi/Hinglish/regional, multilingual sets, NCERT/JEE/NEET mapping, body doubling.
 6. **Ecosystem** — 3D simulations, community library, mobile apps, sync, MCP server, classrooms, plugins.
