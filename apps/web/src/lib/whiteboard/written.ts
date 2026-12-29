@@ -9,8 +9,15 @@ import { subscripts } from "./shapes";
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-const tex = (latex: string, display = true) =>
-  katex.renderToString(latex.replace(/^\s*\$+|\$+\s*$/g, ""), { displayMode: display, throwOnError: false, strict: "ignore", output: "html" });
+const tex = (latex: string, display = true): string => {
+  const source = latex.replace(/^\s*\$+|\$+\s*$/g, "");
+  try {
+    return katex.renderToString(source, { displayMode: display, throwOnError: true, strict: "ignore", output: "html" });
+  } catch {
+    // Not valid LaTeX: what it says, without the commands, rather than red source code.
+    return esc(source.replace(/\\(?:text|mathrm|mathbf|textbf|operatorname)\b/g, "").replace(/\\(?:rightarrow|to|implies|Rightarrow)\b/g, "→").replace(/\\([_%#&$])/g, "$1").replace(/\\[A-Za-z]+|\\[^A-Za-z]|[{}$\\]/g, " ").replace(/\s+/g, " ").trim());
+  }
+};
 
 /** Words, with any $maths$ in them set as maths. */
 function words(text: string): string {
@@ -48,6 +55,8 @@ export function writtenHtml(d: Draw): string | null {
       return `<div class="w-math w-answer">${tex(d.latex)}</div>`;
     case "list":
       return `<div class="w-text">${d.title ? `<div class="w-title">${words(d.title)}</div>` : ""}${d.items.map((x) => `<div>${words(x)}</div>`).join("")}</div>`;
+    case "code":
+      return `<div class="w-code">${esc(d.code)}</div>`;
     case "step":
       return `<div class="w-text">${d.n || d.text ? `<div class="w-step">${d.n ? `<b>${d.n}.</b> ` : ""}${words(d.text)}</div>` : ""}</div>${d.latex ? `<div class="w-math w-in">${tex(d.latex)}</div>` : ""}`;
     default:

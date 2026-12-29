@@ -97,7 +97,7 @@ describe("pictures that do not fit", () => {
     expect(misfit(circuit("Simply Supported Beam", "12 kN Load"))).toContain('"beam"');
     expect(misfit(circuit("Engine", "Car"))).not.toBeNull();
     expect(misfit(circuit("Austria declares war", "Russia mobilises"))).toBe("");
-    expect(misfit({ t: "draw", id: "d3", shape: "network", layers: [2, 1, 2], labels: ["Triple Alliance", "The Event", "Triple Entente"] } as Extract<BoardEvent, { t: "draw" }>)).toBe("");
+    expect(misfit({ t: "draw", id: "d3", shape: "network", layers: [2, 1, 2], labels: ["Triple Alliance", "The Event", "Triple Entente"] } as Extract<BoardEvent, { t: "draw" }>)).toContain("only for neurons");
   });
   it.each([["10 V", "R1 = 2 Ω"], ["5 V", "10 kΩ", "100 μF"], ["12 V", "R_eq", "bulb"], ["Battery", "Charging R", "Flash Capacitor"], ["Vs", "Rth"], ["R_series", "6k"], ["9 V", "C1"], [""]])("draws the circuit %s %s", (...labels) => {
     expect(misfit(circuit(...labels.filter((l) => l !== undefined)))).toBeNull();

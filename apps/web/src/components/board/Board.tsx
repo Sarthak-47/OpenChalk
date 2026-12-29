@@ -72,6 +72,10 @@ function durationOf(d: BoardDraw, symbols: number): number {
       return 4500;
     case "bars":
       return 1200 + d.labels.length * 600;
+    case "code":
+      return Math.min(7000, 350 + symbols * 45);
+    case "graph":
+      return Math.min(8000, 1200 + d.edges.length * 900);
     case "tree":
       return 1800 + d.branches.length * 900;
     default:

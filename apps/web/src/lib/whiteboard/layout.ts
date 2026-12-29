@@ -1,4 +1,5 @@
 import type { Draw } from "./events";
+import { graphHeight } from "./graph";
 import { visibleLength } from "./written";
 
 /**
@@ -63,6 +64,10 @@ export function sizeOf(d: Draw): Size {
       return { w: 420, h: 330 };
     case "beam":
       return { w: COL_W, h: 250 };
+    case "code":
+      return { w: COL_W, h: 24 + d.code.split("\n").length * 32 };
+    case "graph":
+      return { w: COL_W, h: graphHeight(d) };
     case "flow":
       return { w: Math.min(BOARD_W - 2 * M, d.nodes.length * 190), h: 116 };
     case "arrow":
@@ -70,7 +75,7 @@ export function sizeOf(d: Draw): Size {
   }
 }
 
-const DIAGRAMS = new Set<Draw["shape"]>(["plot", "bars", "network", "tree", "vectors", "circuit", "free_body", "beam"]);
+const DIAGRAMS = new Set<Draw["shape"]>(["plot", "bars", "network", "tree", "vectors", "circuit", "free_body", "beam", "graph"]);
 
 export class BoardLayout {
   private cols = [M, M];

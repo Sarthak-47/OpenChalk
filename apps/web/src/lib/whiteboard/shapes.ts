@@ -1,4 +1,5 @@
 import type { Draw } from "./events";
+import { graph } from "./graph";
 import type { Rect } from "./layout";
 
 /**
@@ -564,6 +565,8 @@ export function geometry(d: BoardDraw, r: Rect): Geometry {
       return beam(d, r);
     case "flow":
       return flow(d, r);
+    case "graph":
+      return graph(d, r);
     case "plot":
       return plot(d, r);
     case "network":

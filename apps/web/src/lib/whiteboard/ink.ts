@@ -31,6 +31,8 @@ export function describeDraw(d: Draw): string {
     d.shape === "math" ? d.latex
     : d.shape === "text" ? d.text
     : d.shape === "circuit" ? `circuit with ${d.elements.map((e) => e.label || e.kind).join(", ")}`
+    : d.shape === "code" ? `code: ${d.code.split("\n")[0]}`
+    : d.shape === "graph" ? `diagram: ${d.edges.map((e) => `${e.from} → ${e.to}`).join(", ")}`
     : d.shape === "flow" ? d.nodes.join(" → ")
     : d.shape === "free_body" ? `free-body diagram of ${d.body}`
     : d.shape === "beam" ? "beam diagram"

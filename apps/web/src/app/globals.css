@@ -471,6 +471,7 @@ button.point[aria-current], button.point[aria-current]:hover { background: light
 /* Writing on the board. Sizes are board units, the same for the copy it is measured with. */
 .written { font: 400 32px/46px "Chalk I", var(--hand); color: #f4f1e6; }
 .written .katex { font-size: 38px; line-height: 1.2; }
+.written .w-code { white-space: pre; font: 400 24px/32px "Chalk I", var(--hand); padding-left: 14px; border-left: 2px solid #f6d56588; tab-size: 2; }
 .written .w-text .katex { font-size: 34px; }
 .written .katex-display { margin: 0; text-align: left; overflow: visible; padding: 0; }
 .written .katex-display > .katex { text-align: left; white-space: nowrap; }

@@ -64,6 +64,7 @@ const NEURAL = /\b(?:input|hidden|output|layer|neurons?|features?|bias|weights?|
  * it is the first picture that comes to mind. Null when the picture fits;
  * otherwise what to tell the model, or "" to leave the picture out.
  */
+const USE_GRAPH = 'The "network" picture is only for neurons, so it was not drawn. Draw things that are joined like this, with your own names: {"t":"draw","id":"g1","shape":"graph","nodes":["T1","Lock A"],"edges":[{"from":"T1","to":"Lock A","label":"holds"}]}.';
 export function misfit(e: Draw): string | null {
   if (e.shape === "circuit") {
     const labels = e.elements.map((x) => x.label).filter(Boolean);
@@ -73,7 +74,7 @@ export function misfit(e: Draw): string | null {
   }
   if (e.shape === "network") {
     const labels = e.labels ?? [];
-    return labels.some((l) => /\S\s+\S/.test(l.trim())) && !labels.some((l) => NEURAL.test(l)) ? "" : null;
+    return labels.length && !labels.some((l) => NEURAL.test(l)) ? USE_GRAPH : null;
   }
   if (e.shape === "plot" && !e.data?.length) {
     const fns = e.fns?.length ? e.fns.map((f) => f.fn) : e.fn ? [e.fn] : [];
@@ -87,6 +88,13 @@ export function misfit(e: Draw): string | null {
     if (!seen) return `The plot of "${fns.join(", ")}" was empty, because it has letters without a value. Draw it again with numbers for everything except x, such as "9*(1 - exp(-x/2))".`;
   }
   return null;
+}
+
+/** A tree with chances on its branches, for a question that has nothing to do with chance: the names stay, the made-up numbers go. */
+export function withoutChances(e: Draw, about: string): Draw {
+  if (e.shape !== "tree" || /\b(?:probab\w*|chances?|bayes\w*|prior|posterior|likel\w*|random\w*|odds|decision|entropy|expected|test|disease|coins?|dice)\b|%/i.test(about)) return e;
+  const edges = e.branches.flatMap((b) => [{ from: e.root, to: b.label }, ...(b.children ?? []).map((c) => ({ from: b.label, to: c.label }))]);
+  return { t: "draw", id: e.id, at: e.at, shape: "graph", directed: true, nodes: [e.root], edges: edges.slice(0, 14) };
 }
 
 const DEGREES = /(\d+(?:\.\d+)?)\s*(?:°|-?\s*deg(?:ree)?s?\b|\^?\{?\\circ)/i;

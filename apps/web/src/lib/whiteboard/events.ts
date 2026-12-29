@@ -114,6 +114,14 @@ export const Draw = z.discriminatedUnion("shape", [
       )
       .max(6),
   }),
+  // Computer science: code, and things joined by named arrows (threads and locks, servers, states, tree nodes).
+  DrawBase.extend({ shape: z.literal("code"), code: z.union([z.string().min(1), z.array(z.string()).min(1).transform((l) => l.join("\n"))]).transform((c) => c.replace(/\t/g, "  ").trimEnd()) }),
+  DrawBase.extend({
+    shape: z.literal("graph"),
+    nodes: z.array(Cell).max(10).default([]),
+    edges: z.array(z.object({ from: Cell, to: Cell, label: Cell.optional() })).min(1).max(14),
+    directed: z.boolean().default(true).catch(true),
+  }),
   DrawBase.extend({ shape: z.literal("flow"), nodes: z.array(z.string()).min(2).max(7) }),
 ]);
 export type Draw = z.infer<typeof Draw>;
@@ -163,12 +171,30 @@ function beamInShares(raw: Record<string, unknown>): Record<string, unknown> {
   return { ...raw, span: raw.span === undefined || raw.span === null ? undefined : String(raw.span), supports: ends ? supports : supports.map(share), loads: loads.map(share) };
 }
 
+/** Nodes come as names, or as {"id","label"} with the edges naming ids. Edges come as objects or as ["A","B","holds"]. */
+function graphByName(raw: Record<string, unknown>): Record<string, unknown> {
+  if (raw.shape !== "graph" || !Array.isArray(raw.edges)) return raw;
+  const names = new Map<string, string>();
+  const nodes = (Array.isArray(raw.nodes) ? raw.nodes : []).map((n: unknown) => {
+    if (!n || typeof n !== "object") return n;
+    const { id, label, name } = n as Record<string, unknown>;
+    const shown = String(label ?? name ?? id ?? "");
+    if (id !== undefined) names.set(String(id), shown);
+    return shown;
+  });
+  const edges = raw.edges.map((e: unknown) => {
+    const { from, to, label } = (Array.isArray(e) ? { from: e[0], to: e[1], label: e[2] } : (e ?? {})) as Record<string, unknown>;
+    return { from: names.get(String(from)) ?? from, to: names.get(String(to)) ?? to, label: label || undefined };
+  });
+  return { ...raw, nodes, edges };
+}
+
 /** Parse one streamed line. Invalid lines are dropped, never drawn. */
 export function parseEventLine(line: string): BoardEvent | null {
   const trimmed = line.trim().replace(/^```(?:json)?|```$/g, "").trim().replace(/,$/, "");
   if (!trimmed.startsWith("{")) return null;
   try {
-    const raw = beamInShares(JSON.parse(repairLatexJson(trimmed)) as Record<string, unknown>);
+    const raw = graphByName(beamInShares(JSON.parse(repairLatexJson(trimmed)) as Record<string, unknown>));
     const result = BoardEvent.safeParse(raw);
     if (result.success) return result.data;
     // A shape we do not have still had something to say: write it as text.

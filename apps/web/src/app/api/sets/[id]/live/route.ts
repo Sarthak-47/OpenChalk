@@ -5,7 +5,7 @@ import { chatStream, type ChatMessage } from "@/lib/llm/providers";
 import { retrieve } from "@/lib/rag";
 import { getProviderConfig } from "@/lib/settings";
 import { readStudent } from "@/lib/tutor/judge";
-import { checkWritten, givesAway, loadInPlace, misfit, onSlope, spoken, TurnIds } from "@/lib/tutor/live-turn";
+import { checkWritten, givesAway, loadInPlace, misfit, onSlope, spoken, TurnIds, withoutChances } from "@/lib/tutor/live-turn";
 import { advance, directive, MODES, objects, RECHECK } from "@/lib/tutor/policy";
 import { liveSystem, PLAN_LINE } from "@/lib/tutor/prompts";
 import { loadState, readable, saveState } from "@/lib/tutor/session";
@@ -112,7 +112,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
             if (drawn > 0 && drawn < 5) return null;
             drawn = 0;
           }
-          if (e.t === "draw") e = loadInPlace(onSlope(e, about), about);
+          if (e.t === "draw") e = withoutChances(loadInPlace(onSlope(e, about), about), about);
           const odd = e.t === "draw" ? misfit(e) : null;
           if (odd !== null) return odd || null;
           if (e.t === "draw") drawn++;

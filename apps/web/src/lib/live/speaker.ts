@@ -250,7 +250,7 @@ export class SilentSpeaker implements Speaker {
           clearInterval(t);
           resolve();
         } else onWord(i);
-      }, 300);
+      }, 230);
     });
   }
   stop() {}
