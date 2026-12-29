@@ -13,11 +13,11 @@ Legend: **[+]** = asked for by students in our research · **[E]** = engineering
 | Feature | Notes | Phase |
 |---|---|---|
 | Step-by-step numerical problem solving **[E]** | Givens → formula → substitution → units → answer; attempt-first hints | 1 |
-| Answers checked by computation, not guessed **[E]** | ✅ Solve and the live tutor: the model writes calculator input, SymPy gives the numbers, and a second route checks the final answer | 2 |
+| Answers checked by computation, not guessed **[E]** | ✅ Solve and the live tutor: the model writes calculator input, SymPy gives the numbers, and a second route checks the final answer. Textbook algorithms (Dijkstra, paging, scheduling, CRC, VLSM, TCP, backprop and more) are run by code | 2 |
 | Maths for machine learning and data science **[E]** | ✅ Matrices, eigenvalues, SVD, gradients, Hessians, integrals, probability, entropy, intervals. With `qwen3.5:9b`, 61 of the 66 problems in `bench/maths.json` came out right; 46 got a tick, and one of those was wrong | 2 |
 | Unit and dimension checking on every numeric step **[E]** | Flags mismatched units in the student's work and the AI's | 2 |
 | LaTeX everywhere: notes, cards, quizzes, whiteboard **[E]** | KaTeX; derivations written line by line on the board | 1 |
-| Whiteboard draws engineering diagrams **[E]** | Free-body diagrams, circuits, beams and supports, block diagrams, flowcharts, graphs and function plots | 2 |
+| Whiteboard draws engineering diagrams **[E]** | Free-body diagrams, circuits, beams and supports, block diagrams, flowcharts, function plots, code, and systems drawn as nodes and arrows | 2 |
 | Formula sheet per study set, auto-built from notes **[E]** | Each formula links to where it was derived | 2 |
 | Handwritten derivations and numericals read from photos **[E]** | Find the exact line where the student's working went wrong | 2 |
 | Previous-year question papers (PYQs) → exam map **[E]** | ✅ Papers are recognised on upload (or tick "Past paper"); topics ranked by share of marks, with how many papers asked and the questions themselves | 4 |

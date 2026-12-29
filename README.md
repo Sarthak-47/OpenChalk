@@ -2,19 +2,20 @@
 
 **A free, open-source AI tutor that talks and draws.** Upload your notes, slides and past papers, then learn from cited notes, spaced-repetition flashcards, quizzes, and a live voice tutor that writes on a chalkboard while it speaks. Built for engineering students first.
 
-![The live tutor writing on the board while it explains](docs/assets/live-tutor.gif)
+![A question about deadlocks, answered with a drawing on the board and code beside it](docs/assets/live-tutor.gif)
 
 - **Free forever.** No accounts, ads, limits or payments to us.
 - **Yours.** A Windows app that runs free models on your computer with Ollama, or a website that uses your own OpenAI, Claude, OpenRouter or Groq key. With a local model, your notes stay on your machine.
 - **Teaches before it asks.** The tutor explains, works an example, then asks one question. If you are wrong it gives a hint, then a step, and only then the solution.
 - **Sums come from a calculator.** The AI picks the method; a calculator (SymPy) does the arithmetic and keeps track of units, then works the answer out a second way. The method can still be wrong, so only answers where both ways agree get a tick, and the rest say that they were not checked. A tick is good evidence, not proof: on 120 problems it had never seen, the 9B model below got 96 right, and 73 of its 80 ticked answers were right.
+- **Textbook algorithms run as code.** Dijkstra, page replacement, CPU scheduling, edit distance, LCS, 0/1 knapsack, candidate keys, CRC, VLSM, TCP Reno and Tahoe, convolution sizes and backprop through a small network: the AI only reads the input out of your question, and code fills in the table. An answer gets a tick only when that input stands in the question.
 - **Built from your material.** Notes, cards and answers cite the page, slide or minute they came from, and each quote is checked against your file.
 
 > Early, but every tool below works. See the [roadmap](docs/FEATURES.md) for what is still missing.
 
 | | |
 |---|---|
-| ![The day's plan across four subjects, with exam dates and the week ahead](docs/assets/home.jpg) | ![Solving a machine learning problem step by step](docs/assets/solve.jpg) |
+| ![The home page: chats sorted by subject, a box to ask in, and what to do today](docs/assets/home.jpg) | ![Dijkstra's algorithm worked out as a table, one settled node per row](docs/assets/solve.jpg) |
 
 ## Get it
 
