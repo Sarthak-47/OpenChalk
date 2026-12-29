@@ -100,6 +100,17 @@ def _mean(v):
     return sp.Add(*xs) / len(xs)
 
 
+def _sum(*v):
+    """All the numbers, except that vectors worked out one by one add up to a vector: sum(w[i] * V[i] for i in range(3))."""
+    xs = v[0] if len(v) == 1 else v
+    if isinstance(xs, (list, tuple)) and len(xs) > 1 and all(isinstance(x, sp.MatrixBase) for x in xs) and len({x.shape for x in xs}) == 1:
+        total = xs[0]
+        for x in xs[1:]:
+            total = total + x
+        return total
+    return sp.Add(*_items(v))
+
+
 def _var(v, ddof=0):
     xs = _items(v)
     if len(xs) <= ddof:
@@ -516,7 +527,7 @@ FUNCS = {
     "ceil": _each(sp.ceiling), "abs": _each(sp.Abs), "sign": _each(sp.sign),
     "log": _log, "ln": _log, "log2": lambda x: _log(x, 2), "log10": lambda x: _log(x, 10),
     "sigmoid": _each(lambda z: 1 / (1 + sp.exp(-z))), "relu": _each(lambda z: sp.Max(0, z)), "softmax": _softmax,
-    "sum": lambda *v: sp.Add(*_items(v)), "prod": lambda *v: sp.Mul(*_items(v)), "len": lambda v: sp.Integer(len(_items(v))),
+    "sum": _sum, "prod": lambda *v: sp.Mul(*_items(v)), "len": lambda v: sp.Integer(len(_items(v))),
     "max": lambda *v: sp.Max(*_items(v)), "min": lambda *v: sp.Min(*_items(v)), "argmax": _argmax,
     "mean": _mean, "median": _median, "var": _var, "svar": lambda v: _var(v, 1), "std": lambda v: sp.sqrt(_var(v)), "sstd": lambda v: sp.sqrt(_var(v, 1)),
     "cov": _cov, "scov": lambda a, b: _cov(a, b, 1), "corr": lambda a, b: _cov(a, b) / sp.sqrt(_var(a) * _var(b)),
@@ -527,7 +538,7 @@ FUNCS = {
     "eye": lambda n: _eye(n), "eigenvals": _eigs, "eigenvecs": _eigvecs, "singvals": _singvals,
     "solve_linear": _solve_linear, "stationary": _stationary, "tstat": _tstat, "kl_normal": _kl_normal, "roots": _roots, "Eq": lambda a, b: _binary(ast.Sub(), a, b), "lstsq": _lstsq, "design": _design,
     "diff": _diff, "grad": _grad, "hessian": _hessian, "jacobian": _jacobian, "subs": _subs,
-    "zip": _zip, "range": _range, "integrate": _integrate, "integral": _integrate, "int": _integrate, "limit": _limit, "solve": _solve, "laplace": _laplace, "inv_laplace": _inv_laplace, "series_sum": _series_sum, "taylor": _taylor,
+    "zip": _zip, "enumerate": lambda v: [[sp.Integer(i), x] for i, x in enumerate(v if isinstance(v, (list, tuple)) else _items(v))], "range": _range, "integrate": _integrate, "integral": _integrate, "int": _integrate, "limit": _limit, "solve": _solve, "laplace": _laplace, "inv_laplace": _inv_laplace, "series_sum": _series_sum, "taylor": _taylor,
     "simplify": _each(sp.simplify), "expand": _each(sp.expand), "factor": _each(sp.factor),
     "factorial": _factorial, "binomial": lambda n, k: sp.binomial(n, k),
     "normal_pdf": _normal_pdf, "normal_cdf": _normal_cdf, "normal_inv": _normal_inv,
@@ -820,7 +831,7 @@ class Program:
     def _each(self, body: ast.expr, each: ast.comprehension, go) -> list:
         """(x - mu)^2 for x in data. One loop over a short list, nothing more."""
         names = [each.target] if isinstance(each.target, ast.Name) else getattr(each.target, "elts", [])
-        if each.ifs or not names or not all(isinstance(t, ast.Name) for t in names):
+        if len(each.ifs) > 1 or not names or not all(isinstance(t, ast.Name) for t in names):
             raise ComputeError("only simple loops like x^2 for x in data are allowed")
         # sum((x - mu)^2 for i in range(3)) with x a list adds the same thing three times.
         used = {n.id for n in ast.walk(body) if isinstance(n, ast.Name)}
@@ -833,15 +844,40 @@ class Program:
         before, out = dict(self.names), []
         try:
             for row in rows:
-                parts = [row] if len(names) == 1 else _items(row)
+                parts = [row] if len(names) == 1 else list(row) if isinstance(row, (list, tuple)) else _items(row)
                 if len(parts) != len(names):
                     raise ComputeError("number of names and values differ")
                 for t, v in zip(names, parts, strict=True):
                     self._set(t.id, v)
-                out.append(go(body))
+                if all(self._holds(c, go) for c in each.ifs):
+                    out.append(go(body))
         finally:
             self.names = before
         return out
+
+    @staticmethod
+    def _holds(node: ast.expr, go) -> bool:
+        """The condition of a loop: x for x in data if x > 2."""
+        if not isinstance(node, ast.Compare) or len(node.ops) != 1:
+            raise ComputeError("only one simple condition such as x > 2 is allowed in a loop")
+        gap = sp.N(_scalar(go(node.left)) - _scalar(go(node.comparators[0])), 15)
+        if not gap.is_real:
+            raise ComputeError("only numbers can be compared")
+        same = abs(gap) < 1e-12
+        match node.ops[0]:
+            case ast.Eq():
+                return bool(same)
+            case ast.NotEq():
+                return not same
+            case ast.Lt():
+                return not same and bool(gap < 0)
+            case ast.LtE():
+                return bool(same or gap < 0)
+            case ast.Gt():
+                return not same and bool(gap > 0)
+            case ast.GtE():
+                return bool(same or gap > 0)
+        raise ComputeError("only one simple condition such as x > 2 is allowed in a loop")
 
     @staticmethod
     def _index(v, i):

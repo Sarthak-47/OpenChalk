@@ -209,3 +209,16 @@ def test_no_fraction_of_a_hundred_digits():
     out = run_steps(["i = 0.09 / 12", "200000 * i / (1 - (1 + i)^(-36))"])[-1]
     assert out["latex"] == "6359.95"
     assert "frac" in run_steps(["8 / 19"])[-1]["latex"]
+
+
+def test_vectors_worked_out_one_by_one_add_up_to_a_vector():
+    out = run_steps(["w = softmax([0.7, 0, 0.7])", "V = [[1,0],[0,2],[3,1]]", "sum(w[i] * V[i] for i in range(3))", "w @ V", "sum([[1,2],[3,4]])"])
+    assert len(out[2]["numbers"]) == 2
+    assert out[2]["numbers"] == pytest.approx(out[3]["numbers"])
+    assert out[4]["numbers"] == [10]
+
+
+def test_loops_with_a_condition():
+    lines = ["v = [5, 1, 4]", "[i for i, x in enumerate(v) if x == max(v)][0]", "sum(x for x in v if x < 5)", "[x for x in v if x >= 4]"]
+    assert [s["numbers"] for s in run_steps(lines)[1:]] == [[0], [5], [5, 4]]
+    assert not run_steps(["[x for x in [1,2] if x]"])[0]["ok"]
