@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { pca, repair } from "./pca";
+import { availability, capacity } from "./systems";
 
 /**
  * Textbook algorithms, run by code. A model on the student's computer knows
@@ -691,12 +693,18 @@ const KINDS: [RegExp, Algorithm][] = (
     [/\bssthresh\b|\bcongestion window\b|\bcwnd\b/i, tcp],
     [/\bback-?prop\w*|\bbackward pass\b/i, backprop],
     [/^(?=[\s\S]*\d\s*[x×]\s*\d+\s*[x×]\s*\d)(?=[\s\S]*\bconv\w*)(?=[\s\S]*\b(?:filters?|kernels?)\b)/i, conv],
+    [/^(?=[\s\S]*\d)(?=[\s\S]*(?:\b(?:per|an?|each|every)\s+(?:second|minute|hour|day|month|year)\b|\b(?:daily|monthly)\b))(?=[\s\S]*\b(?:writes?|reads?|requests?|uploads?|QPS|queries|messages|posts|tweets|links|photos|videos|records)\b)(?=[\s\S]*(?:\bstorage\b|\bbandwidth\b|\bQPS\b|\b(?:writes|reads|requests|uploads|queries|messages) (?:per|a|\/) ?second))/i, capacity],
+    [/^(?=[\s\S]*(?:\d\s*(?:%|percent)|\b0?\.9\d*))(?=[\s\S]*\b(?:availability|uptime)\b)/i, availability],
+    [/\bPCA\b|\bprincipal components?\b/i, pca],
+    [/^(?=[\s\S]*\d)(?=[\s\S]*\bavailab)(?=[\s\S]*(?:\bMTB?F\b|\bMTTF\b|mean time (?:between|to|before) failure))(?=[\s\S]*(?:\bMTTR\b|\brepair))/i, repair],
   ] as [RegExp, unknown][]
 ).map(([r, a]) => [r, a as Algorithm]);
 
 /** The algorithm a question wants carried out, when code can do it. Not for "why does Dijkstra fail" or "write an LRU cache". */
 export function algorithmFor(problem: string): Algorithm | null {
-  if (/\b(?:prove|proof|write|implement|pseudocode|code|program|design|compare|why|how does|explain why|discuss)\b/i.test(problem)) return null;
+  // In "a read/write ratio" and "per write" nothing has to be written.
+  const plain = problem.replace(/\b(?:reads?(?:\s*(?:to|\/|:|-|and|per)\s*)|(?:per|each|every|a|one)\s+)writes?\b|\bwrites?(?=\s*(?:to|\/|:|-)\s*reads?\b|\s+(?:ratio|qps|requests?|traffic|operations?)\b)/gi, "");
+  if (/\b(?:prove|proof|write|implement|pseudocode|code|program|design|compare|why|how does|explain why|discuss)\b/i.test(plain)) return null;
   const hit = KINDS.filter(([r]) => r.test(problem));
   if (hit.length !== 1) return null;
   const [[, a]] = hit;
@@ -705,6 +713,9 @@ export function algorithmFor(problem: string): Algorithm | null {
   if (a === tcp && (!/\b(?:Reno|Tahoe)\b/i.test(problem) || /\bcubic\b|new ?reno/i.test(problem) || !/\bround|\bRTTs?\b|transmission/i.test(problem))) return null;
   if (a === backprop && /\b(?:RNN|LSTM|GRU|recurrent|convolution\w*|softmax|cross[- ]entropy|batch ?norm\w*|attention|momentum|adam|dropout)\b/i.test(problem)) return null;
   if (a === conv && (/\b(?:pool\w*|transposed?|deconv\w*|depth-?wise|separable|dilat\w*|group\w*|same padding|followed by|then|second)\b|padding\s*(?:=|is|of)?\s*["']?same/i.test(problem) || !/\b(?:output|parameters?|weights)\b/i.test(problem))) return null;
+  if ((a === capacity || a === availability) && /\bhow many (?:\w+ )?(?:servers?|shards?|machines?|nodes|replicas|instances|copies)\b|\b(?:caches?|cached|shards?|compress\w*|MTBF|MTTR|mean time|correlated|grow(?:s|th|ing)?|characters?|code length|SLA credits?)\b/i.test(problem)) return null;
+  if (a === pca && /\b(?:standardi[sz]\w*|correlation|project\w*|reconstruct\w*|transform\w*|kernel|SVD|singular|eigenvalues? (?:are|of)|covariance matrix (?:is|of|=)|reduce\w*|scores?)\b/i.test(problem)) return null;
+  if (a === repair && /\b(?:replicas?|redundan\w*|parallel|series|servers|machines|components|systems)\b/i.test(problem)) return null;
   // Two policies to compare are two runs.
   if (a === paging && [/\bLRU\b|least recently/i, /\bFIFO\b/i, /\boptimal\b|\bOPT\b/i].filter((r) => r.test(problem)).length !== 1) return null;
   if (a === scheduling && ([/round[- ]robin/i, /\bSJF\b|shortest job/i, /\bSRTF\b|shortest remaining/i, /\bFCFS\b|first come/i, /priority scheduling/i].filter((r) => r.test(problem)).length !== 1 || /context switch|multilevel|I\/O|preemptive priority/i.test(problem))) return null;
