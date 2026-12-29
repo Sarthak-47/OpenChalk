@@ -285,6 +285,8 @@ const QUANTITIES: [RegExp, string, string[]][] = [
 
 /** "Find the power" and nothing in the answer is measured in watts: 150 W m is no heat flow. */
 export function wrongKind(problem: string, units: string[] | undefined): string | null {
+  // "How many packets" is a plain number: 2.5 kb is bits divided by a number that lost its unit.
+  if (/\bhow many (?!(?:more |total )?(?:k|m|g|t|kilo|mega|giga|tera)?(?:bits?|bytes?|b)\b)[a-z]|\bnumber of (?!(?:k|m|g)?(?:bits?|bytes?)\b)[a-z]|\bin (?:packets|segments|frames)\b/i.test(problem) && units?.length === 1 && parseUnit(units[0])?.unit === "bits") return "the question asks for a number of things, but this comes out in bits. Write every size with its unit, e.g. \"1500 * 8 b\", so that the bits cancel";
   const asks = [...problem.matchAll(/\b(?:find|give|compute|determine|calculate|estimate|what (?:is|are))\b((?:[^.?]|\.(?=\d))*)/gi)].map((m) => m[1]).join(" ; ");
   if (!units?.length || !asks || /\bper\b|\bdB|ratio|percent|efficien|factor|in terms of|coefficient|flux|normali[sz]ed|dimensionless/i.test(asks)) return null;
   // In "the frequency of the generated voltage" only the frequency is asked for.
@@ -900,13 +902,63 @@ export async function solveProblem(cfg: ProviderConfig, problem: string, context
   // Nothing the calculator could use came out of it: thinking beats a broken calculation.
   const unknown = checked.verified ? [] : neverGiven(checked, problem);
   if (unknown.length) return { ...checked, missing: unknown.map((n) => `a value for ${n}`) };
-  return checked.answerCheck || (checked.verified && !checked.issues) ? unitTold(await everyPart(cfg, checked, problem, signal)) : ((await reasoned(cfg, problem, context, signal, onStage)) ?? checked);
+  return checked.answerCheck || (checked.verified && !checked.issues) ? unitTold(await askUnit(cfg, await everyPart(cfg, checked, problem, signal), problem, signal)) : ((await reasoned(cfg, problem, context, signal, onStage)) ?? checked);
 }
 
-/** "downtime = 34686": seconds or minutes? Without its unit a time is not a checked answer. */
-export function unitTold(s: Solution): Solution {
-  const bare = /(?:^|[^A-Za-z])((?:down)?time|duration|delay|latency)[\s})]*[=:]\s*\$?\s*[\d.]+(?:\s*\\times\s*10\^\{?-?\d+\}?)?\s*(?=[,$]|$)/im.exec(s.answer)?.[1];
-  return bare ? { ...s, verified: false, issues: [...(s.issues ?? []), `The calculator gave the ${bare} without a unit. The steps show which one it is in.`] } : s;
+/** What a time came out in when the calculation turned a year or a month of days into it, such as 365 * 24 * 3600. */
+export function spanUnit(code: string): string | null {
+  const factors = (code.match(/(?<![\w.])\d+(?:\.\d+)?(?![\w.])/g) ?? []).map(Number);
+  const has = (...n: number[]) => n.some((x) => factors.includes(x));
+  const sixties = factors.filter((x) => x === 60).length;
+  if (/\/\s*\(?\s*(?:24|60|1440|3600|86400|8760)(?!\d)/.test(code) || !has(365, 366, 360, 30, 7, 8760, 525600, 31536000, 86400, 1440, 720)) return null;
+  if (has(31536000, 86400, 3600) || sixties >= 2) return "s";
+  if (has(525600, 1440) || sixties === 1) return "min";
+  if (has(8760, 720, 24)) return "h";
+  return has(365, 366, 360, 30, 7) ? "\\text{days}" : null;
+}
+
+/** Where the calculation does not say in which unit a time came out, the model reads it from the steps. That earns no tick. */
+async function askUnit(cfg: ProviderConfig, s: Solution, problem: string, signal?: AbortSignal): Promise<Solution> {
+  const lacking = unitTold(s);
+  if (lacking.issues?.length === s.issues?.length) return s;
+  try {
+    const { unit } = await chatJson(
+      cfg,
+      [
+        { role: "system", content: "A calculation was done with plain numbers. Say in which unit of time its result is, from the units of the numbers that went in. Bits divided by bits per second are seconds." },
+        { role: "user", content: `Question: ${problem}\n\nCalculation:\n${s.steps.filter((x) => x.result).map((x) => `${x.explain.slice(0, 200)}\n${x.compute} gives ${x.result!.slice(0, 100)}`).join("\n")}\n\nResult: ${s.answer}` },
+      ],
+      z.object({ unit: z.enum(["ns", "us", "ms", "s", "min", "h", "days", "years", "not clear"]) }),
+      { think: false, temperature: 0, signal, maxTokens: 60 },
+    );
+    if (unit === "not clear") return s;
+    const told = unitTold(s, unit === "us" ? "\\mu s" : unit === "days" || unit === "years" ? `\\text{${unit}}` : unit);
+    return { ...told, verified: false, issues: [...(s.issues ?? []), "The calculator worked without units. The unit of the time was read from the steps, so check it."] };
+  } catch (e) {
+    if (signal?.aborted) throw e;
+    return s;
+  }
+}
+
+/** "downtime = 34686": seconds or minutes? The calculation tells, or the answer gets no tick. */
+export function unitTold(s: Solution, known?: string): Solution {
+  let lost = "";
+  const code = s.steps.map((x) => x.compute ?? "").filter((c) => /\d/.test(c));
+  const unit = known ?? (/\b(?:hours?|minutes?|seconds?|days?)\b|\d\s*(?:h|min|s|ms)\b/i.test(s.givens.map((g) => (/^\s*(?:365|366|360|30|7)\D/.test(g.value) ? "" : g.value)).join(" ")) ? null : spanUnit(code.join(" ; ")));
+  const parts = s.answer.split(/(,\\; |\n\n)/).map((part) => {
+    const at = /[=:](?!=)/.exec(part);
+    const label = at ? /(?<![a-z])(?:down)?(?:time|duration|delay|latency)(?![a-z]*\s*(?:constant|complexity|step|s\b))/i.exec(part.slice(0, at.index).replace(/_/g, " ")) : null;
+    if (!at || !label) return part;
+    const value = part.slice(at.index + 1);
+    // Letters that are no command: a unit, or a formula.
+    if (!/\d/.test(value) || /[A-Za-z\u00b5\u03bc]/.test(value.replace(/\\(?:d?frac|times|approx|cdot|left|right)(?![a-z])/g, ""))) return part;
+    if (!unit) {
+      lost ||= label[0].toLowerCase();
+      return part;
+    }
+    return /\$\s*$/.test(part) ? part.replace(/\$\s*$/, `\\ \\mathrm{${unit}}$`) : `${part}\\ \\mathrm{${unit}}`;
+  });
+  return lost ? { ...s, verified: false, issues: [...(s.issues ?? []), `The calculator gave the ${lost} without a unit. The steps show which one it is in.`] } : { ...s, answer: parts.join("") };
 }
 
 const Reasoned = z.object({
@@ -1022,40 +1074,71 @@ export async function checkWorking(cfg: ProviderConfig, solution: Solution, work
   // One verdict for every line, or a mistake in a line that was skipped goes unseen.
   const written = working.split("\n").map((l) => l.trim()).filter(Boolean);
   const count = written.length;
-  const out = count > 1 && count <= 40 ? WorkOut.extend({ lines: WorkOut.shape.lines.length(count) }) : WorkOut;
-  const r = await chatJson(
-    cfg,
-    [
-      {
-        role: "system",
-        content:
-          `Compare the student's working with the ${solution.verified ? "verified" : "reference"} solution line by line.${solution.verified ? "" : " The reference was not fully checked, so if the student disagrees with it, work the line out yourself before calling it wrong."} Find the FIRST line where their working goes wrong (wrong formula, algebra slip, unit error, arithmetic). Judge their method on its own merits; a different valid method is fine. In the issue and hint fields, say WHAT kind of mistake it is and where, but never state the correct value, result or answer: the student must fix it themselves.`,
-      },
-      {
-        role: "user",
-        content: `Problem: ${solution.problem}\nReference answer: ${solution.answer}\nReference steps:\n${solution.steps
-          .map((s, i) => `${i + 1}. ${s.title}: ${s.explain}${s.result ? ` = ${s.result}` : ""}`)
-          .join("\n")}\n\nStudent's working, ${count} line${count === 1 ? "" : "s"}. Judge each one, in this order:\n${written.join("\n")}`,
-      },
-    ],
-    out,
-    // Comparing lines with a verified solution needs no long reasoning; with
-    // thinking on, local models were 10-30x slower and sometimes timed out.
-    { think: false },
-  );
-  const lines = r.lines.map(({ line, ok, issue }) => ({ line, ok, issue }));
+  const judge = (of: string[]) =>
+    chatJson(
+      cfg,
+      [
+        {
+          role: "system",
+          content:
+            `Compare the student's working with the ${solution.verified ? "verified" : "reference"} solution line by line.${solution.verified ? "" : " The reference was not fully checked, so if the student disagrees with it, work the line out yourself before calling it wrong."} Find the FIRST line where their working goes wrong (wrong formula, algebra slip, unit error, arithmetic). Judge their method on its own merits; a different valid method is fine. In the issue and hint fields, say WHAT kind of mistake it is and where, but never state the correct value, result or answer: the student must fix it themselves.`,
+        },
+        {
+          role: "user",
+          content: `Problem: ${solution.problem}\nReference answer: ${solution.answer}\nReference steps:\n${solution.steps
+            .map((s, i) => `${i + 1}. ${s.title}: ${s.explain}${s.result ? ` = ${s.result}` : ""}`)
+            .join("\n")}\n\nStudent's working, ${count} line${count === 1 ? "" : "s"}${of.length < count ? `:\n${written.join("\n")}\n\nThe lines before are judged already. Judge only these ${of.length}` : ". Judge each one"}, in this order:\n${of.join("\n")}`,
+        },
+      ],
+      of.length <= 40 ? WorkOut.extend({ lines: WorkOut.shape.lines.length(of.length) }) : WorkOut,
+      // Comparing lines with a verified solution needs no long reasoning; with
+      // thinking on, local models were 10-30x slower and sometimes timed out.
+      { think: false },
+    );
+  const r = await judge(written);
+  let lines = r.lines.map(({ line, ok, issue }) => ({ line, ok, issue }));
+  if (count <= 40) {
+    // A long table makes a small model go round: it judges the first lines again in place of the last.
+    const lost = written.flatMap((l, i) => (sameLine(l, lines[i].line) ? [] : [i]));
+    lines = written.map((line, i) => ({ ...lines[i], line }));
+    if (lost.length) {
+      const again = lost.length < count ? (await judge(lost.map((i) => written[i]))).lines : [];
+      for (const [k, i] of lost.entries()) {
+        const l = again[k];
+        const ok = l && sameLine(written[i], l.line) ? l.ok : await seemsRight(cfg, solution, lines, i);
+        lines[i] = { line: written[i], ok, issue: ok ? "" : l?.issue || "This does not fit the solution." };
+      }
+    }
+  }
+  // What the checked table settles needs no opinion, and no second look.
+  const settled = solution.verified ? alongTable(written, solution) : [];
   if (solution.verified)
     lines.forEach((l, i) => {
-      if (l.ok && deniedBy(l.line, solution)) lines[i] = { ...l, ok: false, issue: "This is not the page that the rule throws out here." };
+      if (settled[i] === false) lines[i] = { ...l, ok: false, issue: "This does not agree with what happens at this point of the table." };
+      else if (settled[i]) lines[i] = { ...l, ok: true, issue: "" };
+      else if (deniedBy(l.line, solution)) {
+        settled[i] = false;
+        lines[i] = { ...l, ok: false, issue: "This is not the page that the rule throws out here." };
+      } else if (!l.ok && statedIn(l.line, solution)) lines[i] = { ...l, ok: true, issue: "" };
     });
   // Being told that a right line is wrong is the worst a marker can do, so the first wrong line gets a second look.
   for (let looks = 0; looks < 6; looks++) {
     const at = lines.findIndex((l) => !l.ok);
-    if (at < 0 || !(await seemsRight(cfg, solution, lines, at))) break;
+    if (at < 0 || settled[at] === false || !(await seemsRight(cfg, solution, lines, at))) break;
     lines[at] = { ...lines[at], ok: true, issue: "" };
   }
   const first = lines.findIndex((l) => !l.ok);
   return redactAnswers({ lines, firstError: first, hint: first < 0 ? "" : r.hint || lines[first].issue }, solution);
+}
+
+/** The line a model copied is the one the student wrote, give or take the notation. */
+export function sameLine(a: string, b: string): boolean {
+  const parts = (t: string) => t.toLowerCase().replace(/\\[a-z]+/g, " ").match(/[a-z]+|\d+(?:\.\d+)?/g) ?? [];
+  const [x, y] = [parts(a), parts(b)];
+  if (!x.length || !y.length) return a.trim() === b.trim() || !x.length;
+  const left = [...y];
+  const shared = x.filter((p) => left.includes(p) && left.splice(left.indexOf(p), 1)).length;
+  return shared / Math.max(x.length, y.length) >= 0.7;
 }
 
 /** "2 replaces 7, 4 faults" and the reference has a row with just that: right, and no model needs to be asked. */
@@ -1064,6 +1147,44 @@ export function statedIn(line: string, solution: Pick<Solution, "steps">): boole
   const claims = plain(line).split(" , ").map((c) => c.trim()).filter(Boolean);
   if (!claims.length || claims.join("").length < 6 || !/\d/.test(line)) return false;
   return solution.steps.some((s) => `${s.explain}\n${s.result ?? ""}`.split("\n").some((row) => claims.every((c) => plain(row).includes(` ${c} `))));
+}
+
+/** Lines about page faults, followed along the reference table: right, wrong, or nothing said when a line is not understood. */
+export function alongTable(written: string[], solution: Pick<Solution, "steps">): (boolean | undefined)[] {
+  const out: (boolean | undefined)[] = written.map(() => undefined);
+  let faults = 0;
+  const events = solution.steps
+    .flatMap((s) => s.explain.split("\n"))
+    .flatMap((row) => {
+      const m = /^\|\s*(\w+)\s*\|.*\|\s*(hit|\*\*fault\*\*[^|]*?)\s*\|\s*$/.exec(row);
+      if (!m) return [];
+      const hit = m[2] === "hit";
+      if (!hit) faults++;
+      return [{ page: m[1], hit, out: /replaces (\w+)/.exec(m[2])?.[1], faults }];
+    });
+  let at = 0;
+  for (const [i, raw] of written.entries()) {
+    const line = raw.toLowerCase().replace(/[*`$]/g, "").replace(/\.\s*$/, "").trim();
+    const swap = /^(\d+) replaces (\d+)(?:,? (?:so )?(\d+) faults?(?: so far)?)?$/.exec(line);
+    const list = /^(\d+(?:(?:\s*,\s*(?:and\s+)?|\s+and\s+)\d+)*) (?:is|are) (?:an? )?(?:(\d+) )?(hit|fault)s?(?:,? (?:so )?(\d+) faults?(?: so far)?)?$/.exec(line);
+    if (!swap && !list) break;
+    const pages = swap ? [swap[1]] : list![1].match(/\d+/g)!;
+    const here = (from: number) => pages.every((p, k) => events[from + k]?.page === p);
+    // Hits are often left out of a working.
+    let from = at;
+    while (!here(from) && events[from]?.hit) from++;
+    if (!here(from)) break;
+    const met = events.slice(from, from + pages.length);
+    const total = swap ? swap[3] : list![4];
+    const ok =
+      (swap ? met[0].out === swap[2] : met.every((e) => e.hit === (list![3] === "hit")) && (!list![2] || Number(list![2]) === pages.length)) &&
+      (total === undefined || Number(total) === met[met.length - 1].faults);
+    out[i] = ok;
+    // After a mistake the student may go on from it, so the table says no more.
+    if (!ok) break;
+    at = from + pages.length;
+  }
+  return out;
 }
 
 /** "4 replaces 3" where the reference table never has that: wrong, whatever the model makes of it. */

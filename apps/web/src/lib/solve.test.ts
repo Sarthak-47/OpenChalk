@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { askedNames, assumedValues, wrongKind, measured, neverGiven, notGiven, valueLines, fixedNames, strayNames, typeset, wantsSeveral, answerNames, checkFinalAnswer, confirmed, givenLine, isLiteral, linesOf, nice, oncePercent, redactAnswers, solveProblem, type Solution, typedNumbers, undefinedNames, deniedBy, statedIn, unitTold } from "./solve";
+import { askedNames, assumedValues, wrongKind, measured, neverGiven, notGiven, valueLines, fixedNames, strayNames, typeset, wantsSeveral, answerNames, checkFinalAnswer, confirmed, givenLine, isLiteral, linesOf, nice, oncePercent, redactAnswers, solveProblem, type Solution, typedNumbers, undefinedNames, deniedBy, alongTable, sameLine, statedIn, unitTold } from "./solve";
 import { Program } from "./math/program";
 import { showQuantity, UnitCalculator } from "./math/units";
 
@@ -226,6 +226,9 @@ describe("values that nothing gives", () => {
     expect(wrongKind("Find the heat loss rate per metre.", [u("Wm")])).toBeNull();
     expect(wrongKind("A generator runs at 1800 rpm. Find the frequency of the generated voltage.", ["s^-1"])).toBeNull();
     expect(wrongKind("Find the speed of the gear.", ["s^-1"])).toBeNull();
+    expect(wrongKind("A 1 Gbps link has an RTT of 30 ms and packets of 1500 bytes. How many packets must the window hold?", ["b"])).toMatch(/bits cancel/);
+    expect(wrongKind("How many bits are in flight?", ["b"])).toBeNull();
+    expect(wrongKind("How many packets fit?", [""])).toBeNull();
     expect(wrongKind("A force of 3 N acts. Find the work done.", [u("Wm")])).toBeNull();
   });
   it("names the pump head, and not the voltage that is there under another name", () => {
@@ -281,12 +284,50 @@ describe("a unit is converted once", () => {
 });
 
 describe("a time without its unit", () => {
-  const ticked = (answer: string) => unitTold({ answer, verified: true } as Solution).verified;
+  const ticked = (answer: string) => unitTold({ answer, verified: true, givens: [], steps: [] } as unknown as Solution).verified;
   it("does not get the tick", () => {
     expect(ticked("$\\text{avail} = 0.9989,\\; \\text{downtime} = 34686$")).toBe(false);
     expect(ticked("$\\text{downtime} = 9.63\\ \\mathrm{h}$")).toBe(true);
     expect(ticked("$\\text{sometimes} = 3$")).toBe(true);
     expect(ticked("$I = 3\\ \\mathrm{A}$")).toBe(true);
+    expect(ticked("time constant: $0.5$")).toBe(true);
+    expect(ticked("$\\text{time} = \\frac{x}{2}$")).toBe(true);
+  });
+  it("gets it from the calculation", () => {
+    const told = (answer: string, compute: string) => unitTold({ answer, verified: true, givens: [], steps: [{ title: "", explain: "", compute, check: null }] } as unknown as Solution);
+    expect(told("$\\text{avail} = 0.9989,\\; \\text{downtime} = 34686$", "downtime = (1 - avail) * 365 * 24 * 3600")).toMatchObject({ verified: true, answer: "$\\text{avail} = 0.9989,\\; \\text{downtime} = 34686\\ \\mathrm{s}$" });
+    expect(told("Overall availability: $0.9989$\n\nDowntime per year: $\\frac{802927}{2000000} \\approx 0.401463$", "d = (1 - a) * 365").answer).toContain("0.401463\\ \\mathrm{\\text{days}}$");
+    expect(told("downtime: $9.6$", "d = (1 - a) * 8760").answer).toBe("downtime: $9.6\\ \\mathrm{h}$");
+    expect(told("downtime: $9.6$", "d = (1 - a) * 365 * 24 * 60 / 60").verified).toBe(false);
+    expect(told("delay: $12$", "d = 3 * 4").verified).toBe(false);
+  });
+});
+
+describe("a working followed along the table of page faults", () => {
+  const row = (page: number, what: string) => `| ${page} | 0 | 0 | 0 | ${what} |`;
+  const steps = [{ title: "", explain: [row(7, "**fault**, 1 fault so far"), row(0, "**fault**, 2 faults so far"), row(1, "**fault**, 3 faults so far"), row(2, "**fault**, 2 replaces 7, 4 faults so far"), row(0, "hit"), row(3, "**fault**, 3 replaces 1, 5 faults so far"), row(0, "hit"), row(3, "hit")].join("\n") }] as Solution["steps"];
+  const right = ["7,0,1 are 3 faults", "2 replaces 7, 4 faults", "0 is a hit", "3 replaces 1, 5 faults", "0 and 3 are hits, so 5 faults"];
+  it("passes every right line, also with the hits left out", () => {
+    expect(alongTable(right, { steps })).toEqual([true, true, true, true, true]);
+    expect(alongTable([right[0], right[1], right[3]], { steps })).toEqual([true, true, true]);
+  });
+  it("finds a wrong count, page or hit where it is, and then says no more", () => {
+    expect(alongTable([...right.slice(0, 4), "0 and 3 are hits, so 6 faults"], { steps })).toEqual([true, true, true, true, false]);
+    expect(alongTable([right[0], "2 replaces 0, 4 faults", right[2]], { steps })).toEqual([true, false, undefined]);
+    expect(alongTable([right[0], right[1], "0 is a fault"], { steps })).toEqual([true, true, false]);
+  });
+  it("says nothing about words it does not know", () => {
+    expect(alongTable(["First fill the frames", right[1]], { steps })).toEqual([undefined, undefined]);
+    expect(alongTable(["2 replaces 7"], { steps: [] })).toEqual([undefined]);
+  });
+});
+
+describe("the line that was judged", () => {
+  it("is the one the student wrote", () => {
+    expect(sameLine("H(weak) = 0.811", "$H(\\text{weak}) = 0.811$")).toBe(true);
+    expect(sameLine("0 replaces 4, 9 faults", "7,0,1 are 3 faults")).toBe(false);
+    expect(sameLine("3 and 2 are hits, so 9 faults", "2 replaces 7, 4 faults")).toBe(false);
+    expect(sameLine("0 replaces 4, 9 faults", "2 replaces 3, 7 faults")).toBe(false);
   });
 });
 
