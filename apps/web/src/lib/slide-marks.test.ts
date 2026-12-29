@@ -20,6 +20,10 @@ describe("finding words on a slide", () => {
   it("makes do with the start when the end was misquoted", () => {
     expect(findWords("The minus sign counts", page)).toHaveLength(1);
   });
+  it("finds a formula set in italic letters, and words that others were put around", () => {
+    expect(findWords("E = kT", [box("𝐸 = 𝑘𝑇", 0, 0)])).toHaveLength(1);
+    expect(findWords("k is the thermal conductivity", [box("thermal conductivity in W/mK", 50, 0)])[0]?.x).toBe(50);
+  });
   it("marks nothing when the words are not there", () => {
     expect(findWords("entropy", page)).toEqual([]);
     expect(findWords("", page)).toEqual([]);

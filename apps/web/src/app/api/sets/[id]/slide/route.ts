@@ -19,7 +19,7 @@ const Out = z.object({
     .array(
       z.object({
         text: z.string().describe("Two or three short sentences to the student, in plain words"),
-        quote: z.string().describe("The 1 to 6 words on the slide this is about, copied exactly as they are written. Empty if there are none"),
+        quote: z.string().describe("The 1 to 6 words on the slide this is about, copied exactly as they are written. For a formula, the words next to it. Empty if there are none"),
         mark: z.enum(["circle", "underline"]).describe("How to mark them"),
         note: z.string().describe("At most 4 words to write beside the mark. Often empty"),
       }),

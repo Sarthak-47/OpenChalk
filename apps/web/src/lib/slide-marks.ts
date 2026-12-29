@@ -14,7 +14,8 @@ export interface Rect {
   h: number;
 }
 
-const plain = (c: string) => (/[\p{L}\p{N}]/u.test(c) ? c.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "") : "");
+/** Letters and digits only. NFKD first: the italic letters of a formula have no lower case of their own. */
+const plain = (c: string) => c.normalize("NFKD").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 
 /** One box per line that the words are on. Empty when they are not on the page as written. */
 export function findWords(quote: string, boxes: TextBox[]): Rect[] {
@@ -39,6 +40,20 @@ export function findWords(quote: string, boxes: TextBox[]): Rect[] {
     start = all.indexOf(want);
     length = want.length;
     if (start >= 0) break;
+  }
+  // Or it put words around the ones on the page: the longest run that is there, if it is most of the quote.
+  if (start < 0) {
+    const size = words.join("").length;
+    for (let i = 1; i < words.length; i++)
+      for (let j = words.length; j > i; j--) {
+        const want = words.slice(i, j).join("");
+        if (want.length < Math.max(4, size * 0.5) || (start >= 0 && want.length <= length)) break;
+        const at = all.indexOf(want);
+        if (at < 0) continue;
+        start = at;
+        length = want.length;
+        break;
+      }
   }
   if (start < 0) return [];
   const lines: Rect[] = [];

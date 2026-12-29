@@ -186,13 +186,12 @@ export function pickSubject(db: DatabaseSync, question: string): { id: string; s
   const words = wordsOf(question);
   const score = new Map(sets.map((s) => [s.id, 0]));
   const chats = listChats(db);
-  /** Subjects whose name or material has a word of it. An earlier chat proves less: it may have been filed wrongly. */
+  /** Subjects with a word of it in the name. Notes and earlier chats prove less: "transform" is in the notes of many subjects. */
   const known = new Set<string>();
   const names = new Map(sets.map((s) => [s.id, new Set(wordsOf(`${s.title} ${s.subject}`).map(stem))]));
   const asked = new Map(sets.map((s) => [s.id, new Set(chats.filter((c) => c.setId === s.id).flatMap((c) => wordsOf(c.title)).map(stem))]));
   for (const w of words) {
     const inMaterial = sets.filter((s) => searchChunks(db, s.id, w, 1).length > 0);
-    for (const s of inMaterial) known.add(s.id);
     for (const s of inMaterial) score.set(s.id, score.get(s.id)! + (1 - (inMaterial.length - 1) / sets.length) * 2);
     for (const s of sets) {
       if (names.get(s.id)!.has(stem(w))) {
@@ -207,7 +206,7 @@ export function pickSubject(db: DatabaseSync, question: string): { id: string; s
   return points > 0 ? { id: best, sure: known.has(best) } : { id: chats[0]?.setId ?? sets[0].id, sure: false };
 }
 
-/** For a question that shares no words with any subject: the AI knows that Carnot is thermodynamics. */
+/** For a question that names no subject: the AI knows that Carnot is thermodynamics. */
 export async function fileQuestion(db: DatabaseSync, cfg: ProviderConfig, question: string, opts: CallOpts = {}): Promise<string | null> {
   const guess = pickSubject(db, question);
   if (!guess || guess.sure || !question.trim()) return guess?.id ?? null;
