@@ -1,6 +1,7 @@
+import { algorithmFor, inventedNumbers } from "./math/algorithms";
 import { asksGrowth, isTrace, masterTheorem } from "./math/growth";
 import { z } from "zod";
-import { chatJson, CUT_OFF, type ProviderConfig } from "./llm/providers";
+import { chatJson, CUT_OFF, type ChatMessage, type ProviderConfig } from "./llm/providers";
 import { compute, symbolicEqual } from "./math/engine";
 import { dialect, Program, type Value } from "./math/program";
 import { normalizeExpr, oddUnit, parseUnit, plainNumber, readUnits, unitList } from "./math/units";
@@ -182,7 +183,7 @@ export function undefinedNames(line: string, defined: Set<string>, given: Set<st
   line = line.replace(/\s(?:evaluated\s+)?at\s+[A-Za-z]\w*\s*=/g, " ");
   const used = line.replace(/^\s*[A-Za-z]\w*(?:\s*,\s*[A-Za-z]\w*)*\s*=(?!=)/, "").match(/(?<![\w.])[A-Za-z]\w*(?!\w|\s*\()/g) ?? [];
   // The x of "x^2 for x in data" belongs to the loop.
-  const loop = new Set([...line.matchAll(/\bfor\s+([A-Za-z]\w*(?:\s*,\s*[A-Za-z]\w*)*)\s+in\b/g)].flatMap((m) => [...m[1].split(/\s*,\s*/), "for", "in"]));
+  const loop = new Set([...line.matchAll(/\bfor\s+([A-Za-z]\w*(?:\s*,\s*[A-Za-z]\w*)*)\s+in\b/g)].flatMap((m) => [...m[1].split(/\s*,\s*/), "for", "in", "if"]));
   return [...new Set(used)].filter((n) => !loop.has(n)).filter((n) => !defined.has(n) && (given.has(n) || (n.length > 1 && !CONSTANTS.test(n))));
 }
 
@@ -328,7 +329,8 @@ export function fixedNames(problem: string): string[] {
 export function wantsSeveral(problem: string): boolean {
   const ask = [...problem.matchAll(/\b(?:find|give|compute|determine|calculate|evaluate|state)\b([^.?]*)/gi)].at(-1)?.[1] ?? "";
   // "Give b0 and b1" too.
-  return !/\bbetween\b/i.test(ask) && (/\b(?:and|as well as)\s+(?:the|its|their|also)\b/i.test(ask) || /^\s*\$?[A-Za-z](?:_?\d)?\$?(?:\s*,\s*\$?[A-Za-z](?:_?\d)?\$?)*,?\s+and\s+\$?[A-Za-z](?:_?\d)?\$?(?!\w)/.test(ask));
+  const list = ask.split(/\b(?:given|if|when|where|assuming|using|with|for|from|at)\b/i)[0];
+  return !/\bbetween\b/i.test(ask) && (/^[^,\d]{3,},[^\d]*?,?\s+and\s+[a-z]{3}/i.test(list) || /\b(?:and|as well as)\s+(?:the|its|their|also)\b/i.test(ask) || /^\s*\$?[A-Za-z](?:_?\d)?\$?(?:\s*,\s*\$?[A-Za-z](?:_?\d)?\$?)*,?\s+and\s+\$?[A-Za-z](?:_?\d)?\$?(?!\w)/.test(ask));
 }
 
 /**
@@ -519,7 +521,9 @@ async function work(raw: Raw, asked: string): Promise<Verified> {
     answer =
       v.numbers.length > 1 && names.length === v.numbers.length
         ? `$${names.map((n, i) => `${n} = ${v.items?.[i] ?? (Math.abs(v.numbers[i]) < 1e6 ? Number(v.numbers[i].toPrecision(Number.isInteger(v.numbers[i]) ? 12 : 5)) : plainNumber(v.numbers[i]))}`).join(",\\; ")}$`
-        : `$${names.length === 1 && !WORKING_NAME.test(names[0]) ? `${names[0]} = ` : ""}${airy(v.latex)}$`;
+        : v.numbers.length > 1 && v.items?.length === v.numbers.length && v.units?.some(Boolean)
+          ? `$${v.items.join(",\\; ")}$`
+          : `$${names.length === 1 && !WORKING_NAME.test(names[0]) ? `${names[0]} = ` : ""}${airy(v.latex)}$`;
   }
   return {
     problems,
@@ -688,6 +692,8 @@ async function crossCheck(cfg: ProviderConfig, raw: Raw, problem: string, best: 
   // Two calculations made separately agree: show theirs rather than steps that lead elsewhere.
   const plain = await follow(careful.code);
   if (plain.problems.length === 0) return plain;
+  // They worked out one of the values asked for, and these steps came to something that cannot be right: everyPart fetches the others.
+  if (broken(best).length && plain.solution.answerCheck && plain.problems.every((p) => p.includes("asks for more than one value"))) return plain;
   return unsure(`Two independent calculations give ${careful.says.slice(0, 200)} instead, from "${careful.code}".`);
 }
 
@@ -697,7 +703,113 @@ export function measured(problem: string): boolean {
   return (problem.match(/\d\s*(?:[kMmµu]?(?:VA|Hz|Pa|[VAWNJFHΩ])|[km]?ohms?|k?g|K|°\s?C|[kcm]?m(?:\s*\^?\s*[234²³])?|rpm|mol|bar|kmph|mph)(?![A-Za-z])/g) ?? []).length >= 2;
 }
 
+/**
+ * Backprop, attention, information gain: a small model takes these for reasoning and does the sums
+ * in its head, where the third decimal goes wrong. The calculator knows sigmoid and softmax.
+ */
+export function numeric(problem: string): boolean {
+  if (/\b(?:explain|prove|show that|design|derive|why|discuss|compare|pseudocode|write)\b/i.test(problem)) return false;
+  return /\b(?:gradients?|forward (?:and backward )?pass|back-?prop\w*|softmax|sigmoid|relu|attention|information gain|entropy|gini|covariance|principal component|eigen\w+|convolution|availability|throughput|dL\/d\w+)\b/i.test(problem) && (problem.match(/\d+(?:\.\d+)?/g)?.length ?? 0) >= 4;
+}
+
+/** A textbook algorithm: the model reads the input, code does the rest. Null when that does not work out. */
+async function runAlgorithm(cfg: ProviderConfig, problem: string, signal: AbortSignal | undefined, onStage: (text: string) => void): Promise<Solution | null> {
+  const algorithm = algorithmFor(problem);
+  if (!algorithm) return null;
+  onStage("Reading the numbers out of the question, then running the algorithm…");
+  try {
+    const read = (extra: ChatMessage[] = []) =>
+      chatJson(
+        cfg,
+        [
+          { role: "system", content: `The question wants ${algorithm.name} carried out. Copy its input into the fields, exactly as the question gives it. Do not solve anything: every number you write is one that stands in the question.` },
+          { role: "user", content: problem },
+          ...extra,
+        ],
+        algorithm.schema,
+        { think: false, temperature: 0, signal, maxTokens: 2000 },
+      );
+    let input = algorithm.read?.(problem) ?? (await read());
+    const odd = inventedNumbers(input, problem);
+    if (odd.length || !algorithm.run(input, problem)) {
+      input = await read([
+        { role: "assistant", content: JSON.stringify(input) },
+        { role: "user", content: odd.length ? `${odd.join(", ")}: not in the question. You worked something out or changed a sign. Copy the numbers of the question as they stand.` : "That does not fit together: a part of the question was left out, or put in the wrong place. Read it again and put in every part, the last one too." },
+      ]);
+      if (inventedNumbers(input, problem).length) return null;
+    }
+    const t = algorithm.run(input, problem);
+    if (!t) return null;
+    return {
+      problem,
+      givens: t.givens,
+      find: "",
+      concept: t.concept,
+      steps: t.steps.map((s) => ({ ...s, check: t.sure ? { ok: true } : null })),
+      answer: t.answer,
+      answerCheck: null,
+      verified: t.sure,
+      // Nothing to compare a typed number with: the answer is a table or a path.
+      reasoned: true,
+      ...(!t.sure && { issues: ["The input could not be found word for word in the question. Compare what was read with it."] }),
+    };
+  } catch (e) {
+    if (signal?.aborted) throw e;
+    return null;
+  }
+}
+
+const Parts = z.object({
+  parts: z.array(z.object({ label: z.string().describe("What it is, in the words of the question"), value: z.string().describe("The name from the calculation that holds it, or a short expression of such names") })).min(1).max(8),
+});
+
+/** "Give the weights and the output" and only the output was shown: the rest is in the steps, so fetch it. */
+async function everyPart(cfg: ProviderConfig, s: Solution, problem: string, signal?: AbortSignal): Promise<Solution> {
+  if (s.verified || s.reasoned || s.missing || !wantsSeveral(problem)) return s;
+  const say = dialect(problem);
+  const steps = s.steps.flatMap((x) => (x.result ? linesOf(x.compute ?? "") : [])).map(say);
+  const named = new Set(steps.flatMap((l) => /^\s*([A-Za-z]\w*)\s*=(?!=)/.exec(l)?.[1] ?? []));
+  const givens = s.givens.flatMap((g) => givenLine(g.symbol, say(g.value)) ?? []).filter((l) => !named.has(l.split(" = ")[0]));
+  const lines = [...givens, ...steps];
+  if (named.size < 2 || lines.length > 34) return s;
+  try {
+    const { parts } = await chatJson(
+      cfg,
+      [
+        { role: "system", content: "A calculation is done. List every value the question asks for, in its order, each with the name that holds it. Item 0 of a list x is x[0], and column 0 of a matrix V is transpose(V)[0]. Use only names from the calculation. No numbers of your own." },
+        { role: "user", content: `Question: ${problem}\n\nCalculation:\n${s.steps.filter((x) => x.result).map((x) => `${x.compute}   gives ${x.result!.slice(0, 160)}`).join("\n")}` },
+      ],
+      Parts,
+      { think: false, temperature: 0, signal, maxTokens: 600 },
+    );
+    const wanted = parts.map((p) => p.value.trim());
+    if (wanted.length < 2 || wanted.some((v) => isLiteral(v) || /=(?!=)/.test(v))) return s;
+    const program = await Program.start([...lines, ...wanted], problem, []);
+    lines.forEach((l) => program.next(l, undefined, () => []));
+    const defined = new Set([...named, ...givens.map((l) => l.split(" = ")[0])]);
+    const values = wanted.map((v) => program.next(v, undefined, (l) => undefinedNames(l, defined, new Set())).value);
+    if (values.some((v) => !v || v.formula)) return s;
+    const issues = s.issues?.filter((i) => !i.includes("asks for more than one value"));
+    const numbers = values.flatMap((v) => v!.numbers);
+    return {
+      ...s,
+      answer: parts.map((p, i) => `${p.label}: $${airy(values[i]!.latex)}$`).join("\n\n"),
+      answerValues: numbers,
+      answerShown: values.flatMap((v) => v!.shown),
+      answerUnits: undefined,
+      answerUnit: undefined,
+      answerExpr: undefined,
+      issues: issues?.length ? issues : undefined,
+    };
+  } catch (e) {
+    if (signal?.aborted) throw e;
+    return s;
+  }
+}
+
 export async function solveProblem(cfg: ProviderConfig, problem: string, context = "", signal?: AbortSignal, onStage: (text: string) => void = () => {}): Promise<Solution> {
+  const traced = await runAlgorithm(cfg, problem, signal, onStage);
+  if (traced) return traced;
   if (asksGrowth(problem) || isTrace(problem)) {
     const rule = masterTheorem(problem);
     const known = rule ? `Worked out exactly by rule: the bound is $${rule.bound}$, because ${rule.why}. Explain how to get there and end with this bound.` : "";
@@ -716,7 +828,7 @@ export async function solveProblem(cfg: ProviderConfig, problem: string, context
     onStage("That went in circles. Starting again…");
     return write(0.7);
   });
-  if (raw.kind === "reasoning" && measured(problem)) {
+  if (raw.kind === "reasoning" && (measured(problem) || numeric(problem))) {
     const again = [...messages, { role: "user" as const, content: 'This is a calculation: every value asked for has to come out of "compute".' }];
     raw = await chatJson(cfg, again, SolveOut.extend({ kind: z.literal("calculation") }), { think: false, signal, maxTokens: STEPS }).catch((e: Error) => {
       if (signal?.aborted) throw e;
@@ -788,7 +900,13 @@ export async function solveProblem(cfg: ProviderConfig, problem: string, context
   // Nothing the calculator could use came out of it: thinking beats a broken calculation.
   const unknown = checked.verified ? [] : neverGiven(checked, problem);
   if (unknown.length) return { ...checked, missing: unknown.map((n) => `a value for ${n}`) };
-  return checked.answerCheck || (checked.verified && !checked.issues) ? checked : ((await reasoned(cfg, problem, context, signal, onStage)) ?? checked);
+  return checked.answerCheck || (checked.verified && !checked.issues) ? unitTold(await everyPart(cfg, checked, problem, signal)) : ((await reasoned(cfg, problem, context, signal, onStage)) ?? checked);
+}
+
+/** "downtime = 34686": seconds or minutes? Without its unit a time is not a checked answer. */
+export function unitTold(s: Solution): Solution {
+  const bare = /(?:^|[^A-Za-z])((?:down)?time|duration|delay|latency)[\s})]*[=:]\s*\$?\s*[\d.]+(?:\s*\\times\s*10\^\{?-?\d+\}?)?\s*(?=[,$]|$)/im.exec(s.answer)?.[1];
+  return bare ? { ...s, verified: false, issues: [...(s.issues ?? []), `The calculator gave the ${bare} without a unit. The steps show which one it is in.`] } : s;
 }
 
 const Reasoned = z.object({
@@ -890,7 +1008,8 @@ const WorkOut = z.object({
   lines: z.array(
     z.object({
       line: z.string().describe("The student's line of working, as written"),
-      ok: z.boolean(),
+      reference: z.string().optional().describe("What the reference has at this point, in a few words"),
+      ok: z.boolean().describe("true when the line agrees with the reference or is right in its own way. Short or informal wording is fine"),
       issue: z.string().describe("If wrong: what exactly is wrong (do not give the fix). Empty if ok"),
     }),
   ),
@@ -900,7 +1019,11 @@ const WorkOut = z.object({
 export type WorkCheck = z.infer<typeof WorkOut>;
 
 export async function checkWorking(cfg: ProviderConfig, solution: Solution, working: string): Promise<WorkCheck> {
-  return chatJson(
+  // One verdict for every line, or a mistake in a line that was skipped goes unseen.
+  const written = working.split("\n").map((l) => l.trim()).filter(Boolean);
+  const count = written.length;
+  const out = count > 1 && count <= 40 ? WorkOut.extend({ lines: WorkOut.shape.lines.length(count) }) : WorkOut;
+  const r = await chatJson(
     cfg,
     [
       {
@@ -912,14 +1035,67 @@ export async function checkWorking(cfg: ProviderConfig, solution: Solution, work
         role: "user",
         content: `Problem: ${solution.problem}\nReference answer: ${solution.answer}\nReference steps:\n${solution.steps
           .map((s, i) => `${i + 1}. ${s.title}: ${s.explain}${s.result ? ` = ${s.result}` : ""}`)
-          .join("\n")}\n\nStudent's working (one line per line):\n${working}`,
+          .join("\n")}\n\nStudent's working, ${count} line${count === 1 ? "" : "s"}. Judge each one, in this order:\n${written.join("\n")}`,
       },
     ],
-    WorkOut,
+    out,
     // Comparing lines with a verified solution needs no long reasoning; with
     // thinking on, local models were 10-30x slower and sometimes timed out.
     { think: false },
-  ).then((r) => redactAnswers(r, solution));
+  );
+  const lines = r.lines.map(({ line, ok, issue }) => ({ line, ok, issue }));
+  if (solution.verified)
+    lines.forEach((l, i) => {
+      if (l.ok && deniedBy(l.line, solution)) lines[i] = { ...l, ok: false, issue: "This is not the page that the rule throws out here." };
+    });
+  // Being told that a right line is wrong is the worst a marker can do, so the first wrong line gets a second look.
+  for (let looks = 0; looks < 6; looks++) {
+    const at = lines.findIndex((l) => !l.ok);
+    if (at < 0 || !(await seemsRight(cfg, solution, lines, at))) break;
+    lines[at] = { ...lines[at], ok: true, issue: "" };
+  }
+  const first = lines.findIndex((l) => !l.ok);
+  return redactAnswers({ lines, firstError: first, hint: first < 0 ? "" : r.hint || lines[first].issue }, solution);
+}
+
+/** "2 replaces 7, 4 faults" and the reference has a row with just that: right, and no model needs to be asked. */
+export function statedIn(line: string, solution: Pick<Solution, "steps">): boolean {
+  const plain = (t: string) => ` ${t.toLowerCase().replace(/[*`$|]/g, " ").replace(/[,;.](?!\d)/g, " , ").replace(/\s+/g, " ").trim()} `;
+  const claims = plain(line).split(" , ").map((c) => c.trim()).filter(Boolean);
+  if (!claims.length || claims.join("").length < 6 || !/\d/.test(line)) return false;
+  return solution.steps.some((s) => `${s.explain}\n${s.result ?? ""}`.split("\n").some((row) => claims.every((c) => plain(row).includes(` ${c} `))));
+}
+
+/** "4 replaces 3" where the reference table never has that: wrong, whatever the model makes of it. */
+export function deniedBy(line: string, solution: Pick<Solution, "steps">): boolean {
+  const swaps = (t: string) => [...t.matchAll(/(\w+) replaces (\w+)/gi)].map((m) => `${m[1]}>${m[2]}`.toLowerCase());
+  const known = new Set(solution.steps.flatMap((s) => swaps(s.explain)).filter((x) => /\d/.test(x)));
+  return known.size > 0 && swaps(line).some((x) => /^\d+>\d+$/.test(x) && !known.has(x));
+}
+
+const Look = z.object({
+  student: z.string().describe("What the line claims: each number, name and event in it"),
+  reference: z.string().describe("The same things as the reference has them, copied from its row or step"),
+  differs: z.string().describe("What is different between the two, or 'nothing'"),
+  right: z.boolean().describe("true when nothing that matters is different"),
+});
+
+async function seemsRight(cfg: ProviderConfig, solution: Solution, lines: { line: string }[], at: number): Promise<boolean> {
+  if (solution.verified && statedIn(lines[at].line, solution)) return true;
+  try {
+    const look = await chatJson(
+      cfg,
+      [
+        { role: "system", content: "Check ONE line of a student's working against the reference. Compare facts only: numbers, names, what happens. Wording, brevity and rounding do not matter. A count in a line, such as \"4 faults\", is the count so far. Use only the reference, not your memory." },
+        { role: "user", content: `Problem: ${solution.problem}\nReference:\n${solution.steps.map((s) => `${s.title}: ${s.explain}${s.result ? ` = ${s.result}` : ""}`).join("\n")}\nAnswer: ${solution.answer}\n\nLines before it:\n${lines.slice(0, at).map((l) => l.line).join("\n") || "(none)"}\n\nThe line to check: ${lines[at].line}` },
+      ],
+      Look,
+      { think: false, temperature: 0, maxTokens: 600 },
+    );
+    return look.right;
+  } catch {
+    return false;
+  }
 }
 
 /** Small models sometimes blurt the right value anyway; hide it. */

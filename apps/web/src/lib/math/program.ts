@@ -236,7 +236,9 @@ export class Program {
       const units = unitList(unit, found.length);
       found = found.map((q, i) => {
         const want = parseUnit(units[i])?.unit ?? "";
-        return counts(want, q.unit) ? { ...q, unit: want } : q;
+        // A plain number asked for in bytes counts bytes: 6e9 records of 500 is no number of bits.
+        const each = q.unit === "" && /byte|B$/.test(units[i] ?? "") && !/\*\s*8(?![\d.])/.test(line) ? 8 : 1;
+        return counts(want, q.unit) ? { ...q, value: q.value * each, unit: want } : q;
       });
       const value = valueOf(found, unit);
       const wrong = found.findIndex((q, i) => {

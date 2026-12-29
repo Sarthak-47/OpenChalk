@@ -5,6 +5,7 @@ import { createStudySet, getArtifact, getDb, getStudySet, listStudySets } from "
 import { WEBSITE } from "@/lib/edition";
 import { daysUntil, type ExamInfo } from "@/lib/exam";
 import { jsonError } from "@/lib/http";
+import { algorithmFor } from "@/lib/math/algorithms";
 import { providerInfo } from "@/lib/llm/catalog";
 import { getProviderConfig } from "@/lib/settings";
 
@@ -40,6 +41,8 @@ export async function POST(req: Request) {
   const body = Body.safeParse(await req.json().catch(() => null));
   if (!body.success) return jsonError("Type a question first.");
   const { setId, ...chat } = body.data;
+  // "Run Dijkstra on this graph" has an exact answer, and Solve is where it is worked out by code.
+  if (chat.type === "chat" && chat.ask && !/\b(?:explain|teach|show|draw|understand)\b/i.test(chat.ask) && algorithmFor(chat.ask)) chat.type = "solve";
   const db = getDb();
   if (setId && !getStudySet(db, setId)) return jsonError("Subject not found.", 404);
   const chosen = setId ?? (await fileQuestion(db, getProviderConfig(db), chat.ask ?? chat.title ?? "", { signal: AbortSignal.any([req.signal, AbortSignal.timeout(12_000)]) })) ?? createStudySet(db, "My questions").id;

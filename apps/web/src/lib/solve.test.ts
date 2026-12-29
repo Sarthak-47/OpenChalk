@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { askedNames, assumedValues, wrongKind, measured, neverGiven, notGiven, valueLines, fixedNames, strayNames, typeset, wantsSeveral, answerNames, checkFinalAnswer, confirmed, givenLine, isLiteral, linesOf, nice, oncePercent, redactAnswers, solveProblem, type Solution, typedNumbers, undefinedNames } from "./solve";
+import { askedNames, assumedValues, wrongKind, measured, neverGiven, notGiven, valueLines, fixedNames, strayNames, typeset, wantsSeveral, answerNames, checkFinalAnswer, confirmed, givenLine, isLiteral, linesOf, nice, oncePercent, redactAnswers, solveProblem, type Solution, typedNumbers, undefinedNames, deniedBy, statedIn, unitTold } from "./solve";
 import { Program } from "./math/program";
 import { showQuantity, UnitCalculator } from "./math/units";
 
@@ -67,6 +67,9 @@ describe("names in the final answer", () => {
     expect(fixedNames("find dL/dw and dL/db at w = 0, b = 0.")).toEqual(["w", "b"]);
     expect(fixedNames("Maximise f(x,y) = x*y subject to x + 2y = 8")).toEqual([]);
     expect(wantsSeveral("find the minimising w and the minimum value.")).toBe(true);
+    expect(wantsSeveral("Find the writes per second, reads per second and total storage.")).toBe(true);
+    expect(wantsSeveral("Find the current, given 3 V and 4 ohm.")).toBe(false);
+    expect(wantsSeveral("Find the time, in seconds, that it takes.")).toBe(false);
     expect(wantsSeveral("Find the angle between the wall and the floor.")).toBe(false);
     expect(wantsSeveral("Find the current. The source and the load share a ground.")).toBe(false);
   });
@@ -274,5 +277,29 @@ describe("a unit is converted once", () => {
     const r = await last(["B = 4000 Hz", "C = B * log2(1 + 1000)"], "A channel of 4 kHz has a signal to noise ratio of 30 dB.", "bits/s");
     expect(r.problem).toBeUndefined();
     expect(r.value?.text).toBe("39869 bits/s");
+  });
+});
+
+describe("a time without its unit", () => {
+  const ticked = (answer: string) => unitTold({ answer, verified: true } as Solution).verified;
+  it("does not get the tick", () => {
+    expect(ticked("$\\text{avail} = 0.9989,\\; \\text{downtime} = 34686$")).toBe(false);
+    expect(ticked("$\\text{downtime} = 9.63\\ \\mathrm{h}$")).toBe(true);
+    expect(ticked("$\\text{sometimes} = 3$")).toBe(true);
+    expect(ticked("$I = 3\\ \\mathrm{A}$")).toBe(true);
+  });
+});
+
+describe("a line that the reference has word for word", () => {
+  const steps = [{ title: "", explain: "| 2 | 2 | 0 | 1 | **fault**, 2 replaces 7, 4 faults so far |\n| 4 | 4 | 0 | 3 | **fault**, 4 replaces 2, 6 faults so far |", check: null }];
+  it("is right", () => {
+    expect(statedIn("2 replaces 7, 4 faults", { steps })).toBe(true);
+    expect(statedIn("4 replaces 3, 6 faults", { steps })).toBe(false);
+    expect(statedIn("2 replaces 7, 6 faults", { steps })).toBe(false);
+    expect(statedIn("4 faults", { steps })).toBe(true);
+    expect(statedIn("ok", { steps })).toBe(false);
+    expect(deniedBy("4 replaces 3, 6 faults", { steps })).toBe(true);
+    expect(deniedBy("4 replaces 2, 6 faults", { steps })).toBe(false);
+    expect(deniedBy("x replaces y", { steps })).toBe(false);
   });
 });
