@@ -496,14 +496,21 @@ const WrittenItem = memo(function WrittenItem({ item, html, onPen }: { item: Ite
   );
 });
 
+/** A ring round something, kept on the board: near the edge it is moved and made narrower, not cut off. */
+function ringAround(r: Rect): Stroke {
+  const [x0, x1] = [Math.max(8, r.x - r.w * 0.06), Math.min(BOARD_W - 8, r.x + r.w * 1.06)];
+  const [y0, y1] = [Math.max(8, r.y - r.h * 0.125), Math.min(BOARD_H - 8, r.y + r.h * 1.125)];
+  return { kind: "ellipse", c: [(x0 + x1) / 2, (y0 + y1) / 2], w: x1 - x0, h: y1 - y0, color: PINK };
+}
+
 const MarkView = memo(function MarkView({ m, onPen }: { m: Mark; onPen: PenFn }) {
-  // Over a line of writing this is a marker pen; over a whole drawing it would be a slab, so that gets a frame.
-  const op = m.op === "highlight" && m.rect.h > 130 ? "box" : m.op;
+  // Over a line of writing this is a marker pen or a ring; over a whole list or drawing they would run across the words, so that gets a frame.
+  const op = (m.op === "highlight" && m.rect.h > 130) || (m.op === "circle" && m.rect.h > 90) ? "box" : m.op;
   const pad = op === "box" ? 18 : 10;
   const r = { x: m.rect.x - pad, y: m.rect.y - pad, w: m.rect.w + 2 * pad, h: m.rect.h + 2 * pad };
   const strokes: Stroke[] =
     op === "circle"
-      ? [{ kind: "ellipse", c: [r.x + r.w / 2, r.y + r.h / 2], w: r.w * 1.12, h: r.h * 1.25, color: PINK }]
+      ? [ringAround(r)]
       : op === "underline"
         ? [{ kind: "line", pts: [[r.x, r.y + r.h], [r.x + r.w, r.y + r.h - 4]], color: PINK, width: 3 }]
         : op === "box"
