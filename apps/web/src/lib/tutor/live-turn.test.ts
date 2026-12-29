@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BoardEvent } from "../whiteboard/events";
-import { checkWritten, givesAway, inDegrees, loadInPlace, misfit, onSlope, TurnIds, withResult } from "./live-turn";
+import { checkWritten, givesAway, inDegrees, loadInPlace, misfit, onSlope, sameDrawing, TurnIds, withResult } from "./live-turn";
 
 const math = (latex: string, calc?: string) => ({ t: "draw", id: "d1", shape: "math", latex, calc }) as Extract<BoardEvent, { t: "draw" }>;
 
@@ -27,6 +27,14 @@ describe("ids across turns", () => {
 });
 
 describe("checking what is written", () => {
+  it("leaves a rough count alone", async () => {
+    expect(await checkWritten(math("\\text{Levels} \\approx 4", "log(1000000)/log(1000000)"), [])).toMatchObject({ event: { latex: "\\text{Levels} \\approx 4" } });
+  });
+  it("knows the same drawing under another name", () => {
+    const code = (id: string, text: string) => ({ t: "draw" as const, id, shape: "code" as const, code: text });
+    expect(sameDrawing(code("d1", "lock(A);\n  lock(B);"))).toBe(sameDrawing(code("d2", "lock(A); lock(B);")));
+    expect(sameDrawing(code("d1", "lock(A)"))).not.toBe(sameDrawing(code("d1", "lock(B)")));
+  });
   it("corrects a wrong sum before the student sees it", async () => {
     const r = await checkWritten(math("w_2 = 0.6 - 0.1(-4.8) = 1.18"), []);
     expect(r.event).toMatchObject({ latex: "w_2 = 0.6 - 0.1(-4.8) = 1.08" });

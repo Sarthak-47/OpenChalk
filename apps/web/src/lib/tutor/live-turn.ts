@@ -223,6 +223,11 @@ export interface Checked {
   fix?: string;
 }
 
+/** What a drawing shows, whatever its id and the word it waits for. */
+export function sameDrawing(e: Draw): string {
+  return JSON.stringify(e, (k, v) => (k === "id" || k === "at" || k === "calc" || k === "n" || k === "title" ? undefined : typeof v === "string" ? v.replace(/\s+/g, " ").trim() : v));
+}
+
 /** Run the line's calculator input, or its own arithmetic, and correct it if needed. */
 export async function checkWritten(e: Draw, before: string[], run = compute): Promise<Checked> {
   if (e.shape === "matrix") {
@@ -263,6 +268,8 @@ export async function checkWritten(e: Draw, before: string[], run = compute): Pr
       const near = (a: number, b: number) => Math.abs(a - b) <= Math.max(0.02 * Math.abs(b), 0.0051);
       const scaled = (v: number) => said.some((x) => near(x, v) || [1e3, 1e6, 1e9, 1e-3, 1e-6, 100].some((k) => v !== 0 && Math.abs(x / (v * k) - 1) < 0.02));
       if (got.numbers.every(scaled)) return { event: clean };
+      // "Levels \approx 4" is an estimate from experience: a sum made up for it is no better, and has no right to change it.
+      if (/^\s*\\text\{[^{}]*\}\s*\\approx\s*\d{1,3}\s*$/.test(latex)) return { event: clean };
       // Several values cannot be patched into the line, so write them out.
       return got.numbers.length === 1 ? wrong(tidy(got.numbers[0]), withResult(latex, tidy(got.numbers[0]))) : wrong(got.text, isName(latex.split("=")[0]) ? `${latex.split("=")[0].trim()} = ${got.latex}` : null);
     }
