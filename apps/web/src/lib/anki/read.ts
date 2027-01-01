@@ -182,6 +182,14 @@ const MAX_PICTURES = 150 * 1024 * 1024;
 const MAX_SIDE = 20_000;
 const MAX_INSIDE = 1024 * 1024 * 1024;
 
+/** "Networks" for Networks::Unit 1 and Networks::Unit 2. */
+export function deckName(names: string[]): string {
+  const paths = names.map((n) => n.split("::").map((p) => p.trim()));
+  let n = 0;
+  while (paths.length && paths.every((p) => p[n] && p[n] === paths[0][n])) n++;
+  return (n ? paths[0][n - 1] : "").slice(0, 200).replace(/^Default$/, "") || "From Anki";
+}
+
 export const isPackage = (name: string) => /\.(apkg|colpkg)$/i.test(name);
 
 export async function readPackage(bytes: Uint8Array, now = new Date()): Promise<FromAnki> {
@@ -208,7 +216,7 @@ export async function readPackage(bytes: Uint8Array, now = new Date()): Promise<
     return tag?.split("::").pop()!.replace(/_/g, " ");
   };
 
-  const out: FromAnki = { cards: [], pictures: new Map(), over: 0, suspended: 0, empty: 0, learned: 0, unseen: 0 };
+  const out: FromAnki = { name: deckName([...inUse].map((d) => col.decks.get(d) ?? "")), cards: [], pictures: new Map(), over: 0, suspended: 0, empty: 0, learned: 0, unseen: 0 };
   // Some decks are handed out with every card asleep, to be woken chapter by chapter.
   const asleep = col.rows.every((r) => Number(r.queue) === -1);
   for (const r of col.rows) {

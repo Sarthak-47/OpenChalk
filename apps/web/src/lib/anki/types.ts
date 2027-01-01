@@ -14,6 +14,8 @@ export interface Picture {
 }
 
 export interface FromAnki {
+  /** Of the deck, or of the one that holds them all. */
+  name: string;
   /** Cards, with pictures called by their name in the package. */
   cards: (Omit<CardInput, "status" | "origin"> & { fsrs?: Card })[];
   pictures: Map<string, Picture>;

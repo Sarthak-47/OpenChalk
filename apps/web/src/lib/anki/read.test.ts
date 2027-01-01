@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { State } from "ts-fsrs";
 import { describe, expect, it } from "vitest";
-import { readPackage } from "./read";
+import { deckName, readPackage } from "./read";
 import { cloze, fill, toText } from "./template";
 
 // Made by Anki 26.11 itself from the same cards: the old format, the new one, and the new one without progress.
@@ -43,6 +43,10 @@ describe.each(["old", "new"])("an Anki package in the %s format", (format) => {
   });
 });
 
+it("names a subject after the deck", async () => {
+  expect((await deck("new")).name).toBe("Engineering");
+  expect([["A::B"], ["A::B", "A::C"], ["A", "B"], ["Default"], []].map(deckName)).toEqual(["B", "A", "From Anki", "From Anki", "From Anki"]);
+});
 it("starts from nothing when a deck comes without progress", async () => {
   const d = await deck("new-plain");
   expect([d.cards.length, d.learned]).toEqual([10, 0]);
