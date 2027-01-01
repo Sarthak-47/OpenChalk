@@ -100,21 +100,30 @@ export class Mic {
     } else {
       this.below += frameMs;
       this.above = Math.max(0, this.above - frameMs);
-      if (this.speaking && this.below >= 750) {
-        this.speaking = false;
-        this.said = this.frames;
-        this.endedAt = performance.now();
-        const len = this.frames.reduce((n, x) => n + x.length, 0);
-        const all = new Float32Array(len);
-        let o = 0;
-        for (const x of this.frames) {
-          all.set(x, o);
-          o += x.length;
-        }
-        this.frames = [];
-        if (this.ctx && len / this.ctx.sampleRate > 0.35) this.events.onSpeechEnd?.(encodeWav(all, this.ctx.sampleRate));
-      }
+      if (this.speaking && this.below >= 750) this.cut();
     }
+  }
+
+  /** The end of a piece of speech: hands it over. */
+  private cut() {
+    this.speaking = false;
+    this.said = this.frames;
+    this.endedAt = performance.now();
+    const len = this.frames.reduce((n, x) => n + x.length, 0);
+    const all = new Float32Array(len);
+    let o = 0;
+    for (const x of this.frames) {
+      all.set(x, o);
+      o += x.length;
+    }
+    this.frames = [];
+    if (this.ctx && len / this.ctx.sampleRate > 0.35) this.events.onSpeechEnd?.(encodeWav(all, this.ctx.sampleRate));
+  }
+
+  /** Stops, and hands over what was being said. */
+  finish(): void {
+    if (this.speaking) this.cut();
+    this.stop();
   }
 
   stop(): void {
