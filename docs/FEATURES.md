@@ -39,7 +39,7 @@ Legend: **[+]** = asked for by students in our research · **[E]** = engineering
 | YouTube links | ✅ Captions with timestamps when YouTube shares them; otherwise shows how to copy the transcript, and keeps its times | 3 |
 | Audio and video files (MP4, MOV, WebM…) | ✅ Transcribed on your computer (Moonshine; the Windows app needs no FFmpeg), one-minute passages stamped "at 12:30". Speaker labels later **[+]** | 3 |
 | Record a lecture in the app | ✅ Saved to disk every few seconds; after a crash or reload, what was recorded can be added or downloaded **[+]** | 3 |
-| Import from Anki, Quizlet, CSV **[+]** | ✅ Anki plain-text export, Quizlet, CSV, TSV, JSON. .apkg later | 3 |
+| Import from Anki, Quizlet, CSV **[+]** | ✅ Anki decks (.apkg, .colpkg, old and new format) with pictures, fill-in and covered-picture cards, and study progress; Anki plain text, Quizlet, CSV, TSV, JSON | 3 |
 | Multiple languages in one study set **[+]** | | 5 |
 
 ## 2. Notes and summaries
@@ -59,14 +59,14 @@ Legend: **[+]** = asked for by students in our research · **[E]** = engineering
 | Flashcards with mastery levels (unfamiliar → mastered) | | 1 |
 | **FSRS spaced repetition** on all cards and missed questions **[+]** | Target 90% recall, adjustable | 1 |
 | Small, prioritised card sets you accept or reject (no card dumps) **[+]** | Tagged by topic and yield | 1 |
-| Image-occlusion cards for diagrams **[+]** | ✅ Drag over labels, one card per label, the rest stay covered. Not in Anki/CSV exports | 4 |
+| Image-occlusion cards for diagrams **[+]** | ✅ Drag over labels, one card per label, the rest stay covered. Goes to Anki and comes from it; not in CSV | 4 |
 | Multiple-choice quizzes with explanations for wrong answers | | 1 |
 | Fill-in-the-blank | | 1 |
 | Written tests with AI grading and feedback (e.g. 8/10, what was missing) | Grades meaning, accepts paraphrases, appeal button **[+]** | 2 |
 | Confidence rating before answers + calibration chart **[+]** | | 2 |
 | Interleaved review of confusable topics **[+]** | ✅ No topic twice in a row while others are due, and topics that are easily mixed up come next to each other. Reviews before new cards, and at most ten new ones in a sitting | 4 |
 | Error log: "why I got it wrong" **[+]** | ✅ My mistakes: what you answered, why it went wrong (five kinds), and what most of them have in common. Fixed by a right answer later or a card recalled after days | 4 |
-| Export to Anki, CSV, JSON **[+]** | ✅ Anki as a text file. .apkg later | 1 |
+| Export to Anki, CSV, JSON **[+]** | ✅ Anki as a deck file (.apkg) with pictures and study progress; exported again, it updates the cards in Anki | 1 |
 
 ## 4. Tutor
 

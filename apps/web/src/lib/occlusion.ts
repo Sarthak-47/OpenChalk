@@ -5,7 +5,7 @@ import type { Box, Occlusion } from "./occlusion-shared";
 
 /** Picture cards: cover the labels of a diagram and recall one at a time. */
 
-const MIMES = ["image/jpeg", "image/png", "image/webp"];
+const MIMES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
 
 export function saveImage(db: DatabaseSync, setId: string, dataUrl: string): string {
   const m = /^data:([a-z/+.-]+);base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl);
@@ -18,6 +18,13 @@ export function saveImage(db: DatabaseSync, setId: string, dataUrl: string): str
 export function getImage(db: DatabaseSync, id: string): { mime: string; data: Uint8Array } | null {
   const row = db.prepare("SELECT mime, data FROM images WHERE id = ?").get(id) as { mime: string; data: Uint8Array } | undefined;
   return row ? { mime: row.mime, data: row.data } : null;
+}
+
+/** A picture from a deck. The same picture in the same subject gets the same id, so that a deck that comes twice is recognised. */
+export async function keepPicture(db: DatabaseSync, setId: string, { mime, data }: { mime: string; data: Uint8Array }): Promise<{ id: string; save: () => void }> {
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", data as Uint8Array<ArrayBuffer>));
+  const id = `${setId.slice(0, 8)}-${[...hash.slice(0, 16)].map((b) => b.toString(16).padStart(2, "0")).join("")}`;
+  return { id, save: () => void db.prepare("INSERT OR IGNORE INTO images (id, study_set_id, mime, data) VALUES (?, ?, ?, ?)").run(id, setId, mime, data) };
 }
 
 /** One card per labelled box. The other boxes stay covered, so they give nothing away. */

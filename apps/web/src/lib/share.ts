@@ -2,6 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { toBase64 } from "./bytes";
 import { insertCards, listCards } from "./cards";
+import { pictureMark, picturesIn, withPictures } from "./pictures";
 import { addSource, createStudySet, deleteStudySet, getArtifact, getStudySet, listSources, saveArtifact, setSourcePaper, sourceChunks } from "./db";
 import { NOTE_LEVELS } from "./generate";
 import { HOSTS, type Host } from "./podcast-shared";
@@ -14,7 +15,7 @@ import { getImage, saveImage } from "./occlusion";
  */
 
 const VERSION = 1;
-export const MAX_FILE = 80_000_000;
+export const MAX_FILE = 250_000_000;
 
 const line = z.string().max(2_000);
 const text = z.string().max(20_000);
@@ -105,9 +106,10 @@ export function exportSet(db: DatabaseSync, setId: string, opts: { sources: bool
   const cards = listCards(db, setId, "active").filter((c) => c.origin !== "mistake");
   const images: Record<string, string> = {};
   for (const c of cards) {
-    const id = c.occlusion?.image;
-    const img = id && !images[id] ? getImage(db, id) : null;
-    if (id && img) images[id] = `data:${img.mime};base64,${toBase64(img.data)}`;
+    for (const id of c.occlusion ? [c.occlusion.image] : [...picturesIn(c.front), ...picturesIn(c.back)]) {
+      const img = images[id] ? null : getImage(db, id);
+      if (img) images[id] = `data:${img.mime};base64,${toBase64(img.data)}`;
+    }
   }
   const artifacts: Shared["artifacts"] = {};
   for (const kind of KINDS) {
@@ -171,7 +173,8 @@ export function importSet(db: DatabaseSync, json: string): string {
       relink(file.cards, chunks).flatMap((c) => {
         const o = c.occlusion;
         if (c.kind === "occlusion" && (!o || !images.has(o.image) || o.target >= o.boxes.length)) return [];
-        return [{ ...c, steps: c.steps ?? undefined, tag: c.tag ?? undefined, occlusion: c.kind === "occlusion" && o ? { ...o, image: images.get(o.image)! } : null, origin: "manual" as const, status: "active" as const }];
+        const own = (s: string) => withPictures(s, (id, words) => (images.has(id) ? pictureMark(images.get(id)!, words) : words));
+        return [{ ...c, front: own(c.front), back: own(c.back), steps: c.steps ?? undefined, tag: c.tag ?? undefined, occlusion: c.kind === "occlusion" && o ? { ...o, image: images.get(o.image)! } : null, origin: "manual" as const, status: "active" as const }];
       }),
     );
     return set.id;

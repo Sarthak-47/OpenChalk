@@ -1,4 +1,5 @@
 import type { Card } from "ts-fsrs";
+import type { Schedule } from "./cards";
 import { GRADES, makeScheduler, newCard } from "./srs/scheduler";
 import { ms, unbase64, type Rows, type Table } from "./backup";
 import { transaction, type Db, type Row, type Value } from "./db/types";
@@ -26,12 +27,12 @@ const MADE: Record<string, string> = { notes: "notes", formulas: "formula sheet"
 const DECIDED = { suggested: 0, rejected: 1, active: 2 };
 
 const scheduler = makeScheduler();
-/** The schedule the app would have reached, had every review been made in one place. */
-export function replay(log: Pick<Review, "uid" | "grade" | "reviewed_at">[]): Card {
+/** The schedule the app would have reached, had every review been made in one place. `base`: what was learned before the first of them. */
+export function replay(log: Pick<Review, "uid" | "grade" | "reviewed_at">[], base?: Card): Schedule {
   const inOrder = [...log].sort((a, b) => ms(a.reviewed_at) - ms(b.reviewed_at) || (a.uid < b.uid ? -1 : 1));
-  let c = newCard(new Date(inOrder[0].reviewed_at));
+  let c: Card = base ?? newCard(new Date(inOrder[0].reviewed_at));
   for (const r of inOrder) c = scheduler.next(c, new Date(ms(r.reviewed_at)), GRADES[r.grade]).card;
-  return c;
+  return base ? { ...c, base } : c;
 }
 
 /** Later edit wins; a tie is settled the same way on every device. */
@@ -148,7 +149,7 @@ export function mergeRows(db: Db, file: Rows, opts: { bringBack?: string[]; now?
     const EDIT = ["front", "back", "steps", "tag", "citation", "status", "occlusion"] as const;
     const pick = (c: Row): Row => ({ ...Object.fromEntries(EDIT.map((k) => [k, c[k]])), updated_at: c.updated_at });
     /** Schedules as stored: dates are still text. */
-    type Stored = { reps: number; due: string; last_review?: string };
+    type Stored = { reps: number; due: string; last_review?: string; base?: Card };
     const touched = new Map<string, Stored>();
     for (const c of file.cards) {
       if (!sets.has(c.study_set_id)) { orphan(c.study_set_id); continue; }
@@ -188,8 +189,9 @@ export function mergeRows(db: Db, file: Rows, opts: { bringBack?: string[]; now?
       if (!grew.has(id) && theirs.reps <= mine.reps) continue;
       const log = q("SELECT uid, grade, reviewed_at FROM reviews WHERE card_id = ?").all(id) as Review[];
       // A card can have more reviews than its log only if the log was lost: then keep the later schedule.
-      const whole = log.length >= Math.max(mine.reps, theirs.reps) && log.length > 0;
-      const next = whole ? replay(log) : ms(theirs.last_review ?? theirs.due) > ms(mine.last_review ?? mine.due) ? theirs : mine;
+      const base = mine.base ?? theirs.base;
+      const whole = log.length >= Math.max(mine.reps, theirs.reps) - (base?.reps ?? 0) && log.length > 0;
+      const next = whole ? replay(log, base) : ms(theirs.last_review ?? theirs.due) > ms(mine.last_review ?? mine.due) ? theirs : mine;
       const json = JSON.stringify(next);
       q("UPDATE cards SET fsrs = ?, due = ? WHERE id = ?").run(json, JSON.parse(json).due, id);
       out.rescheduled++;

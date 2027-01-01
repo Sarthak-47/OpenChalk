@@ -20,6 +20,7 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^1.21.0",
     "@sqlite.org/sqlite-wasm": "^3.55.0-build1",
+    "fzstd": "^0.1.1",
     "jszip": "^3.10.2",
     "katex": "^0.19.1",
     "mammoth": "^1.13.1",

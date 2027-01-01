@@ -12,6 +12,7 @@ import { NeedSources, PageHead } from "@/components/PageHead";
 import { Meter } from "@/components/Meter";
 import { postJson } from "@/lib/client";
 import type { CardRow } from "@/lib/cards";
+import { CardText } from "@/components/CardText";
 import { CardForm, Deck } from "./Deck";
 
 type C = Omit<CardRow, "fsrs">;
@@ -27,7 +28,7 @@ function Back({ c }: { c: C }) {
       </ol>
     );
   }
-  return <Md text={c.back} />;
+  return <CardText text={c.back} />;
 }
 
 function Front({ c, big = false, open = false }: { c: C; big?: boolean; open?: boolean }) {
@@ -43,9 +44,23 @@ function Front({ c, big = false, open = false }: { c: C; big?: boolean; open?: b
   return (
     <div>
       {label && <p className="small muted">{label}</p>}
-      <Md className={big ? "front" : ""} text={c.front} />
+      <CardText className={big ? "front" : ""} text={c.front} />
     </div>
   );
+}
+
+interface Outcome { format: string; added: number; skipped: number; over: number; pictures?: number; learned?: number; suspended?: number; empty?: number; unseen?: number }
+const many = (n: number, what: string) => `${n.toLocaleString("en")} ${what}${n === 1 ? "" : "s"}`;
+/** What an import brought, and everything it left out. */
+function outcome(j: Outcome): string {
+  return [
+    `Imported ${many(j.added, "card")} from ${j.format}${j.pictures && j.added ? `, with ${many(j.pictures, "picture")}` : ""}${j.skipped ? ` (${j.skipped} already here, skipped)` : ""}.`,
+    j.learned && `${many(j.learned, "card")} ${j.learned === 1 ? "keeps its" : "keep their"} progress from Anki.`,
+    j.suspended && `Left out: ${many(j.suspended, "card")} you had suspended.`,
+    j.empty && `Left out: ${many(j.empty, "card")} with nothing to ask or to show.`,
+    j.unseen && `${many(j.unseen, "picture")} could not be shown, so the cards name ${j.unseen === 1 ? "it" : "them"} in words.`,
+    j.over && `The file has ${j.over} more than one import takes: put those in a second file.`,
+  ].filter(Boolean).join(" ");
 }
 
 function ImportCards({ setId, onDone }: { setId: string; onDone: () => void }) {
@@ -63,7 +78,7 @@ function ImportCards({ setId, onDone }: { setId: string; onDone: () => void }) {
       const res = await fetch(`/api/sets/${setId}/cards/import`, { method: "POST", body: form });
       const j = await res.json();
       if (!res.ok) throw new Error(j.error ?? "Import failed.");
-      setMsg({ ok: true, text: `Imported ${j.added} card${j.added === 1 ? "" : "s"} from ${j.format}${j.skipped ? ` (${j.skipped} already here, skipped)` : ""}.${j.over ? ` The file has ${j.over} more than one import takes: put those in a second file.` : ""}` });
+      setMsg({ ok: true, text: outcome(j) });
       setText("");
       onDone();
     } catch (e) {
@@ -78,12 +93,12 @@ function ImportCards({ setId, onDone }: { setId: string; onDone: () => void }) {
       <summary>Import from Anki, Quizlet, CSV or JSON</summary>
       <div className="stack" style={{ marginTop: 14 }}>
         <p className="small muted">
-          In Anki choose File, Export, then <em>Notes in Plain Text</em>. In Quizlet choose Export from the menu and copy the text. A CSV needs front, back and an optional tag. Imported cards start in your review queue.
+          From Anki, choose a deck file (<em>.apkg</em>): one you downloaded, or your own from File, Export. Pictures, fill-in cards and covered pictures come along, and so does your progress if you tick <em>Include scheduling information</em>. In Quizlet choose Export from the menu and copy the text. A CSV needs front, back and an optional tag.
         </p>
         <div className="row">
           <label className="btn file-btn">
             <Icon name="upload" /> Choose a file
-            <input type="file" accept=".txt,.tsv,.csv,.json,text/plain" disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; if (f) send(f); e.target.value = ""; }} />
+            <input type="file" accept=".apkg,.colpkg,.txt,.tsv,.csv,.json,text/plain" disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; if (f) send(f); e.target.value = ""; }} />
           </label>
           {busy && <span className="spinner" />}
         </div>
@@ -327,7 +342,7 @@ export function CardsView({ setId, suggested, active, due, counts, hasSources }:
         {active.length > 0 && (
           <div className="row">
             <span>Export to</span>
-            <a className="btn" href={`/api/sets/${setId}/export?what=cards&format=anki`} title="Import in Anki with File, then Import">Anki</a>
+            <a className="btn" href={`/api/sets/${setId}/export?what=cards&format=anki`} title="A deck file for Anki, with pictures and progress. Open it, or use File, then Import">Anki</a>
             <a className="btn" href={`/api/sets/${setId}/export?what=cards&format=csv`}>CSV</a>
             <a className="btn" href={`/api/sets/${setId}/export?what=cards&format=json`}>JSON</a>
             {active.some((c) => c.occlusion) && <span className="small muted">Picture cards stay out of Anki and CSV files.</span>}

@@ -1,5 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { dueCards, listCards, type CardRow } from "./cards";
+import { picturesIn } from "./pictures";
 import { getArtifact, listSources, type StudySet } from "./db";
 import { buildPlan, daysUntil, duePerDay, everydayTasks, isoDay, MAX_PLAN_DAYS, topicStats, type ExamInfo, type PlanDay, type PlanTask, type TopicStat } from "./exam";
 import { weightTopics } from "./exam-map";
@@ -127,6 +128,6 @@ export function peekFor(db: DatabaseSync, setId: string, topic?: string): Peek {
   const words = (topic ?? "").toLowerCase().split(/[^\p{L}]+/u).filter((w) => w.length > 3);
   const match = formulas.find((f) => words.some((w) => f.name.toLowerCase().includes(w))) ?? formulas[0];
   if (match) return { kind: "formula", latex: match.latex, name: match.name };
-  const card = dueCards(db, setId).find((c) => c.kind !== "derivation" && c.kind !== "occlusion" && c.front.length < 140);
+  const card = dueCards(db, setId).find((c) => c.kind !== "derivation" && c.kind !== "occlusion" && c.front.length < 140 && !picturesIn(c.front).length);
   return card ? { kind: "card", front: card.front } : null;
 }

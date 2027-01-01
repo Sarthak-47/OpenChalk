@@ -1,13 +1,15 @@
-import { listCards, toAnkiText, toCsv } from "@/lib/cards";
+import { writePackage } from "@/lib/anki/write";
+import { listCards, toCsv } from "@/lib/cards";
 import { getArtifact, getDb, getStudySet } from "@/lib/db";
 import { notesToMarkdown, type Notes } from "@/lib/generate";
 import { jsonError } from "@/lib/http";
 import { exportSet } from "@/lib/share";
+import { getImage } from "@/lib/occlusion";
 import { podcastToMarkdown, type Podcast } from "@/lib/podcast";
 
-function file(name: string, body: string, type: string) {
+function file(name: string, body: string | Uint8Array<ArrayBuffer>, type: string) {
   return new Response(body, {
-    headers: { "content-type": `${type}; charset=utf-8`, "content-disposition": `attachment; filename="${name.replace(/[^\w.-]+/g, "_")}"` },
+    headers: { "content-type": typeof body === "string" ? `${type}; charset=utf-8` : type, "content-disposition": `attachment; filename="${name.replace(/[^\w.-]+/g, "_")}"` },
   });
 }
 
@@ -29,7 +31,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   if (what === "cards") {
     const cards = listCards(db, id, "active");
     if (format === "csv") return file(`${set.title}-cards.csv`, toCsv(cards), "text/csv");
-    if (format === "anki") return file(`${set.title}-anki.txt`, toAnkiText(cards, `OpenChalk::${set.title}`), "text/plain");
+    if (format === "anki") return file(`${set.title}.apkg`, (await writePackage(cards, `OpenChalk::${set.title.replace(/::/g, ":")}`, (p) => getImage(db, p))) as Uint8Array<ArrayBuffer>, "application/octet-stream");
     return file(`${set.title}-cards.json`, JSON.stringify(cards.map(({ fsrs, ...c }) => ({ ...c, due: fsrs.due })), null, 2), "application/json");
   }
   if (what === "podcast") {

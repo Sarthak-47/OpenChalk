@@ -13,7 +13,7 @@ import { SCHEMA_VERSION, stableId } from "./db/migrate";
  */
 
 export const FORMAT = 1;
-export const LIMITS = { packed: 300_000_000, unpacked: 600_000_000, line: 29_000_000, rows: 2_000_000 };
+export const LIMITS = { packed: 600_000_000, unpacked: 1_200_000_000, line: 29_000_000, rows: 2_000_000 };
 
 const id = z.string().regex(/^[\w:.-]{1,100}$/);
 const line = z.string().max(2_000);
@@ -34,11 +34,12 @@ const json = (shape: z.ZodType, max = 200_000) =>
   });
 
 const Cite = z.object({ chunkId: z.string().max(100), source: line, locator: line, quote: text, verified: z.boolean() }).nullable();
-const Fsrs = z.object({
+const Learned = z.object({
   due: time, stability: day, difficulty: z.number().min(0).max(10), elapsed_days: day.optional(), scheduled_days: day,
   learning_steps: z.number().int().min(0).max(100).optional(), reps: z.number().int().min(0).max(1e6), lapses: z.number().int().min(0).max(1e6),
   state: z.number().int().min(0).max(3), last_review: time.optional(),
 });
+const Fsrs = Learned.extend({ base: Learned.optional() });
 const Box = z.object({ x: unit, y: unit, w: unit, h: unit });
 const Occlusion = z.object({ image: id, boxes: z.array(Box).min(1).max(60), target: z.number().int().min(0).max(59) }).nullable();
 const Artifact = z.record(z.string(), z.json());
@@ -87,7 +88,7 @@ export const ROWS = {
   study_sets: z.object({ id, title: z.string().min(1).max(500), subject: line.nullable(), created_at: time, updated_at: time }),
   sources: z.object({ id, study_set_id: id, kind: line, name: line, status: line, error: line.nullable(), is_paper: z.number().int().min(0).max(1), created_at: time }),
   chunks: z.object({ id, source_id: id, study_set_id: id, ord: z.number().int().min(0), locator: line, text }),
-  images: z.object({ id, study_set_id: id, mime: z.enum(["image/jpeg", "image/png", "image/webp", "application/pdf"]), data: z.base64().max(28_000_000) }),
+  images: z.object({ id, study_set_id: id, mime: z.enum(["image/jpeg", "image/png", "image/webp", "image/gif", "application/pdf"]), data: z.base64().max(28_000_000) }),
   artifacts: z.object({ study_set_id: id, kind: z.string().regex(KIND), json: json(Artifact, 10_000_000), updated_at: time }),
   cards: z.object({
     id, study_set_id: id, kind: z.enum(["basic", "cloze", "derivation", "occlusion"]), front: text, back: text,

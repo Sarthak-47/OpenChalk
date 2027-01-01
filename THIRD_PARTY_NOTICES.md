@@ -16,7 +16,7 @@ The full license of Kalam and Schibsted Grotesk is in `apps/web/src/app/fonts/OF
 
 | What | Used for | License |
 |---|---|---|
-| Next.js, React, KaTeX, Rough.js, marked, mathjs, ts-fsrs and others | The app | See `package.json` and each package |
+| Next.js, React, KaTeX, Rough.js, marked, mathjs, ts-fsrs, JSZip, fzstd and others | The app | See `package.json` and each package |
 | SymPy, NumPy, FastAPI | Checked maths | BSD, BSD, MIT |
 | Kokoro-82M, kokoro-onnx | Speaking (optional) | Apache-2.0, MIT |
 | Moonshine, useful-moonshine-onnx | Listening (optional) | MIT |

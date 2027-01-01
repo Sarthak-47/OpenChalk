@@ -95,3 +95,18 @@ export async function openLibrary(): Promise<{ db: DatabaseSync; pool: SAHPoolUt
     p.pauseVfs(); // lets go of the files, so another tab can open them
   } };
 }
+
+/** A database in memory, empty or from the bytes of a file. */
+export async function openBytes(file?: Uint8Array): Promise<{ db: DatabaseSync; bytes: () => Uint8Array }> {
+  const lib = await sqlite3InitModule();
+  const raw = new lib.oo1.DB(":memory:");
+  if (file) {
+    const at = lib.wasm.allocFromTypedArray(file);
+    const code = lib.capi.sqlite3_deserialize(raw, "main", at, file.byteLength, file.byteLength, lib.capi.SQLITE_DESERIALIZE_FREEONCLOSE);
+    if (code) {
+      raw.close();
+      throw new Error("This file could not be read.");
+    }
+  }
+  return { db: new Wasm(raw, lib) as unknown as DatabaseSync, bytes: () => lib.capi.sqlite3_js_db_export(raw) };
+}

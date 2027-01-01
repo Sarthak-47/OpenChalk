@@ -2,6 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { Card } from "ts-fsrs";
 import type { Occlusion } from "./occlusion-shared";
 import type { Citation } from "./rag";
+import { withoutPictures } from "./pictures";
 import { GRADES, masteryOf, newCard, review, type Mastery } from "./srs/scheduler";
 
 /**
@@ -23,7 +24,12 @@ export interface CardInput {
   occlusion?: Occlusion | null;
   origin?: "generated" | "mistake" | "manual";
   status?: CardStatus;
+  /** What was learned elsewhere. Without it a card starts new. */
+  fsrs?: Card;
 }
+
+/** `base`: where a card that was learned elsewhere stood when it came. Its review log starts after that. */
+export type Schedule = Card & { base?: Card };
 
 export interface CardRow {
   id: string;
@@ -37,7 +43,7 @@ export interface CardRow {
   occlusion: Occlusion | null;
   status: CardStatus;
   origin: string;
-  fsrs: Card;
+  fsrs: Schedule;
   due: string;
   mastery: Mastery;
 }
@@ -58,7 +64,7 @@ interface RawCard {
   due: string;
 }
 
-function reviveCard(json: string): Card {
+function reviveCard(json: string): Schedule {
   const c = JSON.parse(json);
   return { ...c, due: new Date(c.due), last_review: c.last_review ? new Date(c.last_review) : undefined };
 }
@@ -75,17 +81,19 @@ function hydrate(r: RawCard): CardRow {
   };
 }
 
-export function insertCards(db: DatabaseSync, setId: string, cards: CardInput[], now = new Date()): number {
+/** `exact`: two cards may ask the same thing when their answers differ, as in a deck someone already learns from. */
+export function insertCards(db: DatabaseSync, setId: string, cards: CardInput[], now = new Date(), exact = false): number {
   const ins = db.prepare(
     "INSERT INTO cards (id, study_set_id, kind, front, back, steps, tag, citation, status, origin, fsrs, due, occlusion) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
   );
-  const fronts = new Set(db.prepare("SELECT front FROM cards WHERE study_set_id = ? AND status != 'rejected'").all(setId).map((r) => String(r.front).toLowerCase()));
+  // Picture cards share a front: the covers tell them apart.
+  const key = (c: { front: unknown; back: unknown; occlusion?: unknown }) => (c.occlusion ? `${typeof c.occlusion === "string" ? c.occlusion : JSON.stringify(c.occlusion)}` : `${c.front}${exact ? `\n\0${c.back}` : ""}`.toLowerCase());
+  const here = new Set(db.prepare("SELECT front, back, occlusion FROM cards WHERE study_set_id = ? AND status != 'rejected'").all(setId).map((r) => key(r as { front: string; back: string })));
   let n = 0;
   for (const c of cards) {
-    // Picture cards share a front: the covers tell them apart.
-    if (!c.occlusion && fronts.has(c.front.toLowerCase())) continue;
-    fronts.add(c.front.toLowerCase());
-    const fsrs = newCard(now);
+    if (here.has(key(c))) continue;
+    here.add(key(c));
+    const fsrs: Schedule = c.fsrs ? { ...c.fsrs, base: c.fsrs } : newCard(now);
     ins.run(
       crypto.randomUUID(),
       setId,
@@ -146,7 +154,7 @@ export function reviewCard(db: DatabaseSync, cardId: string, grade: keyof typeof
   const card = getCard(db, cardId);
   if (!card) throw new Error("Card not found");
   const { card: next } = review(card.fsrs, grade, now);
-  db.prepare("UPDATE cards SET fsrs = ?, due = ? WHERE id = ?").run(JSON.stringify(next), next.due.toISOString(), cardId);
+  db.prepare("UPDATE cards SET fsrs = ?, due = ? WHERE id = ?").run(JSON.stringify({ ...next, base: card.fsrs.base } satisfies Schedule), next.due.toISOString(), cardId);
   db.prepare("INSERT INTO reviews (card_id, grade, reviewed_at) VALUES (?, ?, ?)").run(cardId, grade, now.toISOString());
   return getCard(db, cardId)!;
 }
@@ -163,8 +171,9 @@ function csvCell(s: string): string {
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
-/** Text formats cannot hold pictures. */
-const textOnly = (cards: CardRow[]) => cards.filter((c) => c.kind !== "occlusion");
+/** Text formats cannot hold pictures, nor cards that are nothing without theirs. */
+const textOnly = (cards: CardRow[]) =>
+  cards.filter((c) => c.kind !== "occlusion").map((c) => ({ ...c, front: withoutPictures(c.front), back: withoutPictures(c.back) })).filter((c) => c.front && (c.back || c.steps?.length));
 
 export function toCsv(cards: CardRow[]): string {
   const lines = ["front,back,tag,source"];
@@ -174,28 +183,4 @@ export function toCsv(cards: CardRow[]): string {
     lines.push([c.front, back, c.tag ?? "", src].map(csvCell).join(","));
   }
   return lines.join("\n") + "\n";
-}
-
-function ankiField(s: string): string {
-  // The file is read as a web page, where "a < b" would start a tag. Anki reads $..$ poorly; convert to its MathJax delimiters.
-  const field = s
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/\$\$([\s\S]+?)\$\$/g, "\\[$1\\]")
-    .replace(/\$([^$\n]+?)\$/g, "\\($1\\)")
-    .replace(/\t/g, " ")
-    .replace(/\n/g, "<br>");
-  return field.includes('"') ? `"${field.replace(/"/g, '""')}"` : field;
-}
-
-/** Anki's plain-text import format (File → Import), with headers. */
-export function toAnkiText(cards: CardRow[], deck: string): string {
-  const head = ["#separator:tab", "#html:true", `#deck:${deck.replace(/[\t\n]/g, " ")}`, "#tags column:3"];
-  const rows = textOnly(cards).map((c) => {
-    const back = c.steps?.length ? c.steps.map((s, i) => `${i + 1}. ${s}`).join("\n") : c.back;
-    const tag = (c.tag ?? "openchalk").replace(/\s+/g, "_");
-    return [ankiField(c.front), ankiField(back), tag].join("\t");
-  });
-  return [...head, ...rows].join("\n") + "\n";
 }

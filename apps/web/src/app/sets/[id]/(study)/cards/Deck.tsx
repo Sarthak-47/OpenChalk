@@ -1,9 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import { CardText } from "@/components/CardText";
 import { Md } from "@/components/Md";
 import { postJson } from "@/lib/client";
 import type { CardRow } from "@/lib/cards";
+import { picturesIn } from "@/lib/pictures";
 
 type C = Omit<CardRow, "fsrs">;
 const PAGE = 50;
@@ -46,14 +48,14 @@ export function CardForm({ url, card, tags, onDone, onCancel }: { url: string; c
         <label htmlFor={`back-${id}`}>Back</label>
         <textarea id={`back-${id}`} rows={3} value={back} onChange={(e) => setBack(e.target.value)} placeholder="$r_c = k/h$: below it, more insulation loses more heat" />
       </div>
-      {/\$[^$]+\$/.test(front + back) && <div className="card small"><Md text={`${front}\n\n${back}`} /></div>}
+      {(/\$[^$]+\$/.test(front + back) || picturesIn(front + back).length > 0) && <div className="card small"><CardText text={`${front}\n\n${back}`} /></div>}
       <div className="row">
         <input value={tag} onChange={(e) => setTag(e.target.value)} list={`tags-${id}`} placeholder="Topic (optional)" aria-label="Topic" />
         <datalist id={`tags-${id}`}>{tags.map((t) => <option key={t} value={t} />)}</datalist>
         <button className="primary" disabled={busy || !front.trim() || !back.trim()}>{card ? "Save" : "Add card"}</button>
         {onCancel && <button type="button" className="ghost" onClick={onCancel}>Cancel</button>}
       </div>
-      <p className="small muted">Maths goes between dollar signs, as in $E = mc^2$.</p>
+      <p className="small muted">Maths goes between dollar signs, as in $E = mc^2$.{card && picturesIn(card.front + card.back).length > 0 && " The part that starts with ![ is a picture: leave it, move it, or delete it."}</p>
       {note && <p className={`notice small ${note.bad ? "bad" : ""}`} role={note.bad ? "alert" : "status"}>{note.text}</p>}
     </form>
   );
@@ -82,8 +84,8 @@ export function Deck({ cards, onChange, onRemove }: { cards: C[]; onChange: () =
             ) : (
               <div className="row top">
                 <div className="grow stack tight">
-                  <Md text={c.front} />
-                  <div className="muted">{c.kind === "derivation" && c.steps?.length ? <ol>{c.steps.map((s, i) => <li key={i}><Md text={s} inline /></li>)}</ol> : <Md text={c.back} />}</div>
+                  <CardText text={c.front} />
+                  <div className="muted">{c.kind === "derivation" && c.steps?.length ? <ol>{c.steps.map((s, i) => <li key={i}><Md text={s} inline /></li>)}</ol> : <CardText text={c.back} />}</div>
                   {c.tag && <span className="muted small">{c.tag}</span>}
                 </div>
                 <div className="row">

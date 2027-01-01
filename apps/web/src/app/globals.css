@@ -392,6 +392,8 @@ button.box[aria-checked="true"] .icon { stroke-dashoffset: 0; transition: stroke
 /* ---------- picture cards ---------- */
 .occluded { position: relative; width: fit-content; max-width: 100%; margin-inline: auto; }
 .occluded img { display: block; max-width: 100%; max-height: 62vh; border-radius: 8px; }
+.card-picture img { display: block; max-width: 100%; max-height: 50vh; border-radius: 8px; background: #ffffff; }
+.flash .card-picture img { margin-inline: auto; }
 .occluded.drawing { margin-inline: 0; cursor: crosshair; touch-action: none; user-select: none; }
 .cover { position: absolute; display: grid; place-items: center; background: #1f2a24; border: 1px solid #85918b; border-radius: 3px; font: 650 1rem/1 var(--font); color: #ffffff; }
 .cover.target { background: #f6d565; border-color: #f6d565; color: #1b2a12; }

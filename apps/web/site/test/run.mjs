@@ -149,7 +149,29 @@ async function run(browser, seen) {
     const shared = readFileSync(await b.saved(".openchalk"), "utf8");
     const back = await t.eval(async (text) => (await fetch("/api/import", { method: "POST", body: new File([text], "x.openchalk") })).json(), shared);
     ok("a shared subject saves and opens again", back.id?.length === 36, back);
-    ok("cards export for Anki", (await t.eval((u) => fetch(u).then((r) => r.text()), `/api/sets/${id}/export?what=cards&format=anki`)).includes("Ohm"));
+    const decks = await t.eval(
+      async (b64, u) => {
+        const take = async (to, file) => {
+          const f = new FormData();
+          f.append("file", file);
+          return (await fetch(`/api/sets/${to}/cards/import`, { method: "POST", body: f })).json();
+        };
+        const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+        const fresh = async (title) => (await (await fetch("/api/sets", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ title }) })).json()).id;
+        const a = await fresh("From Anki"), c = await fresh("And back");
+        const first = await take(a, new File([bytes], "deck.apkg")), twice = await take(a, new File([bytes], "deck.apkg"));
+        const ours = await (await fetch(`/api/sets/${a}/export?what=cards&format=anki`)).blob();
+        const own = await take(c, new File([ours], "ours.apkg"));
+        return { first, twice, own, a, c, mine: (await (await fetch(u)).blob()).size };
+      },
+      readFileSync(path.join(here, "../../src/lib/anki/fixtures/new.apkg")).toString("base64"), `/api/sets/${id}/export?what=cards&format=anki`,
+    );
+    ok("a deck from Anki comes in once, with its pictures and progress", decks.first.added === 10 && decks.first.pictures === 2 && decks.first.learned === 3 && decks.twice.added === 0, decks);
+    ok("and goes out as a deck again", decks.own.added === 10 && decks.own.pictures === 2 && decks.own.learned === 3 && decks.mine > 1000, decks);
+    await t.go(`${SITE}/sets/${decks.a}/cards`);
+    await t.until(() => { const s = [...document.querySelectorAll("summary")].find((x) => /edit your deck/.test(x.textContent)); s?.click(); return Boolean(s); });
+    ok("its pictures show", await t.until(() => [...document.querySelectorAll(".card-picture img")].some((i) => i.naturalWidth === 40)), await t.eval(() => document.body.innerText.slice(0, 600)));
+    for (const s of [decks.a, decks.c]) await api(t, `/api/sets/${s}`, undefined, "DELETE");
     const round = await t.eval(async () => {
       const copy = await (await fetch("/api/backup")).blob();
       const r = await fetch("/api/backup", { method: "POST", body: copy });
