@@ -64,9 +64,17 @@ describe("templates", () => {
     expect(cloze("\\(E = {{c1::\\frac{m}{2}}} v\\)", { gap: 1, back: true })).toBe("\\(E = \\frac{m}{2} v\\)");
     expect(cloze("{{c1::never closed", { gap: 1, back: false })).toBe("{{c1::never closed");
   });
+  it("keeps code as it was typed", () => {
+    expect(toText('<pre><code class="c">int *p;\nif (a &lt; b) {<br>&nbsp;&nbsp;f();\n}</code></pre>so <code>x &lt; *y</code>')).toBe("```\nint *p;\nif (a < b) {\n  f();\n}\n```\n\nso `x < *y`");
+    expect(toText("<div><pre><div>    a = 1</div><div>b = a*2*3</div></pre></div>")).toBe("```\n    a = 1\nb = a*2*3\n```");
+  });
   it("turns web pages into text", () => {
-    expect(toText("<ul><li>one</li><li>two</li></ul>")).toBe("- one\n\n- two");
-    expect(toText("<table><tr><td>a</td><td>b</td></tr></table>")).toBe("a | b");
+    expect(toText("<ul><li>one</li><li>two</li></ul>")).toBe("- one\n- two");
+    expect(toText("<table><tr><td>a</td><td>b</td></tr></table>")).toBe("a b");
+    expect(toText("<table><tr><th>a</th><th>b</th></tr><tr><td>1|2</td></tr></table>")).toBe("| a | b |\n| --- | --- |\n| 1/2 |  |");
+    expect(toText("<ol><li>one</li><li>two</li></ol>after")).toBe("1. one\n2. two\n\nafter");
+    expect(toText("# include &lt;stdio.h&gt;<br>1986. A year<br>1. a<br>2. b")).toBe("\\# include <stdio.h>\n1986\\. A year\n1. a\n2. b");
+    expect(toText("&alpha; &rarr; &#946;&nbsp;&le; &amp;alpha; &lt;")).toBe("α → β ≤ &alpha; <");
     expect(toText('<img alt="x" src="a%20b (1).png"> [sound:a.mp3]')).toBe("![](picture:a%20b%20%281%29.png)");
   });
 });

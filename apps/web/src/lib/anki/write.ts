@@ -81,6 +81,7 @@ export function toHtml(text: string, src: (id: string) => string | undefined): s
     .replace(/`([^`\n]+)`/g, (_, c) => keep(`<code>${escape(c)}</code>`))
     .replace(/\$\$([\s\S]+?)\$\$/g, (_, m) => keep(`\\[${escape(m.trim())}\\]`))
     .replace(/\$([^$\n]+?)\$/g, (_, m) => keep(`\\(${escape(m.trim())}\\)`)))
+    .replace(/^\\(#{1,6}\s)|^(\d{4,})\\\./gm, (_, h, n) => h ?? `${n}.`)
     .replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>")
     .replace(/\n/g, "<br>")
     .replace(/\uE020(\d+)\uE021/g, (_, i) => kept[Number(i)]);

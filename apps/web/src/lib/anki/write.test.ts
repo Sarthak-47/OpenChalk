@@ -34,10 +34,12 @@ it("comes back the same from its own package", async () => {
   reviewCard(db, first.id, "good", new Date("2027-01-03T12:00:00Z"));
   const mine = listCards(db, set);
   const { cards, pictures, learned } = await readPackage(await writePackage(mine, "OpenChalk::Circuits", (id) => getImage(db, id), at), at);
-  expect(cards.map((c) => [c.front, c.back]).slice(0, 2)).toEqual([[mine[0].front, mine[0].back], ["Derive it", "- First $a$\n\n- Then $b$"]]);
+  expect(cards.map((c) => [c.front, c.back]).slice(0, 2)).toEqual([[mine[0].front, mine[0].back], ["Derive it", "1. First $a$\n2. Then $b$"]]);
   expect(cards[0].tag).toBe("AC circuits");
   expect(cards).toHaveLength(6);
   expect([...pictures.values()].map((p) => p.data.length)).toEqual([PNG.length, PNG.length]);
+  const covered = cards.filter((c) => c.occlusion);
+  expect(covered.map((c) => [c.front, c.back, c.occlusion!.target, c.occlusion!.boxes])).toEqual(mine.filter((c) => c.occlusion).map((c) => [c.front, c.back, c.occlusion!.target, c.occlusion!.boxes]));
   expect(learned).toBe(1);
   expect(cards[0].fsrs).toMatchObject({ state: State.Review, reps: 2, stability: expect.closeTo(mine[0].fsrs.stability, 3), difficulty: expect.closeTo(mine[0].fsrs.difficulty, 2) });
 });

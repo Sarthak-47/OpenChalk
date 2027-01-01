@@ -81,20 +81,61 @@ export function fill(template: string, fields: Fields, side: Side): string {
   });
 }
 
-/** Web page to text. Pictures stay, by the name of their file. */
+const SIGNS: Record<string, string> = {
+  alpha: "α", beta: "β", gamma: "γ", delta: "δ", epsilon: "ε", eta: "η", theta: "θ", lambda: "λ", mu: "μ", nu: "ν", pi: "π", rho: "ρ", sigma: "σ", tau: "τ", phi: "φ", psi: "ψ", omega: "ω",
+  Gamma: "Γ", Delta: "Δ", Theta: "Θ", Lambda: "Λ", Pi: "Π", Sigma: "Σ", Phi: "Φ", Psi: "Ψ", Omega: "Ω",
+  rarr: "→", larr: "←", uarr: "↑", darr: "↓", harr: "↔", rArr: "⇒", lArr: "⇐", hArr: "⇔", deg: "°", plusmn: "±", times: "×", divide: "÷", middot: "·", sdot: "⋅", micro: "µ",
+  le: "≤", ge: "≥", ne: "≠", asymp: "≈", equiv: "≡", prop: "∝", infin: "∞", radic: "√", sum: "∑", prod: "∏", int: "∫", part: "∂", nabla: "∇", isin: "∈", notin: "∉", sub: "⊂", sup: "⊃", sube: "⊆", cup: "∪", cap: "∩",
+  empty: "∅", forall: "∀", exist: "∃", and: "∧", or: "∨", not: "¬", perp: "⊥", ang: "∠", prime: "′", sup2: "²", sup3: "³", frac12: "½", frac14: "¼", ndash: "–", mdash: "—", hellip: "…", bull: "•", lsquo: "‘", rsquo: "’", ldquo: "“", rdquo: "”", apos: "'",
+};
+/** Signs by name or number. The five that matter to a web page itself are left for the end. */
+const signs = (s: string) =>
+  s.replace(/&(?:#(\d{2,6})|#x([\da-f]{2,5})|([a-z]+\d*));/gi, (all, n, x, word) => {
+    if (word) return Object.hasOwn(SIGNS, word) ? SIGNS[word] : all;
+    const code = n ? Number(n) : parseInt(x, 16);
+    return code >= 160 && code <= 0x10ffff ? (code === 160 ? " " : String.fromCodePoint(code)) : all;
+  });
+/** Code as it was typed: its spaces and line ends count. */
+const typed = (html: string) =>
+  cleanField("\uE014" + html.replace(/<br\b[^>]*>\n?/gi, "\n").replace(/<\/(?:div|p)\s*>/gi, "\n").replace(/<\/?[a-z][^<>]*>/gi, "").replace(/^\s*\n/, "")).replace("\uE014", "").trimEnd();
+
+function table(html: string): string {
+  const rows = [...html.matchAll(/<tr\b[^>]*>([\s\S]*?)(?=<tr\b|<\/table|$)/gi)].map((r) =>
+    [...r[1].matchAll(/<t[dh]\b[^>]*>([\s\S]*?)(?=<t[dh]\b|<\/tr|$)/gi)].map((c) => c[1].replace(/<br\b[^>]*>|<\/(?:div|p|li)\s*>|\n/gi, " ").replace(/<\/t[dh]\s*>/gi, "").replace(/\|/g, "/").trim()),
+  ).filter((r) => r.length);
+  const wide = Math.max(0, ...rows.map((r) => r.length));
+  if (rows.length < 2 || wide < 2) return `\n${rows.map((r) => r.join(" ")).join("\n")}\n`;
+  const line = (r: string[]) => `| ${Array.from({ length: wide }, (_, i) => r[i] ?? "").join(" | ")} |`;
+  return `\n\n${[line(rows[0]), line(Array(wide).fill("---")), ...rows.slice(1).map(line)].join("\n")}\n\n`;
+}
+
+/** Web page to text. Pictures stay, by the name of their file; so do code, lists, tables and bold words. */
 export function toText(html: string): string {
-  const named = html
+  const kept: string[] = [];
+  const keep = (s: string) => `\uE012${kept.push(s) - 1}\uE013`;
+  const named = signs(html)
     .replace(/\[sound:[^\]]*\]|\[\/?latex\]|\[anki:[^\]]*\]/g, "")
     .replace(/<\/?anki-mathjax[^>]*>/gi, "")
     .replace(/<img\b[^>]*?\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))[^>]*>/gi, (_, a, b, c) => `\n\uE010${codeFor(name(a ?? b ?? c))}\uE011\n`)
+    .replace(/<pre\b[^>]*>([\s\S]*?)<\/pre\s*>/gi, (_, c) => (typed(c).trim() ? `\n\n${keep(`\`\`\`\n${typed(c)}\n\`\`\``)}\n\n` : ""))
+    .replace(/<code\b[^>]*>([^\n`]*?)<\/code\s*>/gi, (_, c) => (typed(c).trim() && !typed(c).includes("\n") ? keep(`\`${typed(c).trim()}\``) : c))
+    .replace(/<table\b[^>]*>([\s\S]*?)<\/table\s*>/gi, (_, t) => table(t))
     .replace(/<hr\b[^>]*>/gi, "\n")
-    .replace(/<\/t[dh]\s*>\s*(?=<t[dh]\b)/gi, " | ")
+    .replace(/<ol\b[^>]*>((?:(?!<[ou]l\b)[\s\S])*?)<\/ol\s*>/gi, (_, items) => {
+      let n = 0;
+      return `\n${items.replace(/<li\b[^>]*>/gi, () => `\n${++n}. `)}\n`;
+    })
     .replace(/<li\b[^>]*>/gi, "\n- ")
     .replace(/<\/?(?:li|ul|ol)\b[^>]*>/gi, "\n")
     .replace(/<(b|strong)\b[^>]*>([^<\n]+)<\/\1\s*>/gi, (_, _tag, x: string) => (x.trim() ? x.replace(x.trim(), () => `**${x.trim()}**`) : x));
   return cleanField(named)
-    .replace(/\uE010([^\uE011]*)\uE011/g, (_, n) => pictureMark(n))
     .replace(/[ \t]+$/gm, "")
+    // "#include" and "1986. A year" are no heading and no list.
+    .replace(/^(#{1,6})(?=\s)/gm, "\\$1")
+    .replace(/^(\d{4,})\.(?=\s)/gm, "$1\\.")
+    .replace(/(?<=^(?:- |\d+\. )[^\n]*)\n{2,}(?=(?:- |\d+\. ))/gm, "\n")
+    .replace(/\uE010([^\uE011]*)\uE011/g, (_, n) => pictureMark(n))
+    .replace(/\uE012(\d+)\uE013/g, (_, n) => kept[Number(n)])
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }

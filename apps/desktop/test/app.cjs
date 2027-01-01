@@ -78,6 +78,17 @@ async function main() {
   check("the ready-made subject opens", true);
   check("maths is checked by the engine inside the app", (await w.until(same("(x+1)^2", "x^2+2*x+1"))) === true);
 
+  const deck = fs.readFileSync(path.join(root, "../web/src/lib/anki/fixtures/new.apkg")).toString("base64");
+  const taken = await w.js(`(async () => {
+    const { id } = await ${post("/api/sets", { title: "From Anki" })};
+    const take = async (file) => { const f = new FormData(); f.append('file', file, 'deck.apkg'); return (await fetch('/api/sets/' + id + '/cards/import', { method: 'POST', body: f })).json(); };
+    const first = await take(new Blob([Uint8Array.from(atob('${deck}'), (c) => c.charCodeAt(0))]));
+    const again = await take(await (await fetch('/api/sets/' + id + '/export?what=cards&format=anki')).blob());
+    await fetch('/api/sets/' + id, { method: 'DELETE' });
+    return [first.added, first.pictures, first.learned, again.found].join();
+  })()`);
+  check("a deck from Anki comes in and goes out", taken === "10,2,3,10", taken);
+
   console.log("Code");
   const press = (text) => `(() => { const b = [...document.querySelectorAll('button')].find((e) => e.textContent.trim() === '${text}' && !e.disabled); b?.click(); return !!b; })()`;
   await w.js("location.href = '/code/reverse-array'").catch(() => {});

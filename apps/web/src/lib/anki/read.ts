@@ -64,20 +64,30 @@ interface Collection {
   rows: Record<string, unknown>[];
 }
 
-function collection(db: Inside): Collection {
+/**
+ * The new format sorts names by an order that only Anki's own SQLite knows, and others refuse
+ * to open those tables. It is renamed to one they all know; nothing here relies on the order.
+ */
+export function readable(file: Uint8Array): Uint8Array {
+  const was = new TextEncoder().encode("COLLATE unicase"), now = new TextEncoder().encode("COLLATE nocase ");
+  for (let at = file.indexOf(was[0]); at >= 0; at = file.indexOf(was[0], at + 1)) if (was.every((b, i) => file[at + i] === b)) file.set(now, at);
+  return file;
+}
+
+export function collection(db: Inside): Collection {
   const all = (sql: string) => db.prepare(sql).all();
   const tables = new Set(all("SELECT name FROM sqlite_master WHERE type = 'table'").map((r) => String(r.name)));
   const types = new Map<string, NoteType>(), decks = new Map<string, string>();
   // Ids are larger than some readers keep exactly, so they stay text.
   if (tables.has("notetypes")) {
-    for (const t of all("SELECT CAST(id AS TEXT) id, config FROM notetypes NOT INDEXED")) types.set(String(t.id), { cloze: message(t.config as Uint8Array).get(1)?.[0] === 1, fields: [], templates: [] });
-    for (const f of all("SELECT CAST(ntid AS TEXT) id, ord, name FROM fields NOT INDEXED")) { const t = types.get(String(f.id)); if (t) t.fields[Number(f.ord)] = String(f.name); }
-    for (const f of all("SELECT CAST(ntid AS TEXT) id, ord, config FROM templates NOT INDEXED")) {
+    for (const t of all("SELECT CAST(id AS TEXT) id, config FROM notetypes")) types.set(String(t.id), { cloze: message(t.config as Uint8Array).get(1)?.[0] === 1, fields: [], templates: [] });
+    for (const f of all("SELECT CAST(ntid AS TEXT) id, ord, name FROM fields")) { const t = types.get(String(f.id)); if (t) t.fields[Number(f.ord)] = String(f.name); }
+    for (const f of all("SELECT CAST(ntid AS TEXT) id, ord, config FROM templates")) {
       const t = types.get(String(f.id)), m = message(f.config as Uint8Array);
       if (t) t.templates[Number(f.ord)] = { front: str(m.get(1)?.[0]), back: str(m.get(2)?.[0]) };
     }
     // The levels of a deck are parted by this character here, and by :: in the old format.
-    for (const d of all("SELECT CAST(id AS TEXT) id, name FROM decks NOT INDEXED")) decks.set(String(d.id), String(d.name).split("\u001f").join("::"));
+    for (const d of all("SELECT CAST(id AS TEXT) id, name FROM decks")) decks.set(String(d.id), String(d.name).split("\u001f").join("::"));
   } else {
     const col = all("SELECT models, decks FROM col")[0];
     type Model = { type: number; flds: { name: string; ord: number }[]; tmpls: { ord: number; qfmt: string; afmt: string }[] };
@@ -148,6 +158,17 @@ function covers(text: string): Map<number, Box> {
   return out;
 }
 
+/** A covered picture that OpenChalk itself wrote (see write.ts). */
+function ownCovers(front: string): { title: string; image: string; boxes: Box[]; target: number } | null {
+  const [title, rest] = front.split('<br><div class="covered">');
+  const image = rest && picturesIn(toText(rest))[0];
+  if (!image) return null;
+  const all = [...rest.matchAll(/<div( class="asked")? style="left:([\d.]+)%;top:([\d.]+)%;width:([\d.]+)%;height:([\d.]+)%">/g)];
+  const target = all.findIndex((m) => m[1]);
+  if (target < 0 || all.length > 60) return null;
+  return { title: toText(title), image, target, boxes: all.map((m) => ({ x: Number(m[2]) / 100, y: Number(m[3]) / 100, w: Number(m[4]) / 100, h: Number(m[5]) / 100 })) };
+}
+
 const MIME: [string, (b: Uint8Array) => boolean][] = [
   ["image/png", (b) => b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e],
   ["image/jpeg", (b) => b[0] === 0xff && b[1] === 0xd8],
@@ -174,7 +195,8 @@ export async function readPackage(bytes: Uint8Array, now = new Date()): Promise<
     if (out.length > MAX_INSIDE) throw new Error("This package is too large to open here. Export the deck in parts.");
     return out;
   };
-  const col = await readInside(plain(await file.async("uint8array")), collection).catch(() => {
+  const col = await readInside(readable(plain(await file.async("uint8array"))), collection).catch((e) => {
+    console.error("Anki package:", e);
     throw new Error("This Anki package could not be read. Export the deck again in Anki.");
   });
 
@@ -202,6 +224,7 @@ export async function readPackage(bytes: Uint8Array, now = new Date()): Promise<
       const tag = topic(r)?.slice(0, 200);
       const gap = Number(r.ord) + 1;
       const shapes = type.cloze ? covers(values.join("\n")) : new Map<number, Box>();
+      const own = values[0].includes('class="covered"') ? ownCovers(values[0]) : null;
       if (shapes.size) {
         const image = values.flatMap((v) => picturesIn(toText(v)))[0];
         if (!image || !shapes.has(gap)) { out.empty++; continue; }
@@ -209,6 +232,8 @@ export async function readPackage(bytes: Uint8Array, now = new Date()): Promise<
         const near = numbers.length > 60 ? [gap] : numbers;
         const words = (name: string) => toText(fields.get(name) ?? "");
         out.cards.push({ kind: "occlusion", front: words("Header") || leaf(String(r.did)) || "Picture", back: words("Back Extra") || "See the picture.", tag, occlusion: { image, boxes: near.map((n) => shapes.get(n)!), target: near.indexOf(gap) }, fsrs });
+      } else if (own) {
+        out.cards.push({ kind: "occlusion", front: own.title || "Picture", back: toText(values[1] ?? "") || "See the picture.", tag, occlusion: { image: own.image, boxes: own.boxes, target: own.target }, fsrs });
       } else {
         const side = { gap: type.cloze ? gap : undefined };
         const front = toText(fill(t.front, fields, { ...side, back: false }));
