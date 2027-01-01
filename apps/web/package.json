@@ -5,7 +5,9 @@
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
+    "predev": "node python.mjs",
     "dev": "next dev -H 127.0.0.1",
+    "prebuild": "node python.mjs",
     "build": "next build",
     "start": "next start -H 127.0.0.1",
     "dev:site": "vite --config site/vite.config.mjs",

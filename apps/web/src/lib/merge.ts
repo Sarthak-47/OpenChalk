@@ -215,6 +215,25 @@ export function mergeRows(db: Db, file: Rows, opts: { bringBack?: string[]; now?
       if (!myMessages.has(m.uid)) { myMessages.add(m.uid); insert("tutor_messages", { ...m, created_at: cap(m.created_at) }); }
     }
 
+    /* programs: the later edit wins, and what was solved on either side stays solved */
+    for (const w of file.code_work) {
+      const theirs: Row = { ...w, updated_at: cap(w.updated_at), passed_at: w.passed_at && cap(w.passed_at) };
+      const k = `code_work/${w.id}`;
+      if (gone.has(k)) {
+        if (ms(theirs.updated_at) <= ms(gone.get(k)!)) continue;
+        gone.delete(k); // worked on after it was deleted elsewhere
+      }
+      const mine = q("SELECT id, code, passes, passed_at, created_at, updated_at FROM code_work WHERE id = ?").get(w.id);
+      if (!mine) { insert("code_work", theirs); continue; }
+      const last = newer(theirs, { ...mine }, "updated_at") ? theirs : mine;
+      const solved = [mine, theirs].filter((r) => r.passed_at).sort((a, b) => ms(b.passed_at) - ms(a.passed_at))[0];
+      q("UPDATE code_work SET created_at = min(created_at, ?), code = ?, updated_at = ?, passes = ?, passed_at = ? WHERE id = ?").run(w.created_at, last.code, last.updated_at, Math.max(mine.passes, w.passes), solved?.passed_at ?? null, w.id);
+    }
+    for (const [k, t] of gone) if (k.startsWith("code_work/")) {
+      q("DELETE FROM code_work WHERE id = ? AND updated_at <= ?").run(k.slice(10), t);
+      if (q("SELECT 1 FROM code_work WHERE id = ?").get(k.slice(10))) gone.delete(k);
+    }
+
     /* last, so our own deletes above do not count as new ones */
     db.exec("DELETE FROM deletions");
     for (const [k, t] of gone) {

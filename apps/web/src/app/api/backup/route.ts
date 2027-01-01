@@ -1,5 +1,5 @@
 import { BadBackup, LIMITS, readBackup, writeBackup } from "@/lib/backup";
-import { getDb, getSetting, setSetting } from "@/lib/db";
+import { getDb, getSetting, isUsed, setSetting } from "@/lib/db";
 import { keepCopy } from "@/lib/db/connect";
 import { refuse } from "@/lib/guard";
 import { jsonError } from "@/lib/http";
@@ -43,7 +43,7 @@ export async function POST(req: Request) {
   try {
     const { header, rows, unusable } = await readBackup(await req.blob());
     const db = getDb();
-    if (db.prepare("SELECT 1 FROM study_sets LIMIT 1").get()) keepCopy(db, "before-restore");
+    if (isUsed(db)) keepCopy(db, "before-restore");
     const { added, deletedHere, older, rescheduled, skipped } = mergeRows(db, rows, { bringBack });
     settleChats(db);
     dropLostFiles(db);

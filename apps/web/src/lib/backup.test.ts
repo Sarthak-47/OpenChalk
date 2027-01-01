@@ -167,7 +167,7 @@ describe("migrations", () => {
     migrate(o.db, STEPS, (v) => copies.push(v));
     migrate(o.db, STEPS, (v) => copies.push(v));
     expect(copies).toEqual([0]);
-    expect(versionOf(o.db)).toBe(2);
+    expect(versionOf(o.db)).toBe(STEPS.length);
     reviewCard(o.db, o.card, "good"); // today's code, which knows nothing of uid
     expect((o.db.prepare("SELECT COUNT(*) AS n FROM reviews WHERE uid IS NULL").get() as any).n).toBe(0);
   });
@@ -178,10 +178,10 @@ describe("migrations", () => {
     expect(versionOf(o.db)).toBe(1);
     expect(o.db.prepare("PRAGMA table_info(reviews)").all().some((c: any) => c.name === "uid")).toBe(false);
     migrate(o.db);
-    expect(versionOf(o.db)).toBe(2);
+    expect(versionOf(o.db)).toBe(STEPS.length);
   });
   it("an older app refuses a newer library instead of writing to it", () => {
-    const o = oldLibrary(); migrate(o.db); o.db.exec("PRAGMA user_version = 3");
+    const o = oldLibrary(); migrate(o.db); o.db.exec(`PRAGMA user_version = ${STEPS.length + 1}`);
     expect(() => migrate(o.db)).toThrow(NewerLibrary);
   });
 });

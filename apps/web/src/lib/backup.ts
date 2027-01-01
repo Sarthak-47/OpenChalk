@@ -5,7 +5,7 @@ import { SCHEMA_VERSION, stableId } from "./db/migrate";
 
 /**
  * .openchalk-backup: gzip of one JSON value per line.
- *   line 1   {"app":"openchalk","kind":"backup","format":1,"schema":2,"createdAt":"…","device":"…"}
+ *   line 1   {"app":"openchalk","kind":"backup","format":1,"schema":3,"createdAt":"…","device":"…"}
  *   rows     ["cards",{…}]      parents before children
  *   last     {"end":true,"rows":123}
  * Settings are never read, so an API key cannot get in.
@@ -66,7 +66,7 @@ function usable(kind: string, json: string): boolean {
 const KIND = /^(notes|formulas|quiz|mindmap|podcast|exammap|exam|test|mock|teach|(tutor|summary|chat|work|slide):[\w:.-]{1,80})$/;
 
 export const ROWS = {
-  deletions: z.object({ kind: z.enum(["study_sets", "sources"]), id, deleted_at: time }),
+  deletions: z.object({ kind: z.enum(["study_sets", "sources", "code_work"]), id, deleted_at: time }),
   study_sets: z.object({ id, title: z.string().min(1).max(500), subject: line.nullable(), created_at: time, updated_at: time }),
   sources: z.object({ id, study_set_id: id, kind: line, name: line, status: line, error: line.nullable(), is_paper: z.number().int().min(0).max(1), created_at: time }),
   chunks: z.object({ id, source_id: id, study_set_id: id, ord: z.number().int().min(0), locator: line, text }),
@@ -84,6 +84,7 @@ export const ROWS = {
     confidence: z.number().int().min(1).max(5).nullable(), score: z.number().nullable(), created_at: time, updated_at: time,
   }),
   tutor_messages: z.object({ uid: id, study_set_id: id, thread: id, role: z.enum(["user", "assistant"]), content: z.string().max(1_000_000), created_at: time }),
+  code_work: z.object({ id, code: text, passes: z.number().int().min(0).max(1e4), passed_at: time.nullable(), created_at: time, updated_at: time }),
 };
 export type Table = keyof typeof ROWS;
 export const TABLES = Object.keys(ROWS) as Table[];
@@ -97,13 +98,14 @@ export function ms(t: string): number {
   return Date.parse(/Z|[+-]\d\d:\d\d$/.test(t) ? t : `${t.replace(" ", "T")}Z`);
 }
 
-/** Older rows, brought up one schema version at a time. Index 0 is 1 → 2. */
+/** Older rows, brought up one schema version at a time. Index 0 is 1 → 2. Version 3 only added a table. */
 const UPGRADE: ((t: Table, r: Row) => Row)[] = [
   (t, r) => {
     if (t === "study_sets" || t === "cards" || t === "attempts") r = { ...r, updated_at: r.updated_at ?? r.created_at };
     const key = { reviews: ["r", ["card_id", "reviewed_at", "grade"]], attempts: ["a", ["study_set_id", "activity", "question", "confidence", "created_at"]], tutor_messages: ["m", ["study_set_id", "thread", "role", "content", "created_at"]] }[t as string] as [string, string[]] | undefined;
     return key && !r.uid ? { ...r, uid: stableId(key[0], `${JSON.stringify(key[1].map((c) => r[c]))}#0`) } : r;
   },
+  (_, r) => r,
 ];
 
 /* ---------- write ---------- */

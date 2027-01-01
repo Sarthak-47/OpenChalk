@@ -76,6 +76,20 @@ export const STEPS: ((db: Db) => void)[] = [
       CREATE TRIGGER IF NOT EXISTS sources_gone AFTER DELETE ON sources WHEN EXISTS (SELECT 1 FROM study_sets WHERE id = OLD.study_set_id)
         BEGIN INSERT INTO deletions VALUES ('sources', OLD.id, ${NOW}) ON CONFLICT DO UPDATE SET deleted_at = excluded.deleted_at; END;`);
   },
+  // 3: Python the student wrote. The id is a practice problem's, or "own-…" for a program of their own.
+  (db) => {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS code_work (
+        id TEXT PRIMARY KEY,
+        code TEXT NOT NULL,
+        passes INTEGER NOT NULL DEFAULT 0,
+        passed_at TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE TRIGGER IF NOT EXISTS code_work_gone AFTER DELETE ON code_work
+        BEGIN INSERT INTO deletions VALUES ('code_work', OLD.id, ${NOW}) ON CONFLICT DO UPDATE SET deleted_at = excluded.deleted_at; END;`);
+  },
 ];
 export const SCHEMA_VERSION = STEPS.length;
 

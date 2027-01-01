@@ -32,5 +32,8 @@ Thumbs.db
 .idea/
 *.egg-info/
 
+# Python for the Code pages, copied from node_modules by python.mjs
+apps/web/public/python/
+
 # Desktop app: what the packager is given
 apps/desktop/stage/

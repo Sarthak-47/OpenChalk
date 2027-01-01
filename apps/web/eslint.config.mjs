@@ -13,7 +13,7 @@ const config = [
       "react/no-children-prop": "off",
     },
   },
-  { ignores: [".next/**", "dist/**", "node_modules/**", "next-env.d.ts"] },
+  { ignores: [".next/**", "dist/**", "node_modules/**", "next-env.d.ts", "public/python/**"] },
 ];
 
 export default config;

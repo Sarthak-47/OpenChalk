@@ -1,0 +1,66 @@
+import type { Problem } from "./types";
+
+const CHAIN = "{str(i): [str(i + 1)] if i < n - 1 else [] for i in range(n)}";
+
+export const GRAPHS: Problem[] = [
+  {
+    id: "bfs", title: "Breadth-first search", topic: "Graphs", level: 1,
+    ask: "`graph` maps each node to its neighbours. Give the nodes in the order breadth-first search visits them from `start`: near ones first, and neighbours in the order they are listed.",
+    spec: { fn: "bfs" },
+    start: "from collections import deque\n\n\ndef bfs(graph, start):\n    order = []\n    queue = deque([start])\n    seen = {start}\n    # your code here\n    return order\n",
+    tests: [{ args: [{ A: ["B", "C"], B: ["D"], C: ["D", "E"], D: [], E: [] }, "A"], out: ["A", "B", "C", "D", "E"] }, { args: [{ A: ["B"], B: ["A"] }, "A"], out: ["A", "B"] }, { args: [{ A: [], B: ["A"] }, "A"], out: ["A"] }, { args: [{ A: ["C", "B"], B: ["D"], C: [], D: ["A"] }, "A"], out: ["A", "C", "B", "D"] }],
+    hints: ["Take one node off the front, and put its neighbours at the back.", "A node can be reached in two ways. `seen` makes sure that it is queued only once.", "Mark a neighbour as seen when you **add** it, not when you take it off. Otherwise it can be in the queue twice."],
+    solution: "from collections import deque\n\n\ndef bfs(graph, start):\n    order = []\n    queue = deque([start])\n    seen = {start}\n    while queue:\n        node = queue.popleft()\n        order.append(node)\n        for other in graph[node]:\n            if other not in seen:\n                seen.add(other)\n                queue.append(other)\n    return order\n",
+    cost: "n", make: `[${CHAIN}, '0']`,
+  },
+  {
+    id: "dfs", title: "Depth-first search", topic: "Graphs", level: 1,
+    ask: "Give the nodes in the order depth-first search visits them from `start`: go as deep as you can before you turn back, and take neighbours in the order they are listed.",
+    spec: { fn: "dfs" },
+    start: "def dfs(graph, start):\n    order = []\n\n    def visit(node):\n        # your code here\n        pass\n\n    visit(start)\n    return order\n",
+    tests: [{ args: [{ A: ["B", "C"], B: ["D"], C: ["E"], D: [], E: [] }, "A"], out: ["A", "B", "D", "C", "E"] }, { args: [{ A: ["B"], B: ["A"] }, "A"], out: ["A", "B"] }, { args: [{ A: ["B", "C"], B: ["C"], C: [] }, "A"], out: ["A", "B", "C"] }],
+    hints: ["Visiting a node means writing it down, then visiting each of its neighbours.", "Without a check, two nodes that point to each other send you round for ever.", "Visit a neighbour only if it is not in `order` yet. A set beside `order` makes that check quick."],
+    solution: "def dfs(graph, start):\n    order = []\n    seen = set()\n\n    def visit(node):\n        seen.add(node)\n        order.append(node)\n        for other in graph[node]:\n            if other not in seen:\n                visit(other)\n\n    visit(start)\n    return order\n",
+    cost: "n", make: `[${CHAIN}, '0']`,
+  },
+  {
+    id: "islands", title: "Count the islands", topic: "Graphs", level: 2,
+    ask: "In the grid `1` is land and `0` is water. Land joined up, down, left or right is one island. How many are there?",
+    spec: { fn: "islands" },
+    start: "def islands(grid):\n    rows, cols = len(grid), len(grid[0])\n    count = 0\n\n    def sink(r, c):\n        # your code here\n        pass\n\n    for r in range(rows):\n        for c in range(cols):\n            if grid[r][c] == 1:\n                count += 1\n                sink(r, c)\n    return count\n",
+    tests: [{ args: [[[1, 1, 0, 0], [0, 1, 0, 1], [0, 0, 0, 1]]], out: 2 }, { args: [[[1, 0, 1], [0, 1, 0], [1, 0, 1]]], out: 5 }, { args: [[[0]]], out: 0 }, { args: [[[1, 1], [1, 1]]], out: 1 }, { args: [[[1, 1, 1], [0, 0, 1], [1, 1, 1]]], out: 1 }],
+    hints: ["Each island should be counted at the first piece you meet, and never again.", "So remove the whole island at once: turn all its land into water.", "`sink` does nothing outside the grid or on water. Otherwise it writes 0 there, and calls itself for the four places around."],
+    solution: "def islands(grid):\n    rows, cols = len(grid), len(grid[0])\n    count = 0\n\n    def sink(r, c):\n        if r < 0 or c < 0 or r >= rows or c >= cols or grid[r][c] == 0:\n            return\n        grid[r][c] = 0\n        sink(r + 1, c)\n        sink(r - 1, c)\n        sink(r, c + 1)\n        sink(r, c - 1)\n\n    for r in range(rows):\n        for c in range(cols):\n            if grid[r][c] == 1:\n                count += 1\n                sink(r, c)\n    return count\n",
+    cost: "n", make: "[[[1] * 8 if r % 2 == 0 else [0] * 8 for r in range(n // 8)]]",
+  },
+  {
+    id: "dijkstra", title: "Dijkstra's shortest paths", topic: "Graphs", level: 2,
+    ask: "`graph[u]` lists `[v, weight]` pairs, and no weight is negative. Give a dictionary with the shortest distance from `start` to every node that can be reached.",
+    spec: { fn: "dijkstra" },
+    start: "import heapq\n\n\ndef dijkstra(graph, start):\n    dist = {start: 0}\n    heap = [(0, start)]\n    # your code here\n    return dist\n",
+    tests: [{ args: [{ A: [["B", 4], ["C", 1]], B: [["D", 1]], C: [["B", 2], ["D", 5]], D: [] }, "A"], out: { A: 0, C: 1, B: 3, D: 4 } }, { args: [{ A: [["B", 7]], B: [], C: [["A", 1]] }, "A"], out: { A: 0, B: 7 } }, { args: [{ A: [] }, "A"], out: { A: 0 } }, { args: [{ A: [["B", 1], ["C", 10]], B: [["C", 1]], C: [["A", 1]] }, "A"], out: { A: 0, B: 1, C: 2 } }],
+    hints: ["Take the nearest node that is not settled. No later path to it can be shorter. Why not?", "From there, try to improve each neighbour: is the way through this node shorter than the best so far?", "Old entries stay in the heap. When you pop `(d, u)` and `d` is larger than `dist[u]`, skip it."],
+    solution: "import heapq\n\n\ndef dijkstra(graph, start):\n    dist = {start: 0}\n    heap = [(0, start)]\n    while heap:\n        d, u = heapq.heappop(heap)\n        if d > dist[u]:\n            continue\n        for v, weight in graph[u]:\n            new = d + weight\n            if new < dist.get(v, float(\"inf\")):\n                dist[v] = new\n                heapq.heappush(heap, (new, v))\n    return dist\n",
+    cost: "n", make: "[{str(i): [[str(i + 1), 1]] if i < n - 1 else [] for i in range(n)}, '0']",
+  },
+  {
+    id: "topological", title: "An order for your courses", topic: "Graphs", level: 2,
+    ask: "`needs` maps each course to the courses that must come before it. Give any order in which they can all be taken, or `[]` if that is impossible.",
+    spec: { fn: "course_order", check: "(got == [] if want == [] else isinstance(got, list) and sorted(got) == sorted(args[0]) and all(got.index(b) < got.index(a) for a in args[0] for b in args[0][a]))" },
+    start: "def course_order(needs):\n    order = []\n    # your code here\n    return order\n",
+    tests: [{ args: [{ maths: [], physics: ["maths"], circuits: ["physics", "maths"] }], out: ["maths", "physics", "circuits"] }, { args: [{ a: ["b"], b: ["a"] }], out: [] }, { args: [{ a: [], b: [] }], out: ["a", "b"] }, { args: [{ d: ["b", "c"], b: ["a"], c: ["a"], a: [] }], out: ["a", "b", "c", "d"] }, { args: [{ a: [], b: ["c"], c: ["b"] }], out: [] }],
+    hints: ["Which course can you take first? One that needs nothing.", "Count what each course still waits for. Taking a course lowers that count for those that need it.", "Start with every course whose count is 0, and add others as theirs reach 0. If some never do, they wait for each other: give `[]`."],
+    solution: "def course_order(needs):\n    order = []\n    waiting = {c: len(before) for c, before in needs.items()}\n    after = {c: [] for c in needs}\n    for c, before in needs.items():\n        for b in before:\n            after[b].append(c)\n    ready = [c for c in needs if waiting[c] == 0]\n    while ready:\n        c = ready.pop()\n        order.append(c)\n        for d in after[c]:\n            waiting[d] -= 1\n            if waiting[d] == 0:\n                ready.append(d)\n    return order if len(order) == len(needs) else []\n",
+    cost: "n", make: "[{str(i): [str(i - 1)] if i else [] for i in range(n)}]",
+  },
+  {
+    id: "kruskal", title: "Cheapest network (Kruskal)", topic: "Graphs", level: 3,
+    ask: "There are `n` computers, numbered from 0. Each cable is `[a, b, cost]`. Give the lowest total cost that connects them all, or `-1` if it cannot be done.",
+    spec: { fn: "cheapest" },
+    start: "def cheapest(n, cables):\n    group = list(range(n))\n\n    def find(x):\n        # the head of x's group\n        while group[x] != x:\n            x = group[x]\n        return x\n\n    total = 0\n    used = 0\n    # your code here\n    return total if used == n - 1 else -1\n",
+    tests: [{ args: [4, [[0, 1, 10], [0, 2, 6], [0, 3, 5], [1, 3, 15], [2, 3, 4]]], out: 19 }, { args: [3, [[0, 1, 1]]], out: -1 }, { args: [1, []], out: 0 }, { args: [3, [[0, 1, 2], [1, 2, 2], [0, 2, 2]]], out: 4 }],
+    hints: ["Cheap cables first. When is a cheap one still a waste?", "It is a waste if its two ends are already connected. `find` tells you: they have the same head.", "Go through the cables by cost. If the heads differ, join the groups with `group[find(a)] = find(b)`, add the cost and count the cable."],
+    solution: "def cheapest(n, cables):\n    group = list(range(n))\n\n    def find(x):\n        # the head of x's group\n        while group[x] != x:\n            group[x] = group[group[x]]\n            x = group[x]\n        return x\n\n    total = 0\n    used = 0\n    for a, b, cost in sorted(cables, key=lambda c: c[2]):\n        a, b = find(a), find(b)\n        if a != b:\n            group[a] = b\n            total += cost\n            used += 1\n    return total if used == n - 1 else -1\n",
+    cost: "n log n", make: "[n, [[i, i + 1, (i * 37) % n] for i in range(n - 1)]]",
+  },
+];

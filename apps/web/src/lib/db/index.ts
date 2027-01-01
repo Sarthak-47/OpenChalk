@@ -116,7 +116,8 @@ export function checkWhole(db: DatabaseSync): void {
   }
 }
 
-const isUsed = (db: DatabaseSync) => Boolean(db.prepare("SELECT 1 FROM study_sets LIMIT 1").get());
+/** Is there anything to lose? The second table is not there before the first update. */
+export const isUsed = (db: DatabaseSync) => ["study_sets", "code_work"].some((t) => db.prepare("SELECT 1 FROM sqlite_master WHERE name = ?").get(t) && db.prepare(`SELECT 1 FROM ${t} LIMIT 1`).get());
 
 export function openDb(file?: string): DatabaseSync {
   const db = connect(file);
