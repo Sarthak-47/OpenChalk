@@ -200,6 +200,7 @@ export function CardsView({ setId, suggested, active, due, hasSources }: { setId
               {shown && (
                 <div className="answer">
                   <Back c={card} />
+                  {card.tag && <p className="small muted" style={{ marginTop: 12 }}>{card.tag}</p>}
                   {card.citation && <p style={{ marginTop: 16 }}><Cite c={card.citation} /></p>}
                 </div>
               )}

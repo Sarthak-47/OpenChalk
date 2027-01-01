@@ -1,5 +1,6 @@
 import { dueCards, listCards } from "@/lib/cards";
 import { getDb, listSources } from "@/lib/db";
+import { mixTopics } from "@/lib/mix";
 import { CardsView } from "./CardsView";
 
 export const metadata = { title: "Flashcards" };
@@ -18,7 +19,7 @@ export default async function CardsPage({ params }: { params: Promise<{ id: stri
       setId={id}
       suggested={listCards(db, id, "suggested").map(strip)}
       active={listCards(db, id, "active").map(strip)}
-      due={dueCards(db, id).map(strip)}
+      due={mixTopics(dueCards(db, id)).map(strip)}
       hasSources={listSources(db, id).length > 0}
     />
   );

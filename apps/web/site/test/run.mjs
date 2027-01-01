@@ -347,6 +347,32 @@ async function run(browser, seen) {
     ok("nothing went wrong on the way", !t.logs.some((l) => /exception|Content Security/i.test(l)), t.logs.slice(0, 5));
   });
 
+  await part("syllabus", async () => {
+    t.logs.length = 0;
+    await t.go(`${SITE}/sets/${id}/syllabus`);
+    await t.until(() => {
+      const a = document.querySelector("#syllabus");
+      if (!a) return false;
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(a, "UNIT I DC Circuits (8 hours): Ohm's law, Zener regulators\nUNIT II Machines 9\nInduction motors - Slip rings\nText Books: Hayt");
+      a.dispatchEvent(new Event("input", { bubbles: true }));
+      return true;
+    }, 20_000);
+    await t.until(() => {
+      const b = [...document.querySelectorAll("main button")].find((e) => e.textContent.trim() === "Save the syllabus" && !e.disabled);
+      b?.click();
+      return !!b;
+    }, 10_000);
+    const row = (name) => t.until((x) => [...document.querySelectorAll(".unit li")].find((e) => e.textContent.startsWith(x))?.textContent, 20_000, name);
+    const ohm = await row("Ohm's law");
+    const motor = await row("Induction motors");
+    ok("a pasted syllabus shows what the material covers and what it does not", !/Nothing on it yet/.test(ohm) && /Nothing on it yet/.test(motor), [ohm, motor]);
+    await t.eval(() => [...document.querySelectorAll(".unit li")].find((e) => e.textContent.startsWith("Slip rings")).querySelector("input").click());
+    await t.until(() => /You said you know it/.test(document.querySelector("main").textContent), 10_000);
+    await t.reload();
+    ok("a topic ticked as known stays known", /You said you know it/.test(await row("Slip rings")));
+    ok("nothing went wrong on the way", !t.logs.some((l) => /exception|Content Security/i.test(l)), t.logs.slice(0, 5));
+  });
+
   await part("keeping work", async () => {
     const count = async () => JSON.stringify(await sql(t, "SELECT (SELECT count(*) FROM study_sets) s, (SELECT count(*) FROM cards) c, (SELECT count(*) FROM reviews) r, (SELECT count(*) FROM chunks_fts) f"));
     const was = await count();
