@@ -345,7 +345,7 @@ export function CardsView({ setId, suggested, active, due, counts, hasSources }:
             <a className="btn" href={`/api/sets/${setId}/export?what=cards&format=anki`} title="A deck file for Anki, with pictures and progress. Open it, or use File, then Import">Anki</a>
             <a className="btn" href={`/api/sets/${setId}/export?what=cards&format=csv`}>CSV</a>
             <a className="btn" href={`/api/sets/${setId}/export?what=cards&format=json`}>JSON</a>
-            {active.some((c) => c.occlusion) && <span className="small muted">Picture cards stay out of Anki and CSV files.</span>}
+            {active.some((c) => c.occlusion) && <span className="small muted">Covered pictures stay out of CSV files.</span>}
           </div>
         )}
         <ImportCards setId={setId} onDone={() => router.refresh()} />

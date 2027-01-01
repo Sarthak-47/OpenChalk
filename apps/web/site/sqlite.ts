@@ -102,6 +102,8 @@ export async function openBytes(file?: Uint8Array): Promise<{ db: DatabaseSync; 
   const raw = new lib.oo1.DB(":memory:");
   if (file) {
     const at = lib.wasm.allocFromTypedArray(file);
+    // Marked for a write-ahead log, which needs a second file: nothing opens that in memory. The mark is all there is to it.
+    if (file[18] === 2) lib.wasm.heap8u().fill(1, Number(at) + 18, Number(at) + 20);
     const code = lib.capi.sqlite3_deserialize(raw, "main", at, file.byteLength, file.byteLength, lib.capi.SQLITE_DESERIALIZE_FREEONCLOSE);
     if (code) {
       raw.close();
