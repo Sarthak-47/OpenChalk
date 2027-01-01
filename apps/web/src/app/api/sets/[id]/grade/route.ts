@@ -18,7 +18,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (!q) return jsonError("Question not found. Generate a new test.", 404);
   try {
     const grade = await gradeAnswer(getProviderConfig(db, req.signal), q, body.data.answer, body.data.appeal);
-    const result = { setId: id, activity: fromTest ? "test" : "mock", question: q.question, correct: grade.score >= q.marks * 0.6, score: grade.score / q.marks };
+    const result = { setId: id, activity: fromTest ? "test" : "mock", question: q.question, correct: grade.score >= q.marks * 0.6, score: grade.score / q.marks, given: body.data.answer, expected: q.scheme.map((s) => `- ${s.point}`).join("\n") };
     if (body.data.appeal) remarkAttempt(db, result);
     else recordAttempt(db, result);
     return Response.json(grade);

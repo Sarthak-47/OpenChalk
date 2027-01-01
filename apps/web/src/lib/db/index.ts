@@ -366,11 +366,12 @@ export function getArtifact<T>(db: DatabaseSync, setId: string, kind: string): T
 
 export function recordAttempt(
   db: DatabaseSync,
-  a: { setId: string; activity: string; question: string; correct: boolean; confidence?: number | null; score?: number | null },
+  a: { setId: string; activity: string; question: string; correct: boolean; confidence?: number | null; score?: number | null; /** What the student answered, and what was right. Kept for the mistakes page. */ given?: string; expected?: string },
 ): void {
+  const kept = (s?: string) => (a.correct ? null : s?.trim().slice(0, 4000) || null);
   db.prepare(
-    "INSERT INTO attempts (study_set_id, activity, question, correct, confidence, score) VALUES (?, ?, ?, ?, ?, ?)",
-  ).run(a.setId, a.activity, a.question, a.correct ? 1 : 0, a.confidence ?? null, a.score ?? null);
+    "INSERT INTO attempts (study_set_id, activity, question, correct, confidence, score, given, expected) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+  ).run(a.setId, a.activity, a.question, a.correct ? 1 : 0, a.confidence ?? null, a.score ?? null, kept(a.given), kept(a.expected));
 }
 
 /** An appeal changed the mark: correct the attempt it was about instead of adding one. */

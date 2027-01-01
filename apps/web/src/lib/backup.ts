@@ -1,11 +1,12 @@
 import { z } from "zod";
+import { WHYS } from "./mistakes-shared";
 import { ARTIFACTS } from "./share";
 import type { Db, Row } from "./db/types";
 import { SCHEMA_VERSION, stableId } from "./db/migrate";
 
 /**
  * .openchalk-backup: gzip of one JSON value per line.
- *   line 1   {"app":"openchalk","kind":"backup","format":1,"schema":3,"createdAt":"…","device":"…"}
+ *   line 1   {"app":"openchalk","kind":"backup","format":1,"schema":4,"createdAt":"…","device":"…"}
  *   rows     ["cards",{…}]      parents before children
  *   last     {"end":true,"rows":123}
  * Settings are never read, so an API key cannot get in.
@@ -56,14 +57,20 @@ const SHAPES: Record<string, z.ZodType> = {
   }),
   test: Test,
   mock: Test.extend({ generatedAt: line, minutes: z.number().min(1).max(1440) }),
+  viva: z.looseObject({
+    topic: line,
+    startedAt: line,
+    at: z.number().int().min(0),
+    questions: z.array(z.looseObject({ question: text, easier: text, points: z.array(text).max(20), model: text, citation: Cite, exchanges: z.array(z.looseObject({ ask: text, answer: text.optional() })).min(1).max(20), said: z.array(z.enum(["full", "partly", "no"])).optional(), wrong: text.optional() })).min(1).max(50),
+  }),
   teach: z.looseObject({ topic: line, thread: line, report: Artifact.optional() }),
 };
 /** Pages read these without checking, and a bad exam date would stop the home page. */
-function usable(kind: string, json: string): boolean {
+export function usableArtifact(kind: string, json: string): boolean {
   const shape = Object.hasOwn(SHAPES, kind) ? SHAPES[kind] : null;
   return !shape || shape.safeParse(JSON.parse(json)).success;
 }
-const KIND = /^(notes|formulas|quiz|mindmap|podcast|exammap|exam|test|mock|teach|(tutor|summary|chat|work|slide):[\w:.-]{1,80})$/;
+const KIND = /^(notes|formulas|quiz|mindmap|podcast|exammap|exam|test|mock|teach|viva|(tutor|summary|chat|work|slide):[\w:.-]{1,80})$/;
 
 export const ROWS = {
   deletions: z.object({ kind: z.enum(["study_sets", "sources", "code_work"]), id, deleted_at: time }),
@@ -82,6 +89,7 @@ export const ROWS = {
   attempts: z.object({
     uid: id, study_set_id: id, activity: line, question: text, correct: z.number().int().min(0).max(1),
     confidence: z.number().int().min(1).max(5).nullable(), score: z.number().nullable(), created_at: time, updated_at: time,
+    given: text.nullable(), expected: text.nullable(), why: z.enum(WHYS).nullable(),
   }),
   tutor_messages: z.object({ uid: id, study_set_id: id, thread: id, role: z.enum(["user", "assistant"]), content: z.string().max(1_000_000), created_at: time }),
   code_work: z.object({ id, code: text, passes: z.number().int().min(0).max(1e4), passed_at: time.nullable(), created_at: time, updated_at: time }),
@@ -106,6 +114,7 @@ const UPGRADE: ((t: Table, r: Row) => Row)[] = [
     return key && !r.uid ? { ...r, uid: stableId(key[0], `${JSON.stringify(key[1].map((c) => r[c]))}#0`) } : r;
   },
   (_, r) => r,
+  (t, r) => (t === "attempts" ? { given: null, expected: null, why: null, ...r } : r),
 ];
 
 /* ---------- write ---------- */
@@ -126,7 +135,7 @@ function* lines(db: Db, device: string, leftOut: (t: Table) => void): Generator<
     for (const r of db.prepare(`SELECT ${cols.join(", ")} FROM ${t} ORDER BY ${order}`).all()) {
       const row = t === "images" ? { ...r, data: base64(r.data) } : r;
       // The same check as on the way in, so a backup can always be read back.
-      if (!ROWS[t].safeParse(row).success || (t === "artifacts" && !usable(r.kind, r.json))) {
+      if (!ROWS[t].safeParse(row).success || (t === "artifacts" && !usableArtifact(r.kind, r.json))) {
         leftOut(t);
         continue;
       }
@@ -200,7 +209,7 @@ export async function readBackup(file: Blob, limits = LIMITS): Promise<{ header:
         for (let s = header.schema; s < SCHEMA_VERSION; s++) row = UPGRADE[s - 1](v[0], row);
         const ok = ROWS[v[0] as Table].safeParse(row);
         if (!ok.success) throw new BadBackup(DAMAGED);
-        if (v[0] === "artifacts" && !usable(row.kind, row.json)) unusable++;
+        if (v[0] === "artifacts" && !usableArtifact(row.kind, row.json)) unusable++;
         else rows[v[0] as Table].push(ok.data as never);
       } else {
         ended = v?.end === true && v.rows === n;

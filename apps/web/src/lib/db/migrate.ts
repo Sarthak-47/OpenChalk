@@ -90,6 +90,14 @@ export const STEPS: ((db: Db) => void)[] = [
       CREATE TRIGGER IF NOT EXISTS code_work_gone AFTER DELETE ON code_work
         BEGIN INSERT INTO deletions VALUES ('code_work', OLD.id, ${NOW}) ON CONFLICT DO UPDATE SET deleted_at = excluded.deleted_at; END;`);
   },
+  // 4: what a mistake was: what the student said, the right answer, and why it went wrong in their own view.
+  (db) => {
+    for (const c of ["given", "expected", "why"]) addColumn(db, "attempts", c, "TEXT");
+    db.exec(`
+      DROP TRIGGER IF EXISTS attempts_edit;
+      CREATE TRIGGER attempts_edit AFTER UPDATE OF correct, score, why ON attempts
+        BEGIN UPDATE attempts SET updated_at = ${NOW} WHERE id = NEW.id; END;`);
+  },
 ];
 export const SCHEMA_VERSION = STEPS.length;
 

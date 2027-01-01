@@ -40,7 +40,7 @@ export function QuizView({ setId, topic, initial, hasSources }: { setId: string;
     setChecked(null);
   }
 
-  async function submit(correct: boolean) {
+  async function submit(correct: boolean, given: string) {
     if (checked !== null) return;
     setChecked(correct);
     const mistake = q.type === "mcq"
@@ -51,6 +51,7 @@ export function QuizView({ setId, topic, initial, hasSources }: { setId: string;
       question: q.type === "mcq" ? q.question : q.sentence,
       correct,
       confidence: confidence === null ? null : confidence + 1,
+      given,
       mistake,
     }).catch(() => ({ cardAdded: 0 }));
     counted.current = { ...at, i: i + 1, right: at.right + (correct ? 1 : 0), total: at.total + 1, cards: at.cards + r.cardAdded };
@@ -98,7 +99,7 @@ export function QuizView({ setId, topic, initial, hasSources }: { setId: string;
                 {q.options.map((o, n) => {
                   const cls = checked === null ? "" : n === q.answer ? "correct" : n === picked ? "wrong" : "";
                   return (
-                    <button key={n} className={`choice ${cls}`} disabled={checked !== null} onClick={() => { setPicked(n); submit(n === q.answer); }}>
+                    <button key={n} className={`choice ${cls}`} disabled={checked !== null} onClick={() => { setPicked(n); submit(n === q.answer, q.options[n]); }}>
                       <span className="letter">{String.fromCharCode(65 + n)}</span> <Md text={o} inline />
                       {cls && <><Icon name={cls === "correct" ? "check" : "cross"} /><span className="sr-only">{cls === "correct" ? "Correct answer" : "Your answer"}</span></>}
                     </button>
@@ -106,7 +107,7 @@ export function QuizView({ setId, topic, initial, hasSources }: { setId: string;
                 })}
               </div>
             ) : (
-              <form className="row" onSubmit={(e) => { e.preventDefault(); if (checked === null && typed.trim()) submit([q.answer, ...q.accept].some((a) => normalize(a) === normalize(typed))); }}>
+              <form className="row" onSubmit={(e) => { e.preventDefault(); if (checked === null && typed.trim()) submit([q.answer, ...q.accept].some((a) => normalize(a) === normalize(typed)), typed); }}>
                 <input className="grow" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Your answer" aria-label="Your answer" disabled={checked !== null} autoFocus />
                 {checked === null && <button className="primary" disabled={!typed.trim()}>Check</button>}
               </form>

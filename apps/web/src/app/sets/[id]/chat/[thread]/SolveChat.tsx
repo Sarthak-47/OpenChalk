@@ -91,6 +91,7 @@ export function SolveChat({ work: kept, ...props }: ChatProps & { work: WorkStat
       activity: "solve",
       question: sol.problem,
       correct: v.ok,
+      given: answer,
       mistake: v.ok ? undefined : { front: sol.problem, back: `${sol.concept}\n\nAnswer: ${sol.answer}`, tag: "numerical" },
     }).catch(() => {});
     if (v.ok) keep({ shown: sol.steps.length + 2 });

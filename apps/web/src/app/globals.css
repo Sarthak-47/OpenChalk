@@ -139,7 +139,7 @@ button.link { display: inline; padding: 0; border: 0; background: none; color: v
 .toast { position: fixed; z-index: 60; left: 50%; translate: -50% 0; bottom: 96px; max-width: calc(100vw - 32px); margin: 0; background: var(--ink); color: var(--board); padding: 11px 18px; border-radius: 11px; font-weight: 600; animation: rise 0.2s var(--ease); }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
 
-.top { position: sticky; top: var(--focus-h); z-index: 12; background: var(--board); display: flex; align-items: center; gap: 8px; padding: 12px 20px; min-height: 62px; }
+.top:not(.row) { position: sticky; top: var(--focus-h); z-index: 12; background: var(--board); display: flex; align-items: center; gap: 8px; padding: 12px 20px; min-height: 62px; }
 .menu-btn.ib { display: none; }
 html[data-chats="hidden"] .menu-btn.ib { display: grid; }
 .crumbs { flex: 1; min-width: 0; display: flex; align-items: baseline; white-space: nowrap; }
@@ -449,6 +449,30 @@ button.point[aria-current], button.point[aria-current]:hover { background: light
 .tally { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; border-top: 2px solid; margin-top: 8px; padding-top: 12px; color: var(--bad); }
 .tally.all { color: var(--ok); }
 .problem { font-size: 1.12rem; max-width: 74ch; margin: 4px 0 20px; }
+.viva .slate.asks { padding: 22px 26px 24px; margin-bottom: 18px; }
+.slate.asks .count { margin: 0; color: #c9d2c8; font-size: 0.95rem; }
+.slate.asks h2 { margin: 8px 0 20px; font: 400 1.75rem/1.35 var(--hand); color: inherit; max-width: 46ch; text-wrap: balance; }
+.slate.asks button { background: none; color: #f4f1e6; border-color: rgb(255 255 255 / 35%); }
+.slate.asks button:hover:not(:disabled) { background: rgb(255 255 255 / 12%); }
+.viva .composer textarea { width: 100%; }
+.chip[aria-pressed="true"] { background: var(--ink); color: var(--board); border-color: var(--ink); }
+.mistake h2 { font-size: 1.1rem; overflow-wrap: anywhere; }
+.answered { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 10px; overflow-wrap: anywhere; }
+.answered .icon { width: 18px; height: 18px; margin-top: 3px; color: var(--bad); }
+.card .said { border: 0; padding: 0; margin-block: 10px; }
+.said summary { cursor: pointer; color: var(--ink-2); font-size: 0.95rem; }
+.talk { margin: 12px 0 0; }
+.talk > div { padding: 10px 0; border-top: 1px solid var(--line); }
+.talk dt { font-weight: 620; }
+.talk dd { margin: 4px 0 0; overflow-wrap: anywhere; }
+.verdict { font-size: 1.2rem; }
+.verdict b { font-size: 2rem; font-weight: 680; }
+.heard { list-style: none; margin: 0; padding: 0; }
+.heard li { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 10px; align-items: baseline; padding: 6px 0; }
+.heard .icon { width: 18px; height: 18px; align-self: start; margin-top: 3px; color: var(--ok); }
+.heard [data-said="partly"] .icon { color: var(--warn); }
+.heard [data-said="no"] .icon { color: var(--bad); }
+.heard small { color: var(--ink-3); }
 .slate.hint { padding: 26px 28px; font: 400 1.4rem/1.45 var(--hand); }
 .slate.hint button { margin-top: 18px; background: #ffffff; color: #17201b; border-color: #ffffff; font-family: var(--font); }
 .slate.hint button:hover:not(:disabled) { background: #e6ebe7; }
@@ -813,7 +837,7 @@ button.mm.leaf[aria-pressed="true"], .mindmap-list button[aria-pressed="true"] {
   .ib, button.ib { width: 44px; height: 44px; }
   .chat-link, .sj-name, button.fold, button.more { height: 44px; }
   button.more { opacity: 1; width: 40px; }
-  .top { padding: 8px 10px; min-height: 60px; }
+  .top:not(.row) { padding: 8px 10px; min-height: 60px; }
   .top .btn-label { display: none; }
   .crumbs a:not(:only-child) { max-width: 38%; }
   .start { padding: 22px 16px 36px; }
@@ -860,5 +884,5 @@ button.mm.leaf[aria-pressed="true"], .mindmap-list button[aria-pressed="true"] {
   .app { display: block; }
   .main { padding: 0; max-width: none; }
   .paper { background: #fff; border: 0; padding: 0; }
-  .sb, .top, .focus-bar, .no-print, .page-head p, .page-head .row, .cite .pop { display: none !important; }
+  .sb, .top:not(.row), .focus-bar, .no-print, .page-head p, .page-head .row, .cite .pop { display: none !important; }
 }

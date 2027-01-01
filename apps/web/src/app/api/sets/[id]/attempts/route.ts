@@ -9,6 +9,7 @@ const Body = z.object({
   correct: z.boolean(),
   confidence: z.number().int().min(1).max(5).nullable().optional(),
   score: z.number().min(0).max(1).nullable().optional(),
+  given: z.string().max(12_000).optional(),
   /** A missed question becomes a review card automatically. */
   mistake: z.object({ front: z.string(), back: z.string(), tag: z.string().optional() }).optional(),
 });
@@ -21,7 +22,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const a = body.data;
   // Recalling something seconds after hearing it is not a sign of having learnt it,
   // so podcast pauses make cards but stay out of the progress figures.
-  if (a.activity !== "podcast") recordAttempt(db, { setId: id, activity: a.activity, question: a.question, correct: a.correct, confidence: a.confidence, score: a.score });
+  if (a.activity !== "podcast") recordAttempt(db, { setId: id, activity: a.activity, question: a.question, correct: a.correct, confidence: a.confidence, score: a.score, given: a.given, expected: a.mistake?.back });
   let cardAdded = 0;
   if (!a.correct && a.mistake) {
     cardAdded = insertCards(db, id, [{ kind: "basic", front: a.mistake.front, back: a.mistake.back, tag: a.mistake.tag ?? "missed", origin: "mistake", status: "active" }]);

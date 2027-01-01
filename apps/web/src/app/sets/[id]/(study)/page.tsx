@@ -6,6 +6,7 @@ import { Icon, type IconName } from "@/components/Icon";
 import { studentNow } from "@/lib/clock";
 import { getDb, getStudySet, listSources } from "@/lib/db";
 import { engineHealth } from "@/lib/math/engine";
+import { mistakesOf } from "@/lib/mistakes";
 import { decksOf } from "@/lib/slides";
 import { peekFor, todayFor } from "@/lib/today";
 import { SubjectView } from "./SubjectView";
@@ -13,10 +14,10 @@ import { SubjectView } from "./SubjectView";
 /** Subjects where writing code is part of the exam. */
 const CODED = /\b(data struct|algorithm|program|coding|python|dsa|comput|software|machine learning|deep learning|data science|artificial intel|numerical|operating sys)/i;
 const TOOLS: [string, [string, IconName, string][]][] = [
-  ["Practise", [["/cards", "cards", "Flashcards"], ["/quiz", "quiz", "Quiz"], ["/solve", "check", "Solve and check working"], ["/test", "test", "Written test"]]],
+  ["Practise", [["/cards", "cards", "Flashcards"], ["/quiz", "quiz", "Quiz"], ["/solve", "check", "Solve and check working"], ["/test", "test", "Written test"], ["/mistakes", "mistakes", "My mistakes"]]],
   ["Learn it", [["/live", "live", "Live lesson"], ["/tutor", "chat", "Worked examples"], ["/teach", "teach", "Teach it back"], ["/podcast", "podcast", "Podcast"]]],
   ["Read it over", [["/notes", "notes", "Notes"], ["/formulas", "formula", "Formula sheet"], ["/mindmap", "mindmap", "Mind map"], ["/sources", "sources", "All my material"]]],
-  ["The exam", [["/exam", "exam", "Exam plan"], ["/map", "map", "What comes up"], ["/progress", "progress", "Progress"], ["/share", "share", "Share this subject"]]],
+  ["The exam", [["/exam", "exam", "Exam plan"], ["/viva", "viva", "Viva practice"], ["/map", "map", "What comes up"], ["/progress", "progress", "Progress"], ["/share", "share", "Share this subject"]]],
 ];
 
 export default async function SubjectPage({ params }: { params: Promise<{ id: string }> }) {
@@ -28,9 +29,11 @@ export default async function SubjectPage({ params }: { params: Promise<{ id: st
   const today = todayFor(db, set, now);
   const made = new Set((db.prepare("SELECT kind FROM artifacts WHERE study_set_id = ?").all(id) as { kind: string }[]).map((r) => r.kind));
   const decks = decksOf(db, id);
+  const wrong = mistakesOf(db, id).filter((m) => !m.fixed).length;
   const others = listSources(db, id).length - decks.length;
   const status: Record<string, string> = {
     "/cards": today.due > 0 ? `${today.due} due` : "",
+    "/mistakes": wrong > 0 ? `${wrong} to fix` : "",
     "/notes": made.has("notes") ? "Ready" : "",
     "/formulas": made.has("formulas") ? "Ready" : "",
     "/mindmap": made.has("mindmap") ? "Ready" : "",

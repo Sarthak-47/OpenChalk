@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll } from "vitest";
 import type { DatabaseSync } from "node:sqlite";
 import { insertCards, listCards, reviewCard } from "./cards";
-import { addSource, addTutorMessage, createStudySet, openDb, recordAttempt, saveArtifact, SCHEMA, setSetting } from "./db";
+import { addSource, addTutorMessage, createStudySet, openDb, saveArtifact, SCHEMA, setSetting } from "./db";
 import { connect } from "./db/connect";
 import { addOcclusionCards } from "./occlusion";
 import { readBackup, writeBackup } from "./backup";
@@ -47,7 +47,8 @@ export function oldLibrary(file = ":memory:") {
   insertCards(db, set.id, [{ kind: "basic", front: "Suggested?", back: "b" }]);
   addOcclusionCards(db, set.id, "Diagram", "data:image/png;base64,iVBORw0KGgo=", [{ x: 0.1, y: 0.1, w: 0.2, h: 0.2, label: "R1" }]);
   saveArtifact(db, set.id, "exam", { date: "2026-05-01", minutesPerDay: 60, mockMinutes: 60, startedOn: "2026-01-01" });
-  recordAttempt(db, { setId: set.id, activity: "quiz", question: "q1", correct: false, confidence: 4 });
+  // Written as the first version did: later columns are not there yet.
+  db.prepare("INSERT INTO attempts (study_set_id, activity, question, correct, confidence) VALUES (?, 'quiz', 'q1', 0, 4)").run(set.id);
   addTutorMessage(db, set.id, "main", "user", "Hi");
   addTutorMessage(db, set.id, "main", "assistant", "Hello");
   const card = listCards(db, set.id, "active")[0].id;
@@ -77,7 +78,7 @@ export function contents(db: DatabaseSync) {
     artifacts: all("SELECT study_set_id, kind, json FROM artifacts ORDER BY 1, 2"),
     cards: all("SELECT id, front, back, status, fsrs, due FROM cards ORDER BY id").map((c: any) => ({ ...c, fsrs: JSON.parse(c.fsrs) })),
     reviews: all("SELECT uid, card_id, grade, reviewed_at FROM reviews ORDER BY uid"),
-    attempts: all("SELECT uid, question, correct, score FROM attempts ORDER BY uid"),
+    attempts: all("SELECT uid, question, correct, score, given, expected, why FROM attempts ORDER BY uid"),
     messages: all("SELECT uid, thread, role, content FROM tutor_messages ORDER BY uid"),
     images: all("SELECT id, hex(data) AS h FROM images ORDER BY id"), gone: all("SELECT * FROM deletions ORDER BY 1, 2"),
   };

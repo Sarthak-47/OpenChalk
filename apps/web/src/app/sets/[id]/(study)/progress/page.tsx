@@ -29,6 +29,7 @@ export default async function ProgressPage({ params }: { params: Promise<{ id: s
     <>
       <PageHead title="Progress" sub="Compared only with your own past. No leaderboards." />
       <div className="read">
+        <p style={{ marginBottom: 18 }}><Link href={`/sets/${id}/mistakes`}>See your mistakes and what they have in common</Link></p>
         <div className="figures">
           <div className="figure"><b>{m.mastered} of {total}</b><span>cards mastered</span></div>
           <div className="figure"><b>{m.familiar}</b><span>familiar, nearly there</span></div>

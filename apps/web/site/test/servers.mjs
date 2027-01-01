@@ -26,8 +26,17 @@ const SOLVED = JSON.stringify({
   steps: [{ title: "Eigenvalues", explain: "From the characteristic equation.", compute: "r = eigenvals([[2,1,0],[1,3,1],[0,1,5]])" }],
   final: { names: ["r"], compute: "r", check: "eigenvals([[2,1,0],[1,3,1],[0,1,5]])" },
 });
+const cited = { easier: "Say it simply", ref: "C1", quote: "Ohm's law" };
+const VIVA = JSON.stringify({ questions: [
+  { question: "What does Ohm's law say?", points: ["Current is proportional to voltage"], model: "The current is proportional to the voltage.", ...cited },
+  { question: "Why does resistance matter?", points: ["It limits the current", "It sets how much heat there is"], model: "It limits the current and sets the heat.", ...cited },
+] });
+const heard = (said, words) => JSON.stringify({ points: [{ n: 1, words, said }], wrong: "", follow: "How exactly do they go together?" });
+
 const reply = (messages) => {
   const all = JSON.stringify(messages);
+  if (/preparing a viva/.test(all)) return VIVA;
+  if (/one answer in an oral exam/.test(all)) return /They are proportional/.test(all) ? heard("full", "they are proportional") : heard("partly", "voltage and current go together");
   if (/like a good textbook/.test(all)) return SOLVED;
   return /The whole calculation/.test(all) ? '{"plan":"The eigenvalues are the roots of the characteristic equation.","compute":"eigenvals([[2,1,0],[1,3,1],[0,1,5]])"}' : NOTES;
 };

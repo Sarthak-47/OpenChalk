@@ -200,10 +200,10 @@ export function mergeRows(db: Db, file: Rows, opts: { bringBack?: string[]; now?
     for (const a of file.attempts) {
       if (!sets.has(a.study_set_id)) { orphan(a.study_set_id); continue; }
       if (!myAttempts.has(a.uid)) { myAttempts.add(a.uid); insert("attempts", { ...a, updated_at: cap(a.updated_at) }); continue; }
-      const mine = q("SELECT correct, score, COALESCE(updated_at, created_at) AS updated_at FROM attempts WHERE uid = ?").get(a.uid);
-      const theirs: Row = { correct: a.correct, score: a.score, updated_at: cap(a.updated_at) };
+      const mine = q("SELECT correct, score, why, COALESCE(updated_at, created_at) AS updated_at FROM attempts WHERE uid = ?").get(a.uid);
+      const theirs: Row = { correct: a.correct, score: a.score, why: a.why, updated_at: cap(a.updated_at) };
       if (newer(theirs, { ...mine! }, "updated_at")) {
-        q("UPDATE attempts SET correct = ?, score = ? WHERE uid = ?").run(a.correct, a.score, a.uid);
+        q("UPDATE attempts SET correct = ?, score = ?, why = ? WHERE uid = ?").run(a.correct, a.score, a.why, a.uid);
         q("UPDATE attempts SET updated_at = ? WHERE uid = ?").run(theirs.updated_at, a.uid);
       }
     }

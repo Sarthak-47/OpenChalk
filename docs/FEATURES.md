@@ -23,7 +23,7 @@ Legend: **[+]** = asked for by students in our research · **[E]** = engineering
 | Previous-year question papers (PYQs) → exam map **[E]** | ✅ Papers are recognised on upload (or tick "Past paper"); topics ranked by share of marks, with how many papers asked and the questions themselves | 4 |
 | Semester exam, GATE and university-syllabus modes **[E]** | Map a set to a syllabus; long-answer (5/10-mark) practice with marking schemes | 4 |
 | Programming courses: run and explain code **[E]** | ✅ Python that runs on the student's device and plays back line by line on the board: lists with their pointers, tables, trees, linked lists, graphs and the tree of recursive calls. 66 practice problems with tests, three hints each and measured growth. Still missing: C, C++ and Java, and packages such as numpy | 4 |
-| Lab and viva prep **[E]** | Viva-style oral questioning by the live tutor | 3 |
+| Lab and viva prep **[E]** | ✅ Viva practice: questions from your material, asked out loud, one follow-up on a thin answer, and a report at the end with the points made and missed. Credit needs the student's own words behind it | 3 |
 | Derivation practice cards **[E]** | Recall each step of a derivation in order | 2 |
 | Datasheets, standards and tables (steam tables, IS codes) as sources **[E]** | Parsed tables queryable by the tutor | 4 |
 
@@ -65,7 +65,7 @@ Legend: **[+]** = asked for by students in our research · **[E]** = engineering
 | Written tests with AI grading and feedback (e.g. 8/10, what was missing) | Grades meaning, accepts paraphrases, appeal button **[+]** | 2 |
 | Confidence rating before answers + calibration chart **[+]** | | 2 |
 | Interleaved review of confusable topics **[+]** | | 4 |
-| Error log: "why I got it wrong" **[+]** | | 4 |
+| Error log: "why I got it wrong" **[+]** | ✅ My mistakes: what you answered, why it went wrong (five kinds), and what most of them have in common. Fixed by a right answer later or a card recalled after days | 4 |
 | Export to Anki, CSV, JSON **[+]** | ✅ Anki as a text file. .apkg later | 1 |
 
 ## 4. Tutor
@@ -155,6 +155,6 @@ Legend: **[+]** = asked for by students in our research · **[E]** = engineering
 1. ✅ **Core** (built) — study sets, PDF/slides/Word/images/text input, cited notes, FSRS flashcards, quizzes, fill-in-the-blank, text tutor (attempt-first), provider switch, Anki/CSV export, web app + Docker, progress.
 2. ✅ **Live tutor** (built; local Kokoro/Moonshine voice, one download in the Windows app, browser voice otherwise) — voice tutor with barge-in, whiteboard pen in sync, Solve, tutor lessons, written tests with grading, calibration, mistakes → cards, "first 5 minutes".
 3. 🚧 **More inputs + podcast + launch** — ✅ a redesign for college students (today's plan and the week ahead across subjects, light and dark, a Today page per subject, chats by subject in a sidebar, full-screen live tutor, phone layout), web pages, YouTube captions, audio/video files, card imports, podcast with voice Q&A, recall pauses and saved position, recording a lecture in the app. **Public launch here.**
-4. ✅ **Exam prep + depth** (built) — daily plan, timed mock exams, exam map from past papers, backlog triage, two-way board, teach-back, picture cards, mind maps, focus mode, sharing. Left for later: syllabus map, interleaved review, error log, burnout check-ins.
+4. ✅ **Exam prep + depth** (built) — daily plan, timed mock exams, exam map from past papers, backlog triage, two-way board, teach-back, picture cards, mind maps, focus mode, sharing. Left for later: syllabus map, interleaved review, burnout check-ins.
 5. 🚧 **Two editions + languages** — ✅ a website for people with an API key and a Windows app for local models. Next: Hindi/Hinglish/regional, multilingual sets, NCERT/JEE/NEET mapping, body doubling.
 6. **Ecosystem** — 3D simulations, community library, mobile apps, sync, MCP server, classrooms, plugins.

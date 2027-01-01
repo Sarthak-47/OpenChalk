@@ -14,7 +14,7 @@ const web = path.join(here, "../..");
 const dir = path.join(web, "../../.cache/site-test");
 mkdirSync(dir, { recursive: true });
 const SITE = "http://localhost:3210";
-const SUBPAGES = ["", "/sources", "/notes", "/mindmap", "/formulas", "/live", "/tutor", "/teach", "/podcast", "/cards", "/cards/picture", "/quiz", "/solve", "/test", "/exam", "/map", "/progress", "/share"];
+const SUBPAGES = ["", "/sources", "/notes", "/mindmap", "/formulas", "/live", "/tutor", "/teach", "/viva", "/podcast", "/cards", "/cards/picture", "/quiz", "/solve", "/test", "/mistakes", "/exam", "/map", "/progress", "/share"];
 
 let bad = 0;
 const ok = (name, pass, detail) => {
@@ -269,6 +269,42 @@ async function run(browser, seen) {
       return w?.code === "print('kept')\n" && w.passes === 1;
     }, 10_000)));
     ok("nothing was blocked while running it", !t.logs.some((l) => /exception|Content Security/i.test(l)), t.logs.slice(0, 5));
+  });
+
+  await part("viva", async () => {
+    await use("fast");
+    t.logs.length = 0;
+    await t.go(`${SITE}/sets/${id}/viva`);
+    const press = (text) => t.until((x) => {
+      const b = [...document.querySelectorAll("main button")].find((e) => e.textContent.trim() === x && !e.disabled);
+      b?.click();
+      return !!b;
+    }, 20_000, text);
+    const asked = (text) => t.until((x) => document.querySelector(".asks h2")?.textContent === x, 20_000, text);
+    const say = async (text) => {
+      await t.until((c) => {
+        const a = document.querySelector(".viva textarea");
+        if (!a || a.disabled) return false;
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(a, c);
+        a.dispatchEvent(new Event("input", { bubbles: true }));
+        return true;
+      }, 10_000, text);
+      await press("Done");
+    };
+    await press("3");
+    await press("Start the viva");
+    ok("the examiner asks the first question", Boolean(await asked("What does Ohm's law say?")));
+    ok("and does not show what it listens for", !(await t.eval(() => document.body.textContent)).includes("proportional"));
+    await say("Um, voltage and current go together");
+    ok("a thin answer is followed up", Boolean(await asked("How exactly do they go together?")));
+    await say("They are proportional");
+    await asked("Why does resistance matter?");
+    await press("I don't know");
+    ok("the end shows each point, and the miss became a card", Boolean(await t.until(() => document.querySelectorAll(".heard li").length === 3 && /in your flashcards/.test(document.querySelector("main").textContent), 20_000)) && (await sql(t, "SELECT front FROM cards WHERE front = ?", "Why does resistance matter?")).length === 1);
+    await t.go(`${SITE}/sets/${id}/mistakes`);
+    await press("Mixed it up");
+    ok("the mistake is kept, and so is why it happened", Boolean(await t.until(async () => (await __ask({ kind: "sql", sql: "SELECT why FROM attempts WHERE question = 'Why does resistance matter?'", args: [] }))[0]?.why === "mixed", 10_000)));
+    ok("nothing went wrong on the way", !t.logs.some((l) => /exception|Content Security/i.test(l)), t.logs.slice(0, 5));
   });
 
   await part("keeping work", async () => {

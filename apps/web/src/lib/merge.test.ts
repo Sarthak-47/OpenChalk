@@ -169,7 +169,7 @@ describe("merge", () => {
   it("older app version: one old library copied to two devices, updated on each, joins without doubles", async () => {
     const f1 = tmp(), f2 = tmp();
     const o = oldLibrary(f1);
-    for (let i = 0; i < 2; i++) recordAttempt(o.db, { setId: o.set, activity: "quiz", question: "same", correct: true }); // two identical rows are two attempts
+    for (let i = 0; i < 2; i++) o.db.prepare("INSERT INTO attempts (study_set_id, activity, question, correct) VALUES (?, 'quiz', 'same', 1)").run(o.set); // two identical rows are two attempts
     o.db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
     o.db.close();
     copyFileSync(f1, f2);
