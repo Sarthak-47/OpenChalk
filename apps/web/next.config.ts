@@ -6,7 +6,8 @@ const dev = process.env.NODE_ENV !== "production";
 /** Pages load nothing from other sites, so text in a source cannot phone home through an image or a script. */
 const CSP = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ""}`,
+  // wasm-unsafe-eval lets Python run in the Code pages. It does not allow eval.
+  `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'${dev ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "media-src 'self' data: blob:",

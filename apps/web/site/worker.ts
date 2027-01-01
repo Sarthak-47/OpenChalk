@@ -33,8 +33,8 @@ async function work(id: string, ask: Ask, reply: (a: Answer) => void): Promise<v
     else if (ask.kind === "mark") {
       // Bytes 25 to 28 of a SQLite file count its writes.
       const [{ n }] = library!.db.prepare("SELECT hex(substr(data, 25, 4)) n FROM sqlite_dbpage WHERE pgno = 1").all() as { n: string }[];
-      const [{ s }] = library!.db.prepare("SELECT count(*) s FROM study_sets").all() as { s: number }[];
-      reply({ type: "value", value: { mark: parseInt(n, 16), subjects: s } });
+      const [{ s }] = library!.db.prepare("SELECT (SELECT count(*) FROM study_sets) + (SELECT count(*) FROM code_work) s").all() as { s: number }[];
+      reply({ type: "value", value: { mark: parseInt(n, 16), things: s } });
     } else if (ask.kind === "page") reply({ type: "value", value: await render(ask.url) });
     else if (import.meta.env.MODE === "test" && ask.kind === "sql") reply({ type: "value", value: library!.db.prepare(ask.sql).all(...(ask.args as [])) });
     else if (ask.kind === "backup") reply({ type: "value", value: library!.exportFile() });

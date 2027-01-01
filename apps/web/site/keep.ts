@@ -137,8 +137,8 @@ async function check(leaving = false) {
   if (checking) return;
   checking = true;
   try {
-    const { mark, subjects } = await askFor<{ mark: number; subjects: number }>({ kind: "mark" });
-    if (!subjects) return;
+    const { mark, things } = await askFor<{ mark: number; things: number }>({ kind: "mark" });
+    if (!things) return;
     void navigator.storage.persist?.();
     const dir = await folderNow();
     const n = note();

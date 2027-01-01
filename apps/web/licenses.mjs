@@ -30,6 +30,8 @@ export function licenses() {
     if (/(^|[\\/])licen[cs]e(\.\w+)?$/i.test(f)) texts.set(`${path.dirname(f).replaceAll("\\", "/")}, inside next`, readFileSync(path.join(inside, f), "utf8").trim());
   }
   texts.set("Figtree, Caveat Brush, Architects Daughter and Kalam fonts (OFL-1.1)", readFileSync(path.join(import.meta.dirname, "src/app/fonts/OFL.txt"), "utf8").trim());
+  texts.set("Pyodide, for the Code pages (MPL-2.0)", "Its source is at https://github.com/pyodide/pyodide");
+  texts.set("Python, inside Pyodide (PSF-2.0)", readFileSync(path.join(import.meta.dirname, "public/code/PYTHON-LICENSE.txt"), "utf8").trim());
   const line = "-".repeat(80);
   return `OpenChalk contains these packages.\n\n${[...texts].sort(([a], [b]) => a.localeCompare(b)).map(([name, body]) => `${line}\n${name}\n\n${body}\n`).join("\n")}`;
 }

@@ -16,13 +16,14 @@ export function MenuButton() {
 }
 
 /** Where you are: the subject, then the page. */
-export function TopBar({ set, title, heading = true, children }: { set?: { id: string; title: string }; title: string; /** False when the page has a heading of its own. */ heading?: boolean; children?: ReactNode }) {
+export function TopBar({ set, up, title, heading = true, children }: { set?: { id: string; title: string }; /** The page above this one, when that is not a subject. */ up?: { href: string; title: string }; title: string; /** False when the page has a heading of its own. */ heading?: boolean; children?: ReactNode }) {
   const Title = heading ? "h1" : "p";
   return (
     <header className="top">
       <MenuButton />
       <div className="crumbs">
         {set && <Link href={`/sets/${set.id}`}>{set.title}</Link>}
+        {up && <Link href={up.href}>{up.title}</Link>}
         <Title>{title}</Title>
       </div>
       {children}

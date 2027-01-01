@@ -57,6 +57,8 @@ export async function maths() {
   for (const f of ["pyodide.mjs", "pyodide.asm.mjs", "pyodide.asm.wasm"]) put(f, readFileSync(path.join(pyodide, f)));
   // The list of every package Pyodide offers. We use none of them.
   put("lock.json", JSON.stringify({ ...JSON.parse(readFileSync(path.join(pyodide, "pyodide-lock.json"), "utf8")), packages: {} }));
+  // All of Python's own library, for the Code pages. Loaded only there.
+  put("python_stdlib.zip", readFileSync(path.join(pyodide, "python_stdlib.zip")));
   // Few hosts compress a zip on the way, so these two come compressed.
   for (const f of ["library", "app"]) put(`${f}.gz`, gzipSync(py.FS.readFile(`/${f}.zip`), { level: 9 }));
   put("licenses.txt", `${terms.join(`\n\n${"-".repeat(80)}\n`)}\n`);

@@ -236,6 +236,41 @@ async function run(browser, seen) {
     ok("Claude Haiku gets only settings it accepts", sent?.key === "fake-key" && sent.body.output_config.effort === "low" && !("temperature" in sent.body) && !("fallbacks" in sent.body), sent);
   });
 
+  await part("code", async () => {
+    await use("fast");
+    t.logs.length = 0;
+    await t.go(`${SITE}/code`);
+    ok("the Code page lists its problems", (await t.until(() => document.querySelectorAll(".topics li").length)) >= 60);
+    await t.go(`${SITE}/code/max-min`);
+    const press = (text) => t.until((x) => {
+      const b = [...document.querySelectorAll("button")].find((e) => e.textContent.trim() === x && !e.disabled);
+      b?.click();
+      return !!b;
+    }, 20_000, text);
+    const write = (code) => t.eval((c) => {
+      const a = document.querySelector(".editor textarea");
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(a, c);
+      a.dispatchEvent(new Event("input", { bubbles: true }));
+    }, code);
+    const name = await t.until(() => /def (\w+)/.exec(document.querySelector(".editor textarea")?.value ?? "")?.[1]);
+    await press("Run the tests");
+    ok("Python runs, and the unfinished start fails its tests", /\d of \d+ tests pass/.test(await t.until(() => document.querySelector(".results h2")?.textContent, 40_000)));
+    await press("Watch it run");
+    ok("the run plays on the board", Boolean(await t.until(() => document.querySelector(".player-board .cells") && Number(document.querySelector(".reel input").value) > 0, 20_000)));
+    await write(`def ${name}(nums):\n    low = high = nums[0]\n    for x in nums:\n        low, high = min(low, x), max(high, x)\n    return [high, low]\n`);
+    await press("Run the tests");
+    ok("a right answer passes, and its growth is measured", /O\(n\)/.test(await t.until(() => document.querySelector(".growth p")?.textContent, 20_000)));
+    await write("while True:\n    pass\n");
+    await press("Run the tests");
+    ok("a loop that never ends is stopped", /never finished|too long/.test(await t.until(() => document.querySelector(".lab-main .notice.bad")?.textContent, 20_000)));
+    await write("print('kept')\n");
+    ok("code is saved as it is written, and the pass stays", Boolean(await t.until(async () => {
+      const [w] = await __ask({ kind: "sql", sql: "SELECT * FROM code_work", args: [] });
+      return w?.code === "print('kept')\n" && w.passes === 1;
+    }, 10_000)));
+    ok("nothing was blocked while running it", !t.logs.some((l) => /exception|Content Security/i.test(l)), t.logs.slice(0, 5));
+  });
+
   await part("keeping work", async () => {
     const count = async () => JSON.stringify(await sql(t, "SELECT (SELECT count(*) FROM study_sets) s, (SELECT count(*) FROM cards) c, (SELECT count(*) FROM reviews) r, (SELECT count(*) FROM chunks_fts) f"));
     const was = await count();

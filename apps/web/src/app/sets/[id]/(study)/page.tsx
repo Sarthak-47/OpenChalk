@@ -10,6 +10,8 @@ import { decksOf } from "@/lib/slides";
 import { peekFor, todayFor } from "@/lib/today";
 import { SubjectView } from "./SubjectView";
 
+/** Subjects where writing code is part of the exam. */
+const CODED = /\b(data struct|algorithm|program|coding|python|dsa|comput|software|machine learning|deep learning|data science|artificial intel|numerical|operating sys)/i;
 const TOOLS: [string, [string, IconName, string][]][] = [
   ["Practise", [["/cards", "cards", "Flashcards"], ["/quiz", "quiz", "Quiz"], ["/solve", "check", "Solve and check working"], ["/test", "test", "Written test"]]],
   ["Learn it", [["/live", "live", "Live lesson"], ["/tutor", "chat", "Worked examples"], ["/teach", "teach", "Teach it back"], ["/podcast", "podcast", "Podcast"]]],
@@ -53,6 +55,7 @@ export default async function SubjectPage({ params }: { params: Promise<{ id: st
             <h2>{group}</h2>
             <ul className="rows">
               {items.map(([href, icon, label]) => <li key={href}><Link href={`/sets/${id}${href}`}><Icon name={icon} /><b>{label}</b><span>{status[href]}</span></Link></li>)}
+              {group === "Practise" && CODED.test(`${set.title} ${set.subject ?? ""}`) && <li><Link href="/code"><Icon name="code" /><b>Code problems</b><span /></Link></li>}
             </ul>
           </section>
         ))}

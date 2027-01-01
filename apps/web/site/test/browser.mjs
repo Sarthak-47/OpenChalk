@@ -106,6 +106,8 @@ export async function launch({ browser, dir, fresh = true, port = 3215 }) {
         }
       },
       async shot(file) {
+        // A tab behind others draws nothing, and the picture would never come.
+        await s("Page.bringToFront");
         const { data } = await s("Page.captureScreenshot", { format: "png" });
         writeFileSync(path.join(dir, file), Buffer.from(data, "base64"));
       },

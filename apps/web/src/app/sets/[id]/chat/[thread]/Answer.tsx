@@ -1,9 +1,13 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Board, useBoard } from "@/components/board/Board";
 import { boardFonts } from "@/components/board/writing";
 import { Icon } from "@/components/Icon";
+import { toast } from "@/components/Toast";
+import { keepProgram } from "@/lib/code/open";
+import { looksLikePython } from "@/lib/code/words";
 import { Md } from "@/components/Md";
 import { LivePlayer } from "@/lib/live/player";
 import { BrowserSpeaker, EngineSpeaker, SilentSpeaker } from "@/lib/live/speaker";
@@ -21,6 +25,18 @@ export type ShownTurn = Turn & {
 
 const VERDICT_WORDS: Record<string, string> = { right: "That's right.", ahead: "Right, and a step ahead.", partly: "Partly right.", wrong: "Not quite." };
 const NONE: BoardEvent[] = [];
+/** The Python in an answer, when there is some worth running: the longest piece of it. */
+function pythonIn(turn: Turn): string | undefined {
+  const pieces = turn.text !== undefined
+    ? [...turn.text.matchAll(/```(\w*)\n([\s\S]*?)```/g)].map((m) => [m[2], m[1]])
+    : (turn.events ?? []).flatMap((e) => (e.t === "draw" && e.shape === "code" ? [[e.code, ""]] : []));
+  return pieces.filter(([code, lang]) => looksLikePython(code, lang)).map(([code]) => code.trimEnd()).sort((a, b) => b.length - a.length)[0];
+}
+
+function WatchCode({ code }: { code: string }) {
+  const router = useRouter();
+  return <button onClick={() => keepProgram(code).then((to) => router.push(to)).catch((e) => toast((e as Error).message))}><Icon name="play" /> Watch the code run</button>;
+}
 const maths = (p: string) => (p.includes("$") ? p : p.replace(/\b([A-Za-z])_(\w{1,3})\b/g, "$$$1_{$2}$$"));
 
 /** One answer: drawn stroke by stroke while it is explained, or already on the board when it is an old one. */
@@ -36,7 +52,8 @@ export function Answer({ turn, voice, tts, onQuiet, cut }: {
   /** Old answers are shown whole. "Draw it again" plays them. */
   const [run, setRun] = useState({ n: 0, play: Boolean(turn.live) });
   const [playing, setPlaying] = useState(Boolean(turn.live));
-  if (turn.text !== undefined) return turn.text ? <div className="answer"><Md text={turn.text} /></div> : <p className="answer muted"><span className="spinner" /> Thinking…</p>;
+  const code = turn.live ? undefined : pythonIn(turn);
+  if (turn.text !== undefined) return turn.text ? <div className="answer"><Md text={turn.text} />{code && <div className="replies"><WatchCode code={code} /></div>}</div> : <p className="answer muted"><span className="spinner" /> Thinking…</p>;
   const events = turn.events ?? [];
   const drawn = events.some((e) => e.t === "draw");
   return (
@@ -53,6 +70,7 @@ export function Answer({ turn, voice, tts, onQuiet, cut }: {
           {playing
             ? <button onClick={() => { setPlaying(false); setRun({ n: run.n + 1, play: false }); onQuiet?.(); }}>Show it all now</button>
             : <button onClick={() => { setPlaying(true); setRun({ n: run.n + 1, play: true }); }}><Icon name="again" /> Draw it again</button>}
+          {!playing && code && <WatchCode code={code} />}
         </div>
       )}
     </div>

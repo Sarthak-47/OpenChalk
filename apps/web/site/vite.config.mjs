@@ -1,4 +1,4 @@
-import { copyFileSync, cpSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig, normalizePath } from "vite";
@@ -63,7 +63,11 @@ const clientRefs = () => ({
 /** The files behind checked maths, at an address that changes with them. */
 const mathsFiles = ({ dir, version }, out) => ({
   name: "maths-files",
-  closeBundle: () => cpSync(dir, path.join(out, "maths", version), { recursive: true }),
+  closeBundle() {
+    cpSync(dir, path.join(out, "maths", version), { recursive: true });
+    // The app's own copy of Python, when it was built on this computer. The website has the one above.
+    rmSync(path.join(out, "python"), { recursive: true, force: true });
+  },
   configureServer(server) {
     server.middlewares.use(`/maths/${version}`, (q, r, next) => {
       const file = path.join(dir, path.basename(q.url.split("?")[0]));

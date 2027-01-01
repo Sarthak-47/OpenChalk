@@ -45,6 +45,7 @@ export function StartChat({ subjects, setId, stt, hint }: { subjects?: { id: str
           </select>
           <Link className="btn" href="/slides"><Icon name="slide" /> Go through my slides</Link>
           <Link className="btn" href={subject ? `/sets/${subject}/solve` : "/check"}><Icon name="check" /> Check my working</Link>
+          <Link className="btn" href="/code"><Icon name="code" /> Code</Link>
         </div>
       )}
     </>
