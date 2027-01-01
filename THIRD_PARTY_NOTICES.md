@@ -23,7 +23,7 @@ The full license of Kalam and Schibsted Grotesk is in `apps/web/src/app/fonts/OF
 | ONNX Runtime, tokenizers | Running the voice (optional) | MIT, Apache-2.0 |
 | phonemizer, eSpeak NG | Pronunciation for Kokoro (optional) | **GPL-3.0** |
 | SQLite WASM | The website's library | Public domain, Apache-2.0 |
-| Pyodide, Python | The website's checked maths | MPL-2.0, PSF License 2.0 |
+| Pyodide, Python | The Code pages, and the website's checked maths | MPL-2.0, PSF License 2.0 (`apps/web/public/code/PYTHON-LICENSE.txt`) |
 | FFmpeg, or PyAV with FFmpeg inside it | Reading recordings (optional) | LGPL or GPL, depending on the build; PyAV itself is BSD |
 | Microsoft Visual C++ runtime | The voice in the Windows app | Microsoft Software License Terms |
 

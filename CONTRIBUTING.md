@@ -36,6 +36,7 @@ If you touched `apps/web`, also run `npm run test:site -w apps/web`: it opens th
 
 ## Good places to start
 
+- **A practice problem for the Code page.** Copy one in `apps/web/src/lib/code/problems/`, change its text, tests, three hints and solution, and run `npm test`. That runs your solution in real Python against its tests and measures that it grows as you say. Problems from engineering courses are the most useful: a scheduler, a numerical method, a protocol.
 - A new drawing for the board: a schema in `events.ts`, the lines in `shapes.ts`, and a line in the live tutor's prompt.
 - A new calculator function in `services/engine/openchalk_engine/compute.py`.
 - Anything marked "still to do" or without a tick in [docs/FEATURES.md](docs/FEATURES.md).

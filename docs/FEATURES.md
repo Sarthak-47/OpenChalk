@@ -22,7 +22,7 @@ Legend: **[+]** = asked for by students in our research · **[E]** = engineering
 | Handwritten derivations and numericals read from photos **[E]** | Find the exact line where the student's working went wrong | 2 |
 | Previous-year question papers (PYQs) → exam map **[E]** | ✅ Papers are recognised on upload (or tick "Past paper"); topics ranked by share of marks, with how many papers asked and the questions themselves | 4 |
 | Semester exam, GATE and university-syllabus modes **[E]** | Map a set to a syllabus; long-answer (5/10-mark) practice with marking schemes | 4 |
-| Programming courses: run and explain code **[E]** | Sandboxed code runner; trace execution step by step; DSA practice | 4 |
+| Programming courses: run and explain code **[E]** | ✅ Python that runs on the student's device and plays back line by line on the board: lists with their pointers, tables, trees, linked lists, graphs and the tree of recursive calls. 66 practice problems with tests, three hints each and measured growth. Still missing: C, C++ and Java, and packages such as numpy | 4 |
 | Lab and viva prep **[E]** | Viva-style oral questioning by the live tutor | 3 |
 | Derivation practice cards **[E]** | Recall each step of a derivation in order | 2 |
 | Datasheets, standards and tables (steam tables, IS codes) as sources **[E]** | Parsed tables queryable by the tutor | 4 |

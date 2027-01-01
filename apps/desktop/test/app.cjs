@@ -78,6 +78,14 @@ async function main() {
   check("the ready-made subject opens", true);
   check("maths is checked by the engine inside the app", (await w.until(same("(x+1)^2", "x^2+2*x+1"))) === true);
 
+  console.log("Code");
+  const press = (text) => `(() => { const b = [...document.querySelectorAll('button')].find((e) => e.textContent.trim() === '${text}' && !e.disabled); b?.click(); return !!b; })()`;
+  await w.js("location.href = '/code/reverse-array'").catch(() => {});
+  await w.until(`location.pathname === '/code/reverse-array' && ${press("Run the tests")}`);
+  check("Python runs in the window", await w.until("/of \\d+ tests pass/.test(document.querySelector('.results h2')?.textContent ?? '')"));
+  await w.until(press("Watch it run"));
+  check("and plays on the board", await w.until("Number(document.querySelector('.reel input')?.value) > 0 && !!document.querySelector('.player-board .cells')"));
+
   console.log("Permissions");
   check("microphone allowed", (await w.js("navigator.mediaDevices.getUserMedia({ audio: true }).then((s) => s.getAudioTracks().length === 1, (e) => e.name)")) === true);
   check("camera refused", (await w.js("navigator.mediaDevices.getUserMedia({ video: true }).then(() => 0, (e) => e.name)")) === "NotAllowedError");

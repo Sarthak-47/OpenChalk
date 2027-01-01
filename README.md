@@ -10,7 +10,10 @@
 - **Sums come from a calculator.** The AI picks the method; a calculator (SymPy) does the arithmetic and keeps track of units, then works the answer out a second way. The method can still be wrong, so only answers where both ways agree get a tick, and the rest say that they were not checked. A tick is good evidence, not proof: on 120 problems it had never seen, the 9B model below got 96 right, and 73 of its 80 ticked answers were right.
 - **Textbook algorithms run as code.** Dijkstra, page replacement, CPU scheduling, edit distance, LCS, 0/1 knapsack, candidate keys, CRC, VLSM, TCP Reno and Tahoe, convolution sizes, backprop through a small network, traffic and storage estimates and the availability of a system: the AI only reads the input out of your question, and code fills in the table. An answer gets a tick only when that input stands in the question.
 - **Checked facts for the classics.** On about 45 topics that small models get wrong, from TIME_WAIT to MOSFET saturation, the tutor is given short facts to keep to. It can still slip, so trust your textbook over it.
+- **Watch your code run.** Write Python and play it back line by line on the board: pointers move along the list, arrows turn in a linked list, calls grow into a tree, and each line shows its sum with the real numbers in it. 66 problems come with it, from binary search to Dijkstra, k-means and CRC, with tests, hints and a measurement of how your solution grows.
 - **Built from your material.** Notes, cards and answers cite the page, slide or minute they came from, and each quote is checked against your file.
+
+![Python running on the board: the tree, the calls made so far and the line being run](docs/assets/code.gif)
 
 > Early, but every tool below works. See the [roadmap](docs/FEATURES.md) for what is still missing.
 
@@ -108,6 +111,7 @@ Open the app and you see **today's plan**: one short list of what to do across a
 | **Chats by subject** | Ask anything, and the answer is drawn on a board. Each question is filed under its subject, and the list at the side keeps them all to search, pin, rename and move. Or start a lesson: a worked example, one you finish, then one alone. |
 | **Your slides, explained** | Go through a lecture PDF page by page. The tutor explains each one in plain words and circles or underlines what it is talking about, on your own slide. PowerPoint files show their words; save them as PDF to see the pictures. |
 | **Solve** | Type or photograph a problem. You get the givens, a hint, then one step at a time, with every number from the calculator. Give it your working, typed or photographed, and every line gets a tick or a cross. It points at the first slip without giving the fix away, then goes through it with you on the board. |
+| **Code** | Practise data structures, algorithms, numerical methods, operating systems and machine learning in Python, or write your own programs. Every run can be watched on the board, one line at a time. When a test fails, the tutor says where your code parts from what is wanted, without giving the fix away. Solved problems come back after days and weeks. Everything runs on your device, and only the tutor needs a model. |
 | **Teach it back** | Explain a topic to Dev, a classmate who missed the lecture and asks about whatever was vague. |
 | **Written tests** | Semester-style questions marked against a scheme, point by point, with an appeal button. |
 | **Podcast** | Two hosts talk through your material. Pause to ask your own question; every few minutes it checks what you remember. |
@@ -123,6 +127,7 @@ This is everything that can go out:
 
 - **An online model, if you choose one:** the parts of your material it needs, your questions and answers, and pictures you want read.
 - **Your speech**, if you use the browser's speech recognition instead of the engine.
+- **Code you ask the tutor about:** your program and what it did. Running code sends nothing.
 - **Links you add:** the page or video is fetched from its own site.
 - **Downloads you start:** a model through Ollama, or the voice.
 - **The Windows app** asks GitHub for the newest version number when you open Settings. Nothing about you or your work is in that request.
