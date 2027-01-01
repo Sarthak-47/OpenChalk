@@ -98,6 +98,20 @@ export const STEPS: ((db: Db) => void)[] = [
       CREATE TRIGGER attempts_edit AFTER UPDATE OF correct, score, why ON attempts
         BEGIN UPDATE attempts SET updated_at = ${NOW} WHERE id = NEW.id; END;`);
   },
+  // 5: numericals the student answered. Only ever added to, so two devices join without a clash.
+  (db) => {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS drill_tries (
+        uid TEXT PRIMARY KEY,
+        drill TEXT NOT NULL,
+        level INTEGER NOT NULL,
+        number INTEGER NOT NULL,
+        correct INTEGER NOT NULL,
+        helped INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS drill_tries_by_drill ON drill_tries (drill, created_at);`);
+  },
 ];
 export const SCHEMA_VERSION = STEPS.length;
 

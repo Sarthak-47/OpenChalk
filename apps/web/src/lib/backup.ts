@@ -104,6 +104,7 @@ export const ROWS = {
   }),
   tutor_messages: z.object({ uid: id, study_set_id: id, thread: id, role: z.enum(["user", "assistant"]), content: z.string().max(1_000_000), created_at: time }),
   code_work: z.object({ id, code: text, passes: z.number().int().min(0).max(1e4), passed_at: time.nullable(), created_at: time, updated_at: time }),
+  drill_tries: z.object({ uid: id, drill: id, level: z.number().int().min(1).max(3), number: z.number().int().min(1).max(1e9), correct: z.number().int().min(0).max(1), helped: z.number().int().min(0).max(1), created_at: time }),
 };
 export type Table = keyof typeof ROWS;
 export const TABLES = Object.keys(ROWS) as Table[];
@@ -117,7 +118,7 @@ export function ms(t: string): number {
   return Date.parse(/Z|[+-]\d\d:\d\d$/.test(t) ? t : `${t.replace(" ", "T")}Z`);
 }
 
-/** Older rows, brought up one schema version at a time. Index 0 is 1 → 2. Version 3 only added a table. */
+/** Older rows, brought up one schema version at a time. Index 0 is 1 → 2. Versions 3 and 5 only added a table. */
 const UPGRADE: ((t: Table, r: Row) => Row)[] = [
   (t, r) => {
     if (t === "study_sets" || t === "cards" || t === "attempts") r = { ...r, updated_at: r.updated_at ?? r.created_at };
@@ -126,6 +127,7 @@ const UPGRADE: ((t: Table, r: Row) => Row)[] = [
   },
   (_, r) => r,
   (t, r) => (t === "attempts" ? { given: null, expected: null, why: null, ...r } : r),
+  (_, r) => r,
 ];
 
 /* ---------- write ---------- */

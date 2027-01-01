@@ -677,6 +677,9 @@ const backprop: Algorithm<z.infer<typeof Backprop>> = {
   },
 };
 
+/** The same ones by name, for exercises that make their own input. */
+export const TEXTBOOK = { dijkstra, paging, scheduling, edit: wordTable("edit"), lcs: wordTable("lcs"), knapsack, keys, crc, vlsm, tcp, backprop, conv };
+
 /* ---------- which one ---------- */
 
 const KINDS: [RegExp, Algorithm][] = (

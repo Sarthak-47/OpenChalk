@@ -217,6 +217,12 @@ export function mergeRows(db: Db, file: Rows, opts: { bringBack?: string[]; now?
       if (!myMessages.has(m.uid)) { myMessages.add(m.uid); insert("tutor_messages", { ...m, created_at: cap(m.created_at) }); }
     }
 
+    /* numericals: added */
+    const myTries = uids("drill_tries");
+    for (const t of file.drill_tries) {
+      if (!myTries.has(t.uid)) { myTries.add(t.uid); insert("drill_tries", { ...t, created_at: cap(t.created_at) }); }
+    }
+
     /* programs: the later edit wins, and what was solved on either side stays solved */
     for (const w of file.code_work) {
       const theirs: Row = { ...w, updated_at: cap(w.updated_at), passed_at: w.passed_at && cap(w.passed_at) };
