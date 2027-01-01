@@ -97,7 +97,20 @@ function ImportCards({ setId, onDone }: { setId: string; onDone: () => void }) {
   );
 }
 
-export function CardsView({ setId, suggested, active, due, hasSources }: { setId: string; suggested: C[]; active: C[]; due: C[]; hasSources: boolean }) {
+interface Counts {
+  /** Reviews that are due now, and those that will be later today. */
+  ready: number;
+  later: number;
+  fresh: number;
+}
+function standing({ ready, later, fresh }: Counts): string {
+  const parts = [ready && `${ready} to review now`, later && `${later} later today`, fresh && `${fresh} new`].filter(Boolean);
+  return parts.length ? `${parts.join(", ")}.` : "Nothing to review today.";
+}
+
+/** `due` is one sitting: reviews first, then a few new ones. */
+export function CardsView({ setId, suggested, active, due, counts, hasSources }: { setId: string; suggested: C[]; active: C[]; due: C[]; counts: Counts; hasSources: boolean }) {
+  const toReview = due.filter((c) => c.mastery !== "unfamiliar").length;
   const router = useRouter();
   const gen = useGenerate<{ added: number }>(setId, "cards");
   const [queue, setQueue] = useState(due);
@@ -231,13 +244,13 @@ export function CardsView({ setId, suggested, active, due, hasSources }: { setId
 
   return (
     <>
-      <PageHead title="Flashcards" sub={active.length > 0 ? `${active.length} card${active.length === 1 ? "" : "s"} in your deck, ${due.length} due now.` : "A small deck you trust beats a big one you skip."}>
+      <PageHead title="Flashcards" sub={active.length > 0 ? `${active.length} card${active.length === 1 ? "" : "s"} in your deck. ${standing(counts)}` : "A small deck you trust beats a big one you skip."}>
         <button className={due.length ? "" : "primary"} disabled={gen.busy || !hasSources} onClick={async () => { const r = await gen.run({ kind: "cards" }); if (r) router.refresh(); }}>
           Suggest new cards
         </button>
         {due.length > 0 && (
           <button className="primary" onClick={() => { setQueue(due); setDone(0); setReviewing(true); }}>
-            <Icon name="play" /> Review {due.length} due
+            <Icon name="play" /> {toReview > 0 ? `Review ${toReview}${due.length > toReview ? `, learn ${due.length - toReview}` : ""}` : `Learn ${due.length} new`}
           </button>
         )}
       </PageHead>

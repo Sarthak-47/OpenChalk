@@ -64,7 +64,7 @@ Legend: **[+]** = asked for by students in our research · **[E]** = engineering
 | Fill-in-the-blank | | 1 |
 | Written tests with AI grading and feedback (e.g. 8/10, what was missing) | Grades meaning, accepts paraphrases, appeal button **[+]** | 2 |
 | Confidence rating before answers + calibration chart **[+]** | | 2 |
-| Interleaved review of confusable topics **[+]** | ✅ No topic twice in a row while others are due, and topics that are easily mixed up come next to each other | 4 |
+| Interleaved review of confusable topics **[+]** | ✅ No topic twice in a row while others are due, and topics that are easily mixed up come next to each other. Reviews before new cards, and at most ten new ones in a sitting | 4 |
 | Error log: "why I got it wrong" **[+]** | ✅ My mistakes: what you answered, why it went wrong (five kinds), and what most of them have in common. Fixed by a right answer later or a card recalled after days | 4 |
 | Export to Anki, CSV, JSON **[+]** | ✅ Anki as a text file. .apkg later | 1 |
 

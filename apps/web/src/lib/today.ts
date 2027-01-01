@@ -23,7 +23,9 @@ export interface SetToday {
   /** The six days after today, up to the exam. Empty without an exam date. */
   next: { date: string; minutes: number; mock: boolean }[];
   topics: TopicStat[];
+  /** Cards to review today, and cards never seen. */
   due: number;
+  newCards: number;
   hasSources: boolean;
 }
 
@@ -57,11 +59,15 @@ export function todayFor(db: DatabaseSync, set: StudySet, today = new Date()): S
   const hasSources = listSources(db, set.id).length > 0;
   const left = info ? daysUntil(info.date, today) : -1;
 
+  // Counted as in the plan: reviews only, for the whole day.
+  const learned = cards.filter((c) => c.mastery !== "unfamiliar");
+  const due = duePerDay(learned, today, 0)[0];
+  const newCards = cards.length - learned.length;
+
   let tasks: PlanTask[];
   if (!hasSources && cards.length === 0) tasks = [{ kind: "setup", title: "Add your notes, slides or a past paper", minutes: 5, tab: "/sources" }];
   else {
-    const learned = cards.filter((c) => c.mastery !== "unfamiliar");
-    tasks = plan[0]?.tasks ?? everydayTasks({ today, due: duePerDay(learned, today, 0)[0], newCards: cards.length - learned.length, topics: mapWeighted(db, set.id, topics, cards) });
+    tasks = plan[0]?.tasks ?? everydayTasks({ today, due, newCards, topics: mapWeighted(db, set.id, topics, cards) });
     if (cards.length === 0) tasks = [{ kind: "pick", title: "Choose your first flashcards", minutes: 10, tab: "/cards" }, ...tasks];
   }
   return {
@@ -74,7 +80,8 @@ export function todayFor(db: DatabaseSync, set: StudySet, today = new Date()): S
     tasks,
     next: plan.slice(1, 7).map((d) => ({ date: d.date, minutes: d.minutes, mock: d.tasks.some((t) => t.kind === "mock") })),
     topics,
-    due: dueCards(db, set.id, today).length,
+    due,
+    newCards,
     hasSources,
   };
 }

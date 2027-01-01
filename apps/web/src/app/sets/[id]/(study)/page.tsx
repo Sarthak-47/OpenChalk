@@ -32,7 +32,7 @@ export default async function SubjectPage({ params }: { params: Promise<{ id: st
   const wrong = mistakesOf(db, id).filter((m) => !m.fixed).length;
   const others = listSources(db, id).length - decks.length;
   const status: Record<string, string> = {
-    "/cards": today.due > 0 ? `${today.due} due` : "",
+    "/cards": today.due > 0 ? `${today.due} due` : today.newCards > 0 ? `${today.newCards} new` : "",
     "/mistakes": wrong > 0 ? `${wrong} to fix` : "",
     "/notes": made.has("notes") ? "Ready" : "",
     "/formulas": made.has("formulas") ? "Ready" : "",

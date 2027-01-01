@@ -113,11 +113,18 @@ export function listCards(db: DatabaseSync, setId: string, status?: CardStatus):
   return (rows as unknown as RawCard[]).map(hydrate);
 }
 
+/** New cards in one sitting: more than this and they all come back on the same days. */
+const NEW_AT_ONCE = 10;
+
+/**
+ * What a sitting holds: the cards to review, longest waiting first, then a few new ones.
+ * Never the other way round: new cards can wait, a card that is about to be forgotten cannot.
+ */
 export function dueCards(db: DatabaseSync, setId: string, now = new Date(), limit = 50): CardRow[] {
-  const rows = db
-    .prepare("SELECT * FROM cards WHERE study_set_id = ? AND status = 'active' AND due <= ? ORDER BY due LIMIT ?")
-    .all(setId, now.toISOString(), limit);
-  return (rows as unknown as RawCard[]).map(hydrate);
+  const due = listCards(db, setId, "active").filter((c) => c.due <= now.toISOString()).sort((a, b) => a.due.localeCompare(b.due));
+  const seen = due.filter((c) => c.mastery !== "unfamiliar").slice(0, limit);
+  const fresh = due.filter((c) => c.mastery === "unfamiliar");
+  return [...seen, ...fresh.slice(0, Math.min(NEW_AT_ONCE, limit - seen.length))];
 }
 
 export function setCardStatus(db: DatabaseSync, cardId: string, status: CardStatus): void {

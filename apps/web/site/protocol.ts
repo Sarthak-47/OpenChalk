@@ -4,7 +4,7 @@ export type Ask =
   | { kind: "page"; url: string }
   | { kind: "backup" }
   | { kind: "status" }
-  /** How many subjects there are, and a number that changes with every write. */
+  /** How many subjects and programs there are, and a number that changes with every write. */
   | { kind: "mark" }
   /** Test builds only: lets the browser tests look inside. */
   | { kind: "sql"; sql: string; args: unknown[] }

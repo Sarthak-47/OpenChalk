@@ -294,7 +294,7 @@ def order_words(sql, toks, cols=()):
 
 
 def count(n, word="row"):
-    return f"{n} {word}{'' if n == 1 else 's'}"
+    return f"{'at least ' if n == MOST else ''}{n} {word}{'' if n == 1 else 's'}"
 
 
 class Steps:
