@@ -196,6 +196,16 @@ button.danger:hover:not(:disabled) { color: var(--bad); }
 button.icon-only { padding: 9px; }
 button.choice { width: 100%; justify-content: flex-start; text-align: left; padding: 12px 16px; border-radius: var(--radius); font-size: 1rem; font-weight: 450; gap: 14px; }
 button.choice:disabled { opacity: 1; }
+/* Syllabus: one piece of the bar for each topic. */
+.unit { margin-top: 14px; }
+.pieces { display: flex; gap: 3px; height: 8px; margin: 8px 0 4px; }
+.pieces i { flex: 1; border-radius: 2px; background: var(--edge); opacity: 0.45; }
+.pieces [data-state="material"] { background: var(--accent); opacity: 0.25; }
+.pieces [data-state="learning"] { background: var(--accent); opacity: 0.55; }
+.pieces [data-state="known"] { background: var(--accent); opacity: 1; }
+.unit .check { align-items: flex-start; }
+.unit .check input { margin-top: 3px; }
+.block { display: block; }
 /* GATE-style paper: options to tick, and the sheet of question numbers. */
 .gate fieldset { border: 0; padding: 0; margin: 0; }
 .option { display: flex; align-items: baseline; gap: 12px; padding: 12px 16px; margin: 0; border: 1px solid var(--line); border-radius: var(--radius); font-weight: 450; cursor: pointer; overflow-wrap: anywhere; }

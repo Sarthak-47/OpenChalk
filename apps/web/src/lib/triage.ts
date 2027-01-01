@@ -32,7 +32,7 @@ const left = (t: TopicStat) => (t.cards === 0 ? 1 : t.weak / t.cards);
 const known = (t: TopicStat) => t.cards >= 3 && left(t) <= 0.2;
 
 function minutesFor(t: TopicStat): number {
-  return t.cards === 0 ? FROM_SCRATCH : Math.round((20 + 40 * left(t)) / 5) * 5;
+  return t.cards === 0 ? (t.minutes ?? FROM_SCRATCH) : Math.round((20 + 40 * left(t)) / 5) * 5;
 }
 
 /** Time for learning between now and the exam: not the last day, mock days or daily reviews. */

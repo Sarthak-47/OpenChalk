@@ -14,7 +14,7 @@ const web = path.join(here, "../..");
 const dir = path.join(web, "../../.cache/site-test");
 mkdirSync(dir, { recursive: true });
 const SITE = "http://localhost:3210";
-const SUBPAGES = ["", "/sources", "/notes", "/mindmap", "/formulas", "/live", "/tutor", "/teach", "/viva", "/podcast", "/cards", "/cards/picture", "/quiz", "/solve", "/test", "/mistakes", "/exam", "/gate", "/map", "/progress", "/share"];
+const SUBPAGES = ["", "/sources", "/notes", "/mindmap", "/formulas", "/live", "/tutor", "/teach", "/viva", "/podcast", "/cards", "/cards/picture", "/quiz", "/solve", "/test", "/mistakes", "/exam", "/gate", "/syllabus", "/map", "/progress", "/share"];
 
 let bad = 0;
 const ok = (name, pass, detail) => {

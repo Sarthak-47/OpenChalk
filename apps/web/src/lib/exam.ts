@@ -26,6 +26,8 @@ export interface TopicStat {
   weak: number;
   /** Share of the marks in past papers, 0 to 1. Only set once there is an exam map. */
   share?: number;
+  /** How long it takes from nothing, when that is known to be less than a whole chapter. */
+  minutes?: number;
 }
 
 export type TaskKind = "review" | "new" | "quiz" | "solve" | "tutor" | "test" | "mock" | "debrief" | "formulas" | "notes" | "podcast" | "rest" | "setup" | "pick";

@@ -57,6 +57,7 @@ const SHAPES: Record<string, z.ZodType> = {
   }),
   test: Test,
   mock: Test.extend({ generatedAt: line, minutes: z.number().min(1).max(1440) }),
+  syllabus: z.looseObject({ units: z.array(z.looseObject({ title: line, hours: z.number().optional(), topics: z.array(line).max(200) })).max(100), done: z.array(line).max(5000) }),
   gate: z.looseObject({
     generatedAt: line,
     minutes: z.number().min(1).max(1440),

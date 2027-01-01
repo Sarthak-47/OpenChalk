@@ -17,7 +17,7 @@ const TOOLS: [string, [string, IconName, string][]][] = [
   ["Practise", [["/cards", "cards", "Flashcards"], ["/quiz", "quiz", "Quiz"], ["/solve", "check", "Solve and check working"], ["/test", "test", "Written test"], ["/mistakes", "mistakes", "My mistakes"]]],
   ["Learn it", [["/live", "live", "Live lesson"], ["/tutor", "chat", "Worked examples"], ["/teach", "teach", "Teach it back"], ["/podcast", "podcast", "Podcast"]]],
   ["Read it over", [["/notes", "notes", "Notes"], ["/formulas", "formula", "Formula sheet"], ["/mindmap", "mindmap", "Mind map"], ["/sources", "sources", "All my material"]]],
-  ["The exam", [["/exam", "exam", "Exam plan"], ["/gate", "gate", "GATE-style paper"], ["/viva", "viva", "Viva practice"], ["/map", "map", "What comes up"], ["/progress", "progress", "Progress"], ["/share", "share", "Share this subject"]]],
+  ["The exam", [["/exam", "exam", "Exam plan"], ["/gate", "gate", "GATE-style paper"], ["/viva", "viva", "Viva practice"], ["/syllabus", "syllabus", "Syllabus"], ["/map", "map", "What comes up"], ["/progress", "progress", "Progress"], ["/share", "share", "Share this subject"]]],
 ];
 
 export default async function SubjectPage({ params }: { params: Promise<{ id: string }> }) {

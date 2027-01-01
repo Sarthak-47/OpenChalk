@@ -1,11 +1,12 @@
 import type { DatabaseSync } from "node:sqlite";
-import { dueCards, listCards } from "./cards";
+import { dueCards, listCards, type CardRow } from "./cards";
 import { getArtifact, listSources, type StudySet } from "./db";
 import { buildPlan, daysUntil, duePerDay, everydayTasks, isoDay, MAX_PLAN_DAYS, topicStats, type ExamInfo, type PlanDay, type PlanTask, type TopicStat } from "./exam";
 import { weightTopics } from "./exam-map";
 import type { Formula } from "./generate";
 import { keepForPlan, studyMinutes, triage, type Triage } from "./triage";
 import { examMapFor } from "./papers";
+import { syllabusFor, withSyllabus } from "./syllabus";
 
 /** What to do today, for one study set and across all of them. */
 
@@ -26,9 +27,9 @@ export interface SetToday {
   hasSources: boolean;
 }
 
-function mapWeighted(db: DatabaseSync, setId: string, topics: TopicStat[]): TopicStat[] {
+function mapWeighted(db: DatabaseSync, setId: string, topics: TopicStat[], cards: CardRow[]): TopicStat[] {
   const { rows, cardTopics } = examMapFor(db, setId);
-  return weightTopics(topics, rows, cardTopics);
+  return weightTopics(withSyllabus(topics, syllabusFor(db, setId, cards)), rows, cardTopics);
 }
 
 /** The exam info and the day-by-day plan, or an empty plan when no date is set. */
@@ -40,7 +41,7 @@ export function planFor(db: DatabaseSync, setId: string, today = new Date()): { 
     today,
     duePerDay: duePerDay(cards.filter((c) => c.mastery !== "unfamiliar"), today, MAX_PLAN_DAYS),
     newCards: cards.filter((c) => c.mastery === "unfamiliar").length,
-    topics: mapWeighted(db, setId, topicStats(cards)),
+    topics: mapWeighted(db, setId, topicStats(cards), cards),
     hasFormulas: Boolean(getArtifact(db, setId, "formulas")),
     hadMock: Boolean(getArtifact(db, setId, "mock")),
   };
@@ -60,7 +61,7 @@ export function todayFor(db: DatabaseSync, set: StudySet, today = new Date()): S
   if (!hasSources && cards.length === 0) tasks = [{ kind: "setup", title: "Add your notes, slides or a past paper", minutes: 5, tab: "/sources" }];
   else {
     const learned = cards.filter((c) => c.mastery !== "unfamiliar");
-    tasks = plan[0]?.tasks ?? everydayTasks({ today, due: duePerDay(learned, today, 0)[0], newCards: cards.length - learned.length, topics: mapWeighted(db, set.id, topics) });
+    tasks = plan[0]?.tasks ?? everydayTasks({ today, due: duePerDay(learned, today, 0)[0], newCards: cards.length - learned.length, topics: mapWeighted(db, set.id, topics, cards) });
     if (cards.length === 0) tasks = [{ kind: "pick", title: "Choose your first flashcards", minutes: 10, tab: "/cards" }, ...tasks];
   }
   return {
