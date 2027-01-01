@@ -11,6 +11,7 @@ export const TOPICS = [
   "Recursion and backtracking",
   "Dynamic programming",
   "numpy and machine learning",
+  "Databases (SQL)",
   "From your other courses",
 ] as const;
 export type Topic = (typeof TOPICS)[number];
@@ -38,6 +39,17 @@ export interface Spec {
   check?: string;
 }
 
+/** A query to write. The same tables with other rows catch a query that is right by chance. */
+export interface SqlTask {
+  /** What the columns of the answer are about. Their names are free. */
+  cols: string[];
+  /** The order of the rows counts. */
+  ordered?: boolean;
+  tables: { name: string; cols: string[] }[];
+  /** Rows for each table in turn, and what should come out. */
+  sets: { rows: (string | number | null)[][][]; out: (string | number | null)[][] }[];
+}
+
 export interface Problem {
   id: string;
   title: string;
@@ -51,6 +63,8 @@ export interface Problem {
   /** From a nudge to nearly there. They never give the code. */
   hints: string[];
   solution: string;
+  /** In place of spec and tests, when the answer is a query. */
+  sql?: SqlTask;
   /** What the solution costs, and Python that makes arguments of size n to measure it with. Not for numpy, whose work cannot be counted in lines. */
   cost: Cost;
   make?: string;

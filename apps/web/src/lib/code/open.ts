@@ -1,7 +1,7 @@
 import { postJson } from "../client";
 
 /** Not randomUUID: a home server without https has none. */
-export const newId = () => `own-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+export const newId = (kind: "" | "sql-" = "") => `own-${kind}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
 /** Tells the Code page to play this program as soon as it opens. */
 export const OPEN_WITH = "openchalk-code-open";

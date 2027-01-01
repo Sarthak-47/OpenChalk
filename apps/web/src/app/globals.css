@@ -803,6 +803,36 @@ button.mm.leaf[aria-pressed="true"], .mindmap-list button[aria-pressed="true"] {
 .fig .arrow.hot { stroke: var(--mark); stroke-width: 2.4; }
 .fig marker path { fill: none; stroke: var(--dim); stroke-width: 1.6; }
 .fig marker path.hot { stroke: var(--mark); }
+.table-view { overflow: auto; max-height: 340px; min-width: 0; max-width: 100%; border: 1px solid var(--line); border-radius: 8px; }
+.table-view table { border-collapse: collapse; width: 100%; font: 0.9rem/1.45 var(--mono); }
+.table-view caption { text-align: left; padding: 7px 12px; font: 600 0.92rem var(--font); }
+.table-view :is(th, td) { padding: 4px 12px; text-align: left; white-space: nowrap; border-top: 1px solid var(--line); }
+.table-view th { font-weight: 600; color: var(--ink-3); }
+.table-view .num { text-align: right; font-variant-numeric: tabular-nums; }
+.table-view td i { color: var(--ink-3); font-size: 0.9em; }
+.table-view .row-off td { background: var(--bad-soft); }
+.table-view .no-rows { margin: 0; padding: 6px 12px; color: var(--ink-3); font-size: 0.92rem; border-top: 1px solid var(--line); }
+.tables { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; margin: 16px 0; }
+.tables .wanted { flex-basis: 100%; display: flex; }
+.compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 12px; align-items: start; margin: 10px 0 14px; }
+.results details { margin: 0 0 14px; }
+.outcome { display: grid; gap: 12px; }
+.slate .table-view { border: 0; border-radius: 0; max-height: none; overflow: visible; width: max-content; max-width: none; }
+.slate .table-view table { font-size: 0.98rem; width: auto; }
+.slate .table-view :is(th, td) { border-color: rgb(255 255 255 / 16%); transition: opacity 0.3s; }
+.slate .table-view :is(th, .no-rows, td i) { color: var(--dim); }
+.slate .table-view .row-gone td { opacity: 0.42; text-decoration: line-through; animation: leave 0.7s ease-out; }
+.slate .table-view .group-0 td { background: rgb(255 255 255 / 9%); }
+.slate .table-view .group-1 td { background: rgb(246 212 107 / 17%); }
+.slate .table-view .group-new td { border-top-color: var(--chalk); }
+@keyframes leave { from { opacity: 1; text-decoration-color: transparent; } }
+.trail { display: flex; gap: 2px; margin: 0 -6px 12px; padding: 0 0 6px; list-style: none; overflow-x: auto; scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / 30%) transparent; position: relative; }
+.trail li { display: flex; align-items: center; white-space: nowrap; }
+.trail span { color: var(--dim); font-size: 0.9rem; margin: 0 2px 0 8px; }
+.trail button { background: none; border-color: transparent; color: var(--dim); padding: 4px 9px; font: 0.86rem var(--mono); }
+.trail button:hover:not(:disabled) { background: rgb(255 255 255 / 12%); color: var(--chalk); }
+.trail .been { color: var(--chalk); }
+.trail [aria-current] { border-color: var(--mark); color: var(--mark); }
 .printed { margin: 0; font: 0.95rem/1.5 var(--mono); color: var(--chalk); }
 .step-words { margin: 14px 2px 12px; max-width: 72ch; line-height: 1.5; min-height: 84px; align-content: center; border-top: 1px solid rgb(255 255 255 / 22%); padding: 10px 0 6px; font-size: 1.02rem; }
 .step-words p { margin: 0 0 2px; overflow-wrap: anywhere; }

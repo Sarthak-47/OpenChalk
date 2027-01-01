@@ -720,7 +720,7 @@ def problem(e):
 
 def guarded(name, *rest, **kw):
     """Python's own library only: the browser around it is not the student's to reach."""
-    if name.split(".")[0] in ("js", "pyodide", "pyodide_js", "_pyodide", "_pyodide_core", "ctypes", "tracer"):
+    if name.split(".")[0] in ("js", "pyodide", "pyodide_js", "_pyodide", "_pyodide_core", "ctypes", "tracer", "sqlsteps"):
         raise ModuleNotFoundError(f"No module named {name!r}", name=name)
     return builtins.__import__(name, *rest, **kw)
 

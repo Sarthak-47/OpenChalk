@@ -1,5 +1,6 @@
 import { BASE } from "../base";
 import type { Case, Spec } from "./problems/types";
+import type { SqlResult, SqlRun, SqlSteps, SqlTable, SqlValue } from "./sql";
 import type { Problem, Trace } from "./trace";
 import { PYTHON } from "./where";
 
@@ -27,8 +28,11 @@ type Job =
   | { job: "trace"; code: string; input?: string }
   | { job: "trace"; code: string; spec: Spec; test: Case }
   | { job: "test"; code: string; spec: Spec; tests: Case[] }
-  | { job: "grow"; code: string; spec: Spec; make: string; sizes: number[]; most: number };
-type Result<J> = J extends { job: "run" } ? RunResult : J extends { job: "trace" } ? Trace : J extends { job: "test" } ? { results: TestResult[] } : Growth;
+  | { job: "grow"; code: string; spec: Spec; make: string; sizes: number[]; most: number }
+  | { job: "sql-test"; code: string; sets: { tables: SqlTable[]; out: SqlValue[][] }[]; cols: string[]; ordered: boolean }
+  | { job: "sql-steps"; code: string; tables?: SqlTable[] }
+  | { job: "sql-run"; code: string };
+type Result<J> = J extends { job: "run" } ? RunResult : J extends { job: "trace" } ? Trace : J extends { job: "test" } ? { results: TestResult[] } : J extends { job: "sql-test" } ? { results: SqlResult[] } : J extends { job: "sql-steps" } ? SqlSteps : J extends { job: "sql-run" } ? SqlRun : Growth;
 
 /** The program ran longer than it may. `test` is the one it was in. */
 export class TooLong extends Error {
@@ -38,7 +42,7 @@ export class TooLong extends Error {
 }
 export class Stopped extends Error {}
 
-const LIMIT = { run: 10_000, trace: 12_000, test: 4_000, grow: 8_000 };
+const LIMIT = { run: 10_000, trace: 12_000, test: 4_000, grow: 8_000, "sql-test": 12_000, "sql-steps": 12_000, "sql-run": 12_000 };
 const START = 60_000;
 
 interface Seat {
@@ -119,7 +123,7 @@ async function once<J extends Job>(job: J): Promise<Result<J>> {
   seat ??= open();
   const s = seat;
   await s.ready;
-  if (wantsNumpy(job.code)) await addNumpy(s);
+  if (!job.job.startsWith("sql") && wantsNumpy(job.code)) await addNumpy(s);
   const id = ++count;
   return new Promise<Result<J>>((resolve, reject) => {
     let at: number | undefined;

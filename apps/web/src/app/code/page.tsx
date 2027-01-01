@@ -24,7 +24,7 @@ export default function CodePage() {
       <TopBar title="OpenChalk" heading={false} />
       <main className="start code-home" id="main" tabIndex={-1} style={{ paddingTop: 10 }}>
         <h1>Code</h1>
-        <p className="lead">Write Python and watch it run on the board, one line at a time. Or practise the problems your courses and interviews ask for, each with tests and hints.</p>
+        <p className="lead">Write Python or SQL and watch it run on the board, one step at a time. Or practise the problems your courses and interviews ask for, each with tests and hints.</p>
         <div className="row"><NewProgram /></div>
         {own.length > 0 && (
           <section>

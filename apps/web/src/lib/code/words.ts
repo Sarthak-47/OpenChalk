@@ -28,8 +28,8 @@ export function callText(spec: Spec, t: Case): string {
 
 /** A name for a program of one's own: its first comment, or the first thing it defines. */
 export function titleOf(code: string): string {
-  const note = /^\s*#+\s*(\S.*)$/m.exec(code.split("\n").slice(0, 3).join("\n"))?.[1];
-  const name = /^\s*(?:def|class)\s+(\w+)/m.exec(code)?.[1];
+  const note = /^\s*(?:#+|--+)\s*(\S.*)$/m.exec(code.split("\n").slice(0, 3).join("\n"))?.[1];
+  const name = /^\s*(?:def|class|create\s+table(?:\s+if\s+not\s+exists)?)\s+(\w+)/im.exec(code)?.[1];
   return (note ?? name ?? code.split("\n").find((l) => l.trim())?.trim() ?? "Untitled").slice(0, 60);
 }
 

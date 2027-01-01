@@ -31,13 +31,13 @@ refused.catch(() => {});
 
 let py;
 async function start() {
-  const tracer = fetch(new URL("tracer.py", self.location.href)).then((r) => r.text());
-  tracer.catch(() => {});
+  const ours = Promise.all(["tracer.py", "sqlsteps.py"].map(async (f) => [f, await (await fetch(new URL(f, self.location.href))).text()]));
+  ours.catch(() => {});
   const { loadPyodide } = await import(new URL("pyodide.mjs", at).href);
   // An empty "js" module: the student's code gets no way to the page's own address.
   py = await loadPyodide({ indexURL: at.href, stdLibURL: new URL("python_stdlib.zip", at).href, lockFileURL: new URL("lock.json", at).href, jsglobals: {}, env: { HOME: "/home/pyodide" } });
-  py.FS.writeFile("/home/pyodide/tracer.py", await tracer);
-  const handle = py.runPython("import sys\nsys.path.insert(0, '/home/pyodide')\nimport tracer, heapq, collections, random, math, itertools, functools, bisect, string\nsys.path.remove('/home/pyodide')\ntracer.handle");
+  for (const [f, text] of await ours) py.FS.writeFile(`/home/pyodide/${f}`, text);
+  const handle = py.runPython("import sys\nsys.path.insert(0, '/home/pyodide')\nimport tracer, sqlsteps, heapq, collections, random, math, itertools, functools, bisect, string\nsys.path.remove('/home/pyodide')\ntracer.JOBS.update(sqlsteps.JOBS)\ntracer.handle");
   for (let o = self; o; o = Object.getPrototypeOf(o))
     for (const name of ["fetch", "XMLHttpRequest", "WebSocket", "WebTransport", "EventSource", "indexedDB", "caches", "importScripts", "BroadcastChannel", "Worker", "navigator"]) {
       try {

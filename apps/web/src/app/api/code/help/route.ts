@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { helpMessages } from "@/lib/code/help";
 import { problemById } from "@/lib/code/problems";
+import { isSql } from "@/lib/code/sql";
 import { getDb } from "@/lib/db";
 import { jsonError, textStream } from "@/lib/http";
 import { chatStream } from "@/lib/llm/providers";
@@ -19,5 +20,6 @@ export async function POST(req: Request) {
   const body = Body.safeParse(await req.json().catch(() => null));
   if (!body.success) return jsonError("Write some code first. Very long programs cannot be sent.");
   const { id, ...rest } = body.data;
-  return textStream(chatStream(getProviderConfig(getDb()), helpMessages({ ...rest, problem: problemById(id) }), { signal: req.signal, temperature: 0.2, maxTokens: 900 }));
+  const problem = problemById(id);
+  return textStream(chatStream(getProviderConfig(getDb()), helpMessages({ ...rest, problem, sql: isSql(id, problem) }), { signal: req.signal, temperature: 0.2, maxTokens: 900 }));
 }

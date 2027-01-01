@@ -1,10 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/Icon";
-import { Md } from "@/components/Md";
 import { postJson } from "@/lib/client";
 import { costWord, DOUBLED, fitCost, slower } from "@/lib/code/growth";
 import { OPEN_WITH } from "@/lib/code/open";
@@ -12,12 +10,11 @@ import type { Problem } from "@/lib/code/problems/types";
 import { runJob, Stopped, stopRunning, TooLong, wantsNumpy, warmUp, type RunResult, type TestResult } from "@/lib/code/runner";
 import { story, viewsOf, type Trace } from "@/lib/code/trace";
 import { callText, python } from "@/lib/code/words";
-import { coloured, Editor } from "./Editor";
+import { Editor } from "./Editor";
+import { AskForm, backOn, Brief, Later, TutorSays, useKept, Wrong } from "./parts";
 import { Player } from "./Player";
 import { useHelp } from "./useHelp";
 
-
-const LEVELS = ["", "Warm-up", "Standard", "Hard"];
 const DEMO = `# Bubble sort: press "Watch it run"
 def bubble_sort(a):
     for end in range(len(a) - 1, 0, -1):
@@ -29,7 +26,6 @@ def bubble_sort(a):
 
 print(bubble_sort([5, 2, 4, 1, 3]))
 `;
-const day = (ms: number) => new Date(ms).toLocaleDateString("en-GB", { day: "numeric", month: "long" });
 
 interface Watching {
   trace: Trace;
@@ -61,11 +57,8 @@ export function Workspace({ id, problem, saved, due, solved, next }: {
   const [hung, setHung] = useState<number | null>(null);
   const [grown, setGrown] = useState<Grown>(null);
   const [back, setBack] = useState<number | null>(null);
-  const [hints, setHints] = useState(0);
   const [looked, setLooked] = useState(false);
-  const [ready] = useState(() => !!due && due <= Date.now());
   const [again, setAgain] = useState(solved && !!due);
-  const [question, setQuestion] = useState("");
   const { help, ask, close } = useHelp();
 
   const said = useRef<HTMLElement>(null);
@@ -75,39 +68,13 @@ export function Workspace({ id, problem, saved, due, solved, next }: {
   }, [asked]);
 
   /* ---------- keeping it ---------- */
-  const unsaved = useRef<string | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const save = useCallback(() => {
-    clearTimeout(timer.current);
-    const now = unsaved.current;
-    if (now === null) return;
-    unsaved.current = null;
-    fetch("/api/code", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, code: now }), keepalive: now.length < 60_000 })
-      .then(async (r) => {
-        if (!r.ok) throw new Error(((await r.json().catch(() => ({}))) as { error?: string }).error);
-      })
-      .catch((e) => {
-        unsaved.current ??= now;
-        setError((e as Error).message || "Your code could not be saved. It is still here: copy it before you leave the page.");
-      });
-  }, [id]);
-  useEffect(() => {
-    addEventListener("pagehide", save);
-    return () => {
-      removeEventListener("pagehide", save);
-      save();
-      stopRunning();
-    };
-  }, [save]);
-
+  const { save, keep, remove } = useKept(id, setError);
   const change = (to: string) => {
     setCode(to);
     setWatching(null);
     setBad(null);
     setLine(null);
-    unsaved.current = to;
-    clearTimeout(timer.current);
-    timer.current = setTimeout(save, 900);
+    keep(to);
   };
 
   /* ---------- running it ---------- */
@@ -149,8 +116,8 @@ export function Workspace({ id, problem, saved, due, solved, next }: {
     setBad(r.results.find((x) => x.error)?.error?.line ?? null);
     if (r.results.length < problem.tests.length || !r.results.every((x) => x.ok)) return;
     postJson<{ passes: number; passedAt: string }>("/api/code", { id, code, passed: true, looked }, "PUT")
-      .then(({ passes, passedAt }) => {
-        setBack(Date.parse(passedAt) + [1, 3, 10, 30, 90][Math.min(passes, 4)] * 86_400_000);
+      .then((r) => {
+        setBack(backOn(r));
         setAgain(false);
       })
       .catch((e) => setError((e as Error).message));
@@ -219,10 +186,7 @@ export function Workspace({ id, problem, saved, due, solved, next }: {
       return { id, kind: "wrong", code, facts };
     });
   }
-  function send() {
-    const q = question.trim();
-    if (!q) return;
-    setQuestion("");
+  function send(q: string) {
     const t = watching?.trace;
     const facts = t ? story(t, viewsOf(t), watching.code) : ran ? `It printed:\n${ran.out.slice(0, 1500)}${ran.error ? `\nIt stopped with ${ran.error.text}` : ""}` : undefined;
     void ask(q, () => ({ id, kind: "ask", code: shown, question: q, facts: facts?.slice(0, 7900) }));
@@ -231,27 +195,8 @@ export function Workspace({ id, problem, saved, due, solved, next }: {
   const passed = !!results && !!problem && results.length === problem.tests.length && results.every((r) => r.ok);
   const foreign = !!watching && watching.code !== code;
   // Beside the board while it plays, so that both are in view. Otherwise above the task.
-  const answer = help && (
-      <section ref={said} className="card tutor-says" aria-live="polite">
-        <header className="row between">
-          <h2>{help.title}</h2>
-          <button className="ib" aria-label="Close" onClick={close}><Icon name="cross" /></button>
-        </header>
-        {help.text && <Md text={help.text} />}
-        {help.busy && !help.text && <p className="muted"><span className="spinner" /> Reading your code</p>}
-        {help.error && <p className="notice bad" role="alert">{help.error}</p>}
-      </section>
-    );
-  const form = (
-    <form className="ask-code" onSubmit={(e) => {
-      e.preventDefault();
-      send();
-    }}>
-      <input value={question} onChange={(e) => setQuestion(e.target.value)} aria-label="Ask about this code" placeholder="Ask about this code" maxLength={2000} />
-      <button disabled={!question.trim()} type="submit">Ask</button>
-      {!problem && <button type="button" onClick={() => void ask("What this program does", () => ({ id, kind: "explain", code }))}>Explain it</button>}
-    </form>
-  );
+  const answer = help && <TutorSays help={help} close={close} box={said} />;
+  const form = <AskForm onAsk={send} onExplain={problem ? undefined : () => void ask("What this program does", () => ({ id, kind: "explain", code }))} />;
   return (
     <main className={`lab${watching ? " watching" : ""}`} id="main" tabIndex={-1}>
       <div className="lab-side">
@@ -263,37 +208,15 @@ export function Workspace({ id, problem, saved, due, solved, next }: {
         )}
         {!watching && answer}
         {problem && !watching && (
-          <section className="brief">
-            <p className="muted small">{problem.topic} · {LEVELS[problem.level]}{solved ? " · solved before" : ""}</p>
-            {again && due && (
-              <div className="notice">
-                <p>{ready ? "Worth doing again. Try it from an empty start, without looking at your last answer." : `You have solved this. It is worth doing again from ${day(due)}.`}</p>
-                <button onClick={() => {
-                  change(problem.start);
-                  setResults(null);
-                  setAgain(false);
-                }}><Icon name="again" /> Start from scratch</button>
-              </div>
-            )}
-            <Md text={problem.ask} />
+          <Brief problem={problem} solved={solved} due={due} again={again} onAgain={() => {
+            change(problem.start);
+            setResults(null);
+            setAgain(false);
+          }} looked={looked} onLook={() => setLooked(true)} answer={{ busy: !!busy, watch: () => void watch(stuck ?? 0, problem.solution, "One answer, running") }} note={`${costWord(problem.cost)}. ${DOUBLED[problem.cost]}`}>
             <div className="example">
               {problem.tests.slice(0, 2).map((t, i) => <p key={i}><code>{callText(problem.spec, t)}</code> <span>gives</span> <code>{python(t.out)}</code></p>)}
             </div>
-            <div className="hints">
-              {problem.hints.slice(0, hints).map((h, i) => <div key={i} className="notice"><b>Hint {i + 1}</b><Md text={h} /></div>)}
-              <div className="row">
-                {hints < problem.hints.length && <button onClick={() => setHints(hints + 1)}>{hints ? "Another hint" : "Give me a hint"}</button>}
-                {hints === problem.hints.length && !looked && <button onClick={() => setLooked(true)}>Show an answer</button>}
-              </div>
-              {looked && (
-                <div className="answer">
-                  <div className="row between"><h2>One answer</h2><button disabled={!!busy} onClick={() => void watch(stuck ?? 0, problem.solution, "One answer, running")}><Icon name="play" /> Watch it run</button></div>
-                  <pre className="code-block">{coloured(problem.solution.trimEnd()).map((l, i) => <div key={i}>{l.map(([k, t], j) => <span key={j} className={k && `t-${k}`}>{t}</span>)}{"\n"}</div>)}</pre>
-                  <p className="small muted">{costWord(problem.cost)}. {DOUBLED[problem.cost]} Close it and write it yourself: that is the part that stays.</p>
-                </div>
-              )}
-            </div>
-          </section>
+          </Brief>
         )}
         {!problem && !watching && (
           <section className="brief">
@@ -319,9 +242,7 @@ export function Workspace({ id, problem, saved, due, solved, next }: {
           }}>Start over</button>}
           {!problem && saved !== undefined && !busy && <button className="ghost" onClick={async () => {
             if (!confirm("Delete this program?")) return;
-            unsaved.current = null;
-            clearTimeout(timer.current);
-            await fetch(`/api/code?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+            await remove();
             router.push("/code");
           }}><Icon name="bin" /> Delete</button>}
         </div>
@@ -385,15 +306,6 @@ export function Workspace({ id, problem, saved, due, solved, next }: {
   );
 }
 
-function Wrong({ error }: { error: NonNullable<TestResult["error"]> }) {
-  return (
-    <div className="went-wrong">
-      <p><code>{error.text}</code>{error.line ? ` on line ${error.line}` : ""}</p>
-      {error.help && <p className="small">{error.help}</p>}
-    </div>
-  );
-}
-
 function Passed({ problem, grown, measuring, looked, back, next }: { problem: Problem; grown: Grown; measuring: boolean; looked: boolean; back: number | null; next?: { id: string; title: string } }) {
   const slow = grown?.cost && slower(grown.cost, problem.cost);
   return (
@@ -408,8 +320,7 @@ function Passed({ problem, grown, measuring, looked, back, next }: { problem: Pr
           </p>
         </div>
       )}
-      {back && <p className="small muted">{looked ? "You had the answer in view, so" : "To keep it,"} do this one again on {day(back)}. It will be at the top of the Code page.</p>}
-      {next && <Link className="btn primary" href={`/code/${next.id}`}>Next: {next.title} <Icon name="arrow" /></Link>}
+      <Later looked={looked} back={back} next={next} />
     </div>
   );
 }
