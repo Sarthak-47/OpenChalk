@@ -53,7 +53,7 @@ export function Player({ trace, code, title, onLine, onClose, onAsk }: { trace: 
         <button className="ib" aria-label="Close the board" onClick={onClose}><Icon name="cross" /></button>
       </header>
       <div className="scene-wrap" ref={board}><Scene trace={trace} view={view} /></div>
-      <div className="said" aria-live={playing ? "off" : "polite"}>
+      <div className="step-words" aria-live={playing ? "off" : "polite"}>
         {sum && (
           <p className="sum">
             {target(sum) && <><code>{target(sum)}</code> = </>}<code>{sum.q}</code>
