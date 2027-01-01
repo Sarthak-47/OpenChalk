@@ -169,8 +169,8 @@ async function run(browser, seen) {
     );
     ok("a deck from Anki comes in once, with its pictures and progress", decks.first.added === 10 && decks.first.pictures === 2 && decks.first.learned === 3 && decks.twice.added === 0, decks);
     ok("and goes out as a deck again", decks.own.added === 10 && decks.own.pictures === 2 && decks.own.learned === 3 && decks.mine > 1000, decks);
-    await t.go(`${SITE}/sets/${decks.begun.id}/cards`);
     ok("a deck alone becomes a subject with its name", decks.begun.cards && (await sql(t, "SELECT title FROM study_sets WHERE id = ?", decks.begun.id))[0]?.title === "Engineering", decks.begun);
+    await t.go(`${SITE}/sets/${decks.begun.id}/cards`);
     await t.until(() => { const s = [...document.querySelectorAll("summary")].find((x) => /edit your deck/.test(x.textContent)); s?.click(); return Boolean(s); });
     ok("its pictures show", await t.until(() => [...document.querySelectorAll(".card-picture img")].some((i) => i.naturalWidth === 40)), await t.eval(() => document.body.innerText.slice(0, 600)));
     for (const s of [decks.a, decks.c, decks.begun.id]) await api(t, `/api/sets/${s}`, undefined, "DELETE");
