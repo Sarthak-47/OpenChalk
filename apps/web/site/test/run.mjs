@@ -240,7 +240,7 @@ async function run(browser, seen) {
     await use("fast");
     t.logs.length = 0;
     await t.go(`${SITE}/code`);
-    ok("the Code page lists its problems", (await t.until(() => document.querySelectorAll(".topics li").length)) >= 60);
+    ok("the Code page lists its problems", (await t.until(() => document.querySelectorAll(".problem-topics li").length)) >= 60);
     await t.go(`${SITE}/code/max-min`);
     const press = (text) => t.until((x) => {
       const b = [...document.querySelectorAll("button")].find((e) => e.textContent.trim() === x && !e.disabled);

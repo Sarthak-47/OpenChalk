@@ -202,7 +202,7 @@ function Cells({ name, items, points, more }: { name: string; items: Cell[]; poi
               </span>
             ))}
             {more ? <span className="cell more">+{more}</span> : null}
-            {points.map((p, i) => <b key={p.name} className="point" style={{ "--at": p.at, "--lane": lane[i] } as CSSProperties}>{p.name}</b>)}
+            {points.map((p, i) => <b key={p.name} className="pointer" style={{ "--at": p.at, "--lane": lane[i] } as CSSProperties}>{p.name}</b>)}
           </div>
         )}
       </div>
