@@ -826,7 +826,8 @@ button.mm.leaf[aria-pressed="true"], .mindmap-list button[aria-pressed="true"] {
 .slate .table-view .group-1 td { background: rgb(246 212 107 / 17%); }
 .slate .table-view .group-new td { border-top-color: var(--chalk); }
 @keyframes leave { from { opacity: 1; text-decoration-color: transparent; } }
-.trail { display: flex; gap: 2px; margin: 0 -6px 12px; padding: 0 0 6px; list-style: none; overflow-x: auto; scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / 30%) transparent; position: relative; }
+.player-board > header:has(.trail) { flex-wrap: wrap; row-gap: 4px; }
+.trail { flex: 1 0 100%; min-width: 0; display: flex; gap: 2px; margin: 0 -6px; padding: 0 0 6px; list-style: none; overflow-x: auto; scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / 30%) transparent; position: relative; }
 .trail li { display: flex; align-items: center; white-space: nowrap; }
 .trail span { color: var(--dim); font-size: 0.9rem; margin: 0 2px 0 8px; }
 .trail button { background: none; border-color: transparent; color: var(--dim); padding: 4px 9px; font: 0.86rem var(--mono); }

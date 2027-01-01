@@ -28,8 +28,8 @@ export function Rows({ name, cols, rows, n = rows.length, keep, groups, marks, m
               {r.map((v, j) => (
                 <td key={j} className={numeric[j] ? "num" : ""}>
                   {v === null ? <i>NULL</i> : typeof v === "number" ? round(v) : v}
-                  {j === 0 && marks?.[i] && <span className="sr">, {mark}</span>}
-                  {j === 0 && keep && !keep[i] && <span className="sr">, goes</span>}
+                  {j === 0 && marks?.[i] && <span className="sr-only">, {mark}</span>}
+                  {j === 0 && keep && !keep[i] && <span className="sr-only">, goes</span>}
                 </td>
               ))}
             </tr>

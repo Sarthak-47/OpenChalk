@@ -283,6 +283,16 @@ def only_query(code):
 # ---------- the steps ----------
 
 
+def order_words(sql, toks, cols=()):
+    """pay DESC, 2 as: pay, largest first, then by name."""
+    out = []
+    for p in commas(sql, toks):
+        b = cut(sql, [t for t in p if t.up not in ("ASC", "DESC")])
+        b = cols[int(b) - 1] if b.isdigit() and 0 < int(b) <= len(cols) else b
+        out.append(f"{b}, largest first" if any(t.up == "DESC" for t in p) else b)
+    return ", then by ".join(out)
+
+
 def count(n, word="row"):
     return f"{n} {word}{'' if n == 1 else 's'}"
 
@@ -351,9 +361,7 @@ class Steps:
         if "order" in part:
             text += f"\n{cut(q.sql, part['order'])}\n"
             cols, rows = rows_of(self.db, text)
-            by = [(cut(q.sql, [t for t in p if t.up not in ("ASC", "DESC")]), any(t.up == "DESC" for t in p)) for p in commas(q.sql, part["order"][2:])]
-            by = [(cols[int(b) - 1] if b.isdigit() and 0 < int(b) <= len(cols) else b, d) for b, d in by]
-            self.add("ORDER BY", part["order"], cols, rows, "Sorted by " + ", then by ".join(f"{b}, largest first" if d else b for b, d in by) + ".", base=base, over=over)
+            self.add("ORDER BY", part["order"], cols, rows, f"Sorted by {order_words(q.sql, part['order'][2:], cols)}.", base=base, over=over)
         if "limit" in part:
             had = self.out[-1]["n"]
             text += f"\n{cut(q.sql, part['limit'])}\n"
@@ -470,7 +478,7 @@ class Steps:
                 _, got = rows_of(self.db, f"{text[0]}, {f'DENSE_RANK() OVER (ORDER BY {by})' if by else 1} {text[1]} ORDER BY {', '.join(x for x in (by, sort) if x)}")
             except sqlite3.Error:
                 return
-            say = (f"Each row will look at the rows with the same {by}" if by else "Each row will look at the others") + (f", in order of {sort}." if sort else ".")
+            say = (f"Each row will look at the rows with the same {by}" if by else "Each row will look at the others") + (f", sorted by {order_words(sql, order)}." if sort else ".")
             add("OVER", over[i : i + 3 + len(inner)], heads, [r[:-1] for r in got], say, groups=[r[-1] for r in got] if by else None)
             return
 

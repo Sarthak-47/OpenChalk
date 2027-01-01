@@ -24,15 +24,15 @@ export function SqlPlayer({ steps, title, onLines, onClose, onAsk }: { steps: Sq
       <header>
         <h2>{title}</h2>
         <button className="ib" aria-label="Close the board" onClick={onClose}><Icon name="cross" /></button>
+        <ol className="trail" ref={trail}>
+          {steps.map((s, i) => (
+            <li key={i}>
+              {s.over && s.over !== steps[i - 1]?.over && <span>{s.over}:</span>}
+              <button className={i < at ? "been" : ""} aria-current={i === at ? "step" : undefined} onClick={() => go(i)}>{s.title}</button>
+            </li>
+          ))}
+        </ol>
       </header>
-      <ol className="trail" ref={trail}>
-        {steps.map((s, i) => (
-          <li key={i}>
-            {s.over && s.over !== steps[i - 1]?.over && <span>{s.over}:</span>}
-            <button className={i < at ? "been" : ""} aria-current={i === at ? "step" : undefined} onClick={() => go(i)}>{s.title}</button>
-          </li>
-        ))}
-      </ol>
       <div className="scene-wrap" ref={board}><Rows key={at} cols={step.cols} rows={step.rows} n={step.n} keep={step.keep} groups={step.groups} /></div>
       <div className="step-words" aria-live={playing ? "off" : "polite"}><p>{step.say}</p></div>
       <Reel reel={reel} unit="step" onAsk={() => onAsk(sqlStory(steps.slice(0, at + 1)).slice(0, 7900))} />

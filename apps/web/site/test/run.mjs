@@ -280,6 +280,15 @@ async function run(browser, seen) {
       if (Number(r.value) < 2) document.querySelector('button[aria-label="One line on"]')?.click();
       return [...document.querySelectorAll(".fig .shape")].some((e) => e.textContent === "3 × 2");
     }, 20_000)));
+    await t.go(`${SITE}/code/sql-left`);
+    await t.until(() => Boolean(document.querySelector(".editor textarea")));
+    await press("Check it");
+    ok("a query is checked, and the missing row is pointed out", /Research/.test(await t.until(() => document.querySelector(".compare .row-off")?.textContent, 40_000)));
+    await write("SELECT d.name, COUNT(e.id)\nFROM dept d\nLEFT JOIN emp e ON e.dept = d.id\nGROUP BY d.id, d.name\n");
+    await press("Watch it run");
+    ok("the query plays in the order a database works", (await t.until(() => [...document.querySelectorAll(".trail button")].map((b) => b.textContent).join(), 20_000)) === "FROM,LEFT JOIN,GROUP BY,SELECT");
+    await press("Check it");
+    ok("the right query passes on every set", /^Right/.test(await t.until(() => document.querySelector(".results h2.yes")?.textContent, 20_000)));
     ok("nothing was blocked while running it", !t.logs.some((l) => /exception|Content Security/i.test(l)), t.logs.slice(0, 5));
   });
 

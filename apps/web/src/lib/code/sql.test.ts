@@ -47,7 +47,7 @@ LIMIT 1`);
     expect(titles("SELECT name FROM emp UNION SELECT name FROM dept ORDER BY 1")).toEqual(["Query 1", "Query 2", "UNION", "ORDER BY"]);
     expect(titles("SELECT name, RANK() OVER (ORDER BY pay DESC) FROM emp")).toEqual(["FROM", "OVER", "SELECT"]);
     const over = steps("SELECT name, SUM(pay) OVER w FROM emp WHERE dept IS NOT NULL WINDOW w AS (PARTITION BY dept ORDER BY pay)").steps[2];
-    expect(over).toMatchObject({ title: "OVER", groups: [1, 1, 2, 2], say: "Each row will look at the rows with the same dept, in order of pay." });
+    expect(over).toMatchObject({ title: "OVER", groups: [1, 1, 2, 2], say: "Each row will look at the rows with the same dept, sorted by pay." });
     expect(over.rows.map((r) => r[1])).toEqual(["Ravi", "Asha", "John", "Meera"]);
     expect(titles("SELECT MAX(pay) FROM emp WHERE pay < (SELECT MAX(pay) FROM emp)")).toEqual(["FROM", "WHERE", "One group", "SELECT"]);
     expect(titles("WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n WHERE x < 5) SELECT x FROM n")).toEqual(["WITH n", "FROM", "SELECT"]);
