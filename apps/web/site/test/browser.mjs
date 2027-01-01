@@ -88,7 +88,12 @@ export async function launch({ browser, dir, fresh = true, port = 3215 }) {
       logs,
       send: s,
       go: (u) => s("Page.navigate", { url: u }),
-      reload: () => s("Page.reload"),
+      /** Waits until the old page is gone, or a slow machine would go on with what it still shows. */
+      async reload() {
+        await t.eval(() => void (globalThis.__before = true));
+        await s("Page.reload");
+        await t.until(() => !globalThis.__before);
+      },
       close: () => send("Target.closeTarget", { targetId }),
       async eval(f, ...args) {
         const expression = `Promise.resolve((${f})(...${JSON.stringify(args)})).then((v) => (v instanceof Node ? true : v))`;
