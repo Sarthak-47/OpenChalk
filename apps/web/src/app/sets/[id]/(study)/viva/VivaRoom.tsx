@@ -160,7 +160,7 @@ export function VivaRoom({ setId, topics, initialTopic, initial, hasSources, stt
             </form>
             {mic.error && <p className="small bad-text" role="alert">{mic.error}</p>}
             {past.length > 0 && (
-              <details className="said">
+              <details className="what-you-said">
                 <summary>What was said so far</summary>
                 <Talk talk={past} />
               </details>
@@ -193,7 +193,7 @@ function Outcome({ setId, viva, results, busy, onAgain }: { setId: string; viva:
   return (
     <>
       <section className="card stack">
-        <p className="verdict"><b>{Number.isInteger(got) ? got : Math.floor(got) ? `${Math.floor(got)}½` : "½"}</b> of the {of} things an examiner listens for{viva.topic ? <>, on {viva.topic}</> : ""}.</p>
+        <p className="viva-score"><b>{Number.isInteger(got) ? got : Math.floor(got) ? `${Math.floor(got)}½` : "½"}</b> of the {of} things an examiner listens for{viva.topic ? <>, on {viva.topic}</> : ""}.</p>
         <p>{weak.length === 0 ? "Every question was well answered." : `${results.length - weak.length} of ${results.length} question${results.length === 1 ? "" : "s"} well answered.${viva.cardsAdded ? ` ${viva.cardsAdded === 1 ? "The other is" : `The other ${viva.cardsAdded} are`} in your flashcards now.` : ""}`}</p>
         <div className="row">
           {weak.length > 0 && <button className="primary" disabled={busy} onClick={onAgain}>Ask me {weak.length === 1 ? "that one" : `those ${weak.length}`} again</button>}
@@ -215,7 +215,7 @@ function Outcome({ setId, viva, results, busy, onAgain }: { setId: string; viva:
             <p className="small muted">A good answer</p>
             <Md text={r.model} />
             <Cite c={r.citation} />
-            <details className="said">
+            <details className="what-you-said">
               <summary>What you said</summary>
               <Talk talk={r.exchanges} />
             </details>

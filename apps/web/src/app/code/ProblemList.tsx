@@ -45,7 +45,7 @@ export function ProblemList({ rows }: { rows: Row[] }) {
           </div>
         </div>
         <p className="muted">{solved === 0 ? `${rows.length} problems, from warm-ups to hard ones.` : `${solved} of ${rows.length} solved.`}{next && solved > 0 && <> Next up: <Link href={`/code/${next.id}`}>{next.title}</Link>.</>}</p>
-        <div className="topics">
+        <div className="problem-topics">
           {topics.map((t) => {
             const all = rows.filter((r) => r.topic === t), list = all.filter((r) => !level || r.level === level);
             return list.length > 0 && (
@@ -55,7 +55,7 @@ export function ProblemList({ rows }: { rows: Row[] }) {
                   {list.map((r) => (
                     <li key={r.id}>
                       <Link href={`/code/${r.id}`}>
-                        {r.state === "solved" ? <span className="solved" aria-label="Solved"><Icon name="check" /></span> : <i className={`todo${r.state ? " half" : ""}`} aria-label={r.state ? "Started" : "Not started"} role="img" />}
+                        {r.state === "solved" ? <span className="solved" aria-label="Solved"><Icon name="check" /></span> : <i className={`not-yet${r.state ? " half" : ""}`} aria-label={r.state ? "Started" : "Not started"} role="img" />}
                         <b>{r.title}</b>
                         <span>{r.level > 1 ? LEVELS[r.level] : ""}</span>
                       </Link>
