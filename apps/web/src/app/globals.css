@@ -196,6 +196,24 @@ button.danger:hover:not(:disabled) { color: var(--bad); }
 button.icon-only { padding: 9px; }
 button.choice { width: 100%; justify-content: flex-start; text-align: left; padding: 12px 16px; border-radius: var(--radius); font-size: 1rem; font-weight: 450; gap: 14px; }
 button.choice:disabled { opacity: 1; }
+/* GATE-style paper: options to tick, and the sheet of question numbers. */
+.gate fieldset { border: 0; padding: 0; margin: 0; }
+.option { display: flex; align-items: baseline; gap: 12px; padding: 12px 16px; margin: 0; border: 1px solid var(--line); border-radius: var(--radius); font-weight: 450; cursor: pointer; overflow-wrap: anywhere; }
+.option:hover { background: var(--hover); }
+.option:has(:checked) { border-color: var(--accent); background: var(--ok-soft); }
+.option:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.option input { flex: none; align-self: flex-start; margin: 3px 0 0; }
+.option .letter, .lines .letter { font-weight: 650; color: var(--ink-3); }
+.lines .letter { margin-right: 6px; }
+.gate .bar { position: sticky; top: 0; z-index: 5; background: var(--board); padding-block: 8px; }
+.gate .left { font-weight: 650; font-size: 1.1rem; }
+.gate .left.warn { color: var(--bad); }
+.card > ul:last-child { margin-bottom: 0; }
+.qnav { display: flex; flex-wrap: wrap; gap: 6px; }
+.qnav button { min-width: 40px; height: 36px; padding: 0 6px; justify-content: center; font-variant-numeric: tabular-nums; position: relative; }
+.qnav .done { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.qnav .unsure::after { content: "?"; position: absolute; top: -6px; right: -4px; width: 16px; height: 16px; border-radius: 50%; background: var(--ink); color: var(--board); font-size: 0.7rem; line-height: 16px; text-align: center; font-weight: 700; }
+.qnav [aria-current] { outline: 2px solid var(--ink); outline-offset: 2px; }
 button.choice .letter { font-weight: 650; color: var(--ink-3); }
 button.choice.correct { border-color: var(--ok); background: var(--ok-soft); }
 button.choice.wrong { border-color: var(--bad); background: var(--bad-soft); }

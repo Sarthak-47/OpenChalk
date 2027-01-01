@@ -376,7 +376,7 @@ export interface TestQuestion {
 }
 
 /** Evenly spaced picks, so a paper covers the start, middle and end of the material. */
-function spread<T>(items: T[], n: number): T[] {
+export function spread<T>(items: T[], n: number): T[] {
   if (items.length <= n) return items;
   return Array.from({ length: n }, (_, i) => items[Math.round((i * (items.length - 1)) / Math.max(1, n - 1))]);
 }

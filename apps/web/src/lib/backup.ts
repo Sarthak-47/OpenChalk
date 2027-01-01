@@ -57,6 +57,15 @@ const SHAPES: Record<string, z.ZodType> = {
   }),
   test: Test,
   mock: Test.extend({ generatedAt: line, minutes: z.number().min(1).max(1440) }),
+  gate: z.looseObject({
+    generatedAt: line,
+    minutes: z.number().min(1).max(1440),
+    questions: z.array(z.discriminatedUnion("type", [
+      z.looseObject({ type: z.literal(["one", "many"]), id: line, question: text, marks: z.number(), options: z.array(text).length(4), answers: z.array(z.number().int().min(0).max(3)).min(1).max(4), explanations: z.array(text).length(4), citation: Cite }),
+      z.looseObject({ type: z.literal("number"), id: line, question: text, marks: z.number(), unit: line, answer: z.number(), low: z.number(), high: z.number(), decimals: z.number().int().min(0).max(9), working: text, citation: Cite }),
+    ])).min(1).max(100),
+    done: z.looseObject({ answers: z.record(line, z.looseObject({ picked: z.array(z.number().int()).max(4).optional(), typed: line.optional(), unsure: z.boolean().optional() })), seconds: z.number(), cardsAdded: z.number() }).optional(),
+  }),
   viva: z.looseObject({
     topic: line,
     startedAt: line,

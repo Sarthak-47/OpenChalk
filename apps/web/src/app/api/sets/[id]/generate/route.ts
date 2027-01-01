@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { getArtifact, getDb, getStudySet } from "@/lib/db";
 import { generateCards, generateFormulas, generateNotes, generateQuiz, generateTest, NOTE_LEVELS } from "@/lib/generate";
+import { generateGate } from "@/lib/gate";
 import { jsonError, ndjson } from "@/lib/http";
 import { mockQuestionCount } from "@/lib/exam";
 import { addRecalls, generatePodcast, type Podcast } from "@/lib/podcast";
@@ -9,9 +10,9 @@ import { generateExamMap } from "@/lib/papers";
 import { getProviderConfig } from "@/lib/settings";
 
 const Body = z.object({
-  kind: z.enum(["notes", "cards", "quiz", "formulas", "test", "mock", "podcast", "recalls", "exammap", "mindmap"]),
+  kind: z.enum(["notes", "cards", "quiz", "formulas", "test", "mock", "gate", "podcast", "recalls", "exammap", "mindmap"]),
   level: z.enum(Object.keys(NOTE_LEVELS) as [keyof typeof NOTE_LEVELS]).optional(),
-  count: z.number().int().min(1).max(30).optional(),
+  count: z.number().int().min(1).max(65).optional(),
   minutes: z.number().int().min(2).max(240).optional(),
   focus: z.string().max(200).optional(),
 });
@@ -41,17 +42,19 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         case "cards":
           return { added: await generateCards(db, cfg, id, p) };
         case "quiz":
-          return await generateQuiz(db, cfg, id, body.data.count ?? 8, p, body.data.focus);
+          return await generateQuiz(db, cfg, id, Math.min(30, body.data.count ?? 8), p, body.data.focus);
         case "formulas":
           return await generateFormulas(db, cfg, id, p);
         case "test":
-          return await generateTest(db, cfg, id, body.data.count ?? 4, p);
+          return await generateTest(db, cfg, id, Math.min(30, body.data.count ?? 4), p);
         case "mock": {
           const minutes = body.data.minutes ?? 60;
           await generateTest(db, cfg, id, mockQuestionCount(minutes), p, { kind: "mock", minutes });
           // The paper as it was saved: the answers are kept under its date.
           return getArtifact(db, id, "mock");
         }
+        case "gate":
+          return await generateGate(db, cfg, id, body.data.count ?? 20, p);
         case "podcast":
           return await generatePodcast(db, cfg, id, { minutes: Math.min(30, body.data.minutes ?? 5), focus: body.data.focus }, p);
         case "exammap":

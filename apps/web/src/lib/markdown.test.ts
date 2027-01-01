@@ -31,6 +31,15 @@ describe("markdown from models and files", () => {
   it("ignores placeholders already in the text", () => {
     expect(renderMarkdown("\uE0000\uE000 and \uE0007\uE000")).toBe("<p>0 and 7</p>\n");
   });
+  it("shows symbols a model left without dollar signs", () => {
+    const count = (s: string) => renderMarkdown(s).match(/class="katex"/g)?.length ?? 0;
+    expect(count("Here V_th = 12 V and R_{L1} is 600 \\Omega, so I_sc = \\frac{V_th}{R_th}.")).toBe(5);
+    expect(count("$V_{th}$ and V_th, at \\theta_1")).toBe(3);
+    expect(renderMarkdown("V_th")).toContain("V_{th}</annotation>");
+  });
+  it("leaves code and names alone", () => {
+    for (const s of ["`V_th`", "```py\nx_1 = 2\n```", "call a_b_c or n_(3)", "open x_1.csv", "max_value and my_list", "see https://x.org/A_b", "C:\\mu"]) expect(renderMarkdown(s), s).not.toContain("katex");
+  });
   it("keeps the times signs of plain maths", () => {
     expect(renderMarkdown("0.9*pi_0 + 0.5*pi_1")).toBe("<p>0.9*pi_0 + 0.5*pi_1</p>\n");
     expect(renderMarkdown("(a+b)*(c+d)*2 `x*y*z`")).toBe("<p>(a+b)*(c+d)*2 <code>x*y*z</code></p>\n");

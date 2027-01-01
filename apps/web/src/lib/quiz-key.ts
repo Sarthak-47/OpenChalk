@@ -30,13 +30,19 @@ export function optionWith(value: number, options: string[]): number | null {
   return hits.length === 1 ? hits[0] : null;
 }
 
-/** Models like to put the right answer first; the student should not learn that. */
-export function shuffled<T extends Mcq>(q: T, random = Math.random): T {
-  const order = q.options.map((_, i) => i);
-  for (let i = order.length - 1; i > 0; i--) {
+/** 0 to n - 1 in a random order. */
+export function shuffle(n: number, random = Math.random): number[] {
+  const order = Array.from({ length: n }, (_, i) => i);
+  for (let i = n - 1; i > 0; i--) {
     const j = Math.floor(random() * (i + 1));
     [order[i], order[j]] = [order[j], order[i]];
   }
+  return order;
+}
+
+/** Models like to put the right answer first; the student should not learn that. */
+export function shuffled<T extends Mcq>(q: T, random = Math.random): T {
+  const order = shuffle(q.options.length, random);
   return { ...q, options: order.map((i) => q.options[i]), explanations: order.map((i) => q.explanations[i]), answer: order.indexOf(q.answer) };
 }
 
@@ -54,24 +60,30 @@ const Blind = z.object({
 /** Thinking aloud that slipped into an explanation: "Wait, let me re-read…" */
 const MUTTER = /\b(?:wait(?=\s*(?:[,.!:;…—–-]|let|no\b|what|the key)|$)|hmm|let'?s (?:re|look|try|check|see|calc|assume)|let me|re-?(?:read|calculat|check|evaluat|examin)|doesn'?t match (?:the|any)|thought trace|actually,)/i;
 
+export const mutters = (text: string) => MUTTER.test(text);
+
+/** Whether an explanation starts by calling its option right or wrong. */
+export const claims = (e: string): boolean | null => (/^\W*(?:incorrect|wrong|false|not (?:correct|right|true))\b/i.test(e) ? false : /^\W*(?:correct|right|true)\b/i.test(e) ? true : null);
+
 /**
  * A question to throw away before asking anyone: its explanations call another
  * option right too, or its own wrong, or the model was still arguing with
  * itself about the key.
  */
 export function contradicts(q: Mcq): boolean {
-  const says = (e: string) => (/^\W*(?:incorrect|wrong|false|not (?:correct|right))\b/i.test(e) ? false : /^\W*(?:correct|right|true)\b/i.test(e) ? true : null);
-  return new Set(q.options.map((o) => o.trim().toLowerCase())).size < q.options.length || MUTTER.test(q.explanations[q.answer]) || q.explanations.some((e, i) => says(e) === (i !== q.answer));
+  return new Set(q.options.map((o) => o.trim().toLowerCase())).size < q.options.length || mutters(q.explanations[q.answer]) || q.explanations.some((e, i) => claims(e) === (i !== q.answer));
 }
 
 /** "Passage C1 states" is a label from the prompt. Students have never seen it. */
 export function withoutLabels(text: string): string {
-  return text.replace(/(^|[.!?:]\s+)?\b(?:the\s+)?passages?\s+\[?C\d+\]?(?:\s*(?:,|and|&|or)\s*(?:passages?\s+)?\[?C\d+\]?)*/gi, (_, start?: string) => (start === undefined ? "your material" : `${start}Your material`));
+  // C1 alone may be a capacitor: only in brackets, or after "stated in", is it a label.
+  const bare = text.replace(/(\b(?:mentioned|found|described|stated|derived|given|shown|defined|explained|seen) in |\b(?:from|see|per|in|as)\s+(?=\[))\[?C\d+\]?(?:\s*(?:,|and|&|or)\s*(?:and\s+|or\s+)?\[?C\d+\]?)*/gi, "$1your material").replace(/\s*[[(]C\d+(?:\s*(?:,|and|&)\s*C\d+)*[\])]/g, "");
+  return bare.replace(/(^|[.!?:]\s+)?\b(?:the\s+)?passages?\s+\[?C\d+\]?(?:\s*(?:,|and|&|or)\s*(?:passages?\s+)?\[?C\d+\]?)*/gi, (_, start?: string) => (start === undefined ? "your material" : `${start}Your material`));
 }
 
 /** Asks about a text the student does not have in front of them, or about how the paper is marked. */
 export function leansOnText(question: string): boolean {
-  return /\b(?:example|problem|case|values?|figure|table|calculation)s?\b[^.?]{0,40}\b(?:in|from|by) (?:the|your) (?:text|passages?|notes?|material|source|document)\b|\bpassages?\s+\[?C\d|\bexam(?:iner'?s?)? (?:note|tip|hint)|\b(?:how many|what) (?:marks?|penalty)\b|\bthe penalty\b[^.?]*\bmarks?\b/i.test(question);
+  return /\b(?:example|problem|case|values?|figure|table|calculation)s?\b[^.?]{0,40}\b(?:in|from|by) (?:the|your) (?:text|passages?|notes?|material|source|document)\b|\bpassages?\s+\[?C\d|\[C\d+\]|\b(?:according to|described in|mentioned in|as per) (?:the|your) (?:[a-z]+ )?(?:text|passages?|notes?|material)\b|\bthe (?:text|notes?|passages?) (?:says?|states?|notes?|mentions?|describes?)\b|\bexam(?:iner'?s?)? (?:note|tip|hint)|\b(?:how many|what) (?:marks?|penalty)\b|\bthe penalty\b[^.?]*\bmarks?\b/i.test(question);
 }
 
 /** The explanation up to where the model started muttering. */

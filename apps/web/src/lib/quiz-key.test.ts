@@ -39,3 +39,17 @@ describe("questions that stand on their own", () => {
   it.each(["Calculate the heat rate for the oil cooling example described in the text.", "According to the exam note, what is the penalty?", "How many marks does converting to kelvin earn?"])("leaves out: %s", (q) => expect(leansOnText(q)).toBe(true));
   it.each(["Why is the LMTD larger in counterflow?", "What is the critical radius of insulation for k = 0.055 W/(m K)?", "What does the text mode of a UART send?", "Which marker is used in the assay?"])("keeps: %s", (q) => expect(leansOnText(q)).toBe(false));
 });
+
+describe("labels from the prompt", () => {
+  it("never reach the student, and a capacitor called C1 stays", () => {
+    expect(withoutLabels("This is the core statement found in C2 and C3.")).toBe("This is the core statement found in your material.");
+    expect(withoutLabels("It is the standard procedure mentioned in C2, C3, and C14.")).toBe("It is the standard procedure mentioned in your material.");
+    expect(withoutLabels("No current flows [C16], so nothing drops.")).toBe("No current flows, so nothing drops.");
+    expect(withoutLabels("Derived in [C4]: $R = V/I$.")).toBe("Derived in your material: $R = V/I$.");
+    expect(withoutLabels("C1 and C2 are in series, so the charge in C1 equals that in C2.")).toBe("C1 and C2 are in series, so the charge in C1 equals that in C2.");
+  });
+  it("make a question useless, as does a text nobody can see", () => {
+    for (const q of ["In the circuit described in [C16], why is R1 left out?", "According to the notes, which is true?", "According to the historical notes, what drove Helmholtz?", "The text notes that R1 is ignored. Why?"]) expect(leansOnText(q), q).toBe(true);
+    for (const q of ["C1 and C2 are in series. What is the total capacitance?", "According to Kirchhoff's law, what holds at a node?", "A note is played at 440 Hz. What is its period?"]) expect(leansOnText(q), q).toBe(false);
+  });
+});

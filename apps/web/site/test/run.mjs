@@ -14,7 +14,7 @@ const web = path.join(here, "../..");
 const dir = path.join(web, "../../.cache/site-test");
 mkdirSync(dir, { recursive: true });
 const SITE = "http://localhost:3210";
-const SUBPAGES = ["", "/sources", "/notes", "/mindmap", "/formulas", "/live", "/tutor", "/teach", "/viva", "/podcast", "/cards", "/cards/picture", "/quiz", "/solve", "/test", "/mistakes", "/exam", "/map", "/progress", "/share"];
+const SUBPAGES = ["", "/sources", "/notes", "/mindmap", "/formulas", "/live", "/tutor", "/teach", "/viva", "/podcast", "/cards", "/cards/picture", "/quiz", "/solve", "/test", "/mistakes", "/exam", "/gate", "/map", "/progress", "/share"];
 
 let bad = 0;
 const ok = (name, pass, detail) => {
@@ -304,6 +304,46 @@ async function run(browser, seen) {
     await t.go(`${SITE}/sets/${id}/mistakes`);
     await press("Mixed it up");
     ok("the mistake is kept, and so is why it happened", Boolean(await t.until(async () => (await __ask({ kind: "sql", sql: "SELECT why FROM attempts WHERE question = 'Why does resistance matter?'", args: [] }))[0]?.why === "mixed", 10_000)));
+    ok("nothing went wrong on the way", !t.logs.some((l) => /exception|Content Security/i.test(l)), t.logs.slice(0, 5));
+  });
+
+  await part("GATE-style paper", async () => {
+    await use("fast");
+    t.logs.length = 0;
+    await t.go(`${SITE}/sets/${id}/gate`);
+    const press = (text) => t.until((x) => {
+      const b = [...document.querySelectorAll("main button")].find((e) => e.textContent.trim() === x && !e.disabled);
+      b?.click();
+      return !!b;
+    }, 20_000, text);
+    const tick = (text) => t.until((x) => {
+      const o = [...document.querySelectorAll(".option")].find((e) => e.textContent.includes(x));
+      o?.querySelector("input").click();
+      return !!o;
+    }, 10_000, text);
+    await press("10");
+    await press("Set the paper");
+    await press("Start the clock");
+    ok("only questions that were worked out twice get in, each once", (await t.until(() => document.querySelectorAll(".qnav button").length, 10_000)) === 3);
+    await tick("It doubles");
+    await press("Next");
+    await tick("V = IR");
+    await tick("P = VI");
+    await t.reload();
+    await t.until(() => document.querySelectorAll(".qnav .done").length === 2, 20_000);
+    ok("the answers and the clock survive a reload", /^\d+:\d\d left/.test(await t.eval(() => document.querySelector("[role=timer]").textContent)));
+    await press("3");
+    await t.until(() => {
+      const a = document.querySelector(".gate input:not([type])") ?? document.querySelector(".gate input[inputmode]");
+      if (!a) return false;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(a, "2.0");
+      a.dispatchEvent(new Event("input", { bubbles: true }));
+      return true;
+    }, 10_000);
+    await t.eval(() => void (globalThis.confirm = () => true));
+    await press("Hand in");
+    ok("it is marked with a third off for the wrong one", (await t.until(() => document.querySelector("main .score")?.textContent, 20_000)) === "3.67/5");
+    ok("and the mistake is kept with what was answered", (await sql(t, "SELECT given FROM attempts WHERE activity = 'gate' AND correct = 0")).map((x) => /It doubles/.test(x.given)).join() === "true");
     ok("nothing went wrong on the way", !t.logs.some((l) => /exception|Content Security/i.test(l)), t.logs.slice(0, 5));
   });
 

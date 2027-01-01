@@ -9,7 +9,7 @@ import { PageHead } from "@/components/PageHead";
 import { postJson } from "@/lib/client";
 import { pattern, WHY, WHYS, type Mistake, type Why } from "@/lib/mistakes-shared";
 
-const FROM: Record<string, string> = { quiz: "Quiz", blank: "Quiz", test: "Written test", mock: "Mock exam", solve: "Problem", viva: "Viva", tutor: "Lesson" };
+const FROM: Record<string, string> = { quiz: "Quiz", blank: "Quiz", test: "Written test", mock: "Mock exam", solve: "Problem", viva: "Viva", gate: "GATE-style paper", tutor: "Lesson" };
 const PAGE = 20;
 const day = (t: string) => new Date(/Z$/.test(t) ? t : `${t.replace(" ", "T")}Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 

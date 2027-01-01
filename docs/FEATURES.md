@@ -21,7 +21,7 @@ Legend: **[+]** = asked for by students in our research · **[E]** = engineering
 | Formula sheet per study set, auto-built from notes **[E]** | Each formula links to where it was derived | 2 |
 | Handwritten derivations and numericals read from photos **[E]** | Find the exact line where the student's working went wrong | 2 |
 | Previous-year question papers (PYQs) → exam map **[E]** | ✅ Papers are recognised on upload (or tick "Past paper"); topics ranked by share of marks, with how many papers asked and the questions themselves | 4 |
-| Semester exam, GATE and university-syllabus modes **[E]** | Map a set to a syllabus; long-answer (5/10-mark) practice with marking schemes | 4 |
+| Semester exam, GATE and university-syllabus modes **[E]** | ✅ GATE-style papers: one right, several right and number answers, real pace and negative marks, every key worked out twice, and what guessing cost or brought in. ✅ Long answers with marking schemes: written test and mock exam. Still missing: mapping a subject to a syllabus | 4 |
 | Programming courses: run and explain code **[E]** | ✅ Python that runs on the student's device and plays back line by line on the board: lists with their pointers, tables, trees, linked lists, graphs and the tree of recursive calls. 66 practice problems with tests, three hints each and measured growth. Still missing: C, C++ and Java, and packages such as numpy | 4 |
 | Lab and viva prep **[E]** | ✅ Viva practice: questions from your material, asked out loud, one follow-up on a thin answer, and a report at the end with the points made and missed. Credit needs the student's own words behind it | 3 |
 | Derivation practice cards **[E]** | Recall each step of a derivation in order | 2 |

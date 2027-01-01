@@ -15,6 +15,7 @@ const PATHS = {
   mindmap: "M9 12a3 3 0 1 1 6 0 3 3 0 1 1-6 0M9.500 10L5 6M14.500 10L19 6M9.500 14L5 18M14.500 14L19 18",
   teach: "M7 8a3 3 0 1 1 .1 0M2 20v-3a5 5 0 0 1 10 0v3M14 4h7v7h-4l-3 3z",
   mistakes: "M5 4h14v16H5zM9 9l6 6M15 9l-6 6",
+  gate: "M6 3h12v18H6zM9 8h.01M12 8h3M9 12h.01M12 12h3M9 16h.01M12 16h3",
   viva: "M3 4h12v9H9l-3 3v-3H3zM18 9h3v9h-2v3l-3-3h-5v-2",
   picture: "M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9h.1",
   share: "M12 15V4M8 8l4-4 4 4M6 12H4v8h16v-8h-2",
