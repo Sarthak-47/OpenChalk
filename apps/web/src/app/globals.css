@@ -459,14 +459,14 @@ button.point[aria-current], button.point[aria-current]:hover { background: light
 .mistake h2 { font-size: 1.1rem; overflow-wrap: anywhere; }
 .answered { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 10px; overflow-wrap: anywhere; }
 .answered .icon { width: 18px; height: 18px; margin-top: 3px; color: var(--bad); }
-.card .said { border: 0; padding: 0; margin-block: 10px; }
-.said summary { cursor: pointer; color: var(--ink-2); font-size: 0.95rem; }
+.what-you-said { margin-block: 10px; }
+.what-you-said summary { cursor: pointer; color: var(--ink-2); font-size: 0.95rem; }
 .talk { margin: 12px 0 0; }
 .talk > div { padding: 10px 0; border-top: 1px solid var(--line); }
 .talk dt { font-weight: 620; }
 .talk dd { margin: 4px 0 0; overflow-wrap: anywhere; }
-.verdict { font-size: 1.2rem; }
-.verdict b { font-size: 2rem; font-weight: 680; }
+.viva-score { font-size: 1.2rem; }
+.viva-score b { font-size: 2rem; font-weight: 680; }
 .heard { list-style: none; margin: 0; padding: 0; }
 .heard li { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 10px; align-items: baseline; padding: 6px 0; }
 .heard .icon { width: 18px; height: 18px; align-self: start; margin-top: 3px; color: var(--ok); }

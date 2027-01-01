@@ -81,7 +81,7 @@ export function MistakesView({ setId, initial }: { setId: string; initial: Mista
             <h2><Md text={m.question} inline /></h2>
             {m.given && <div className="answered"><Icon name="cross" /><div><span className="sr-only">You answered: </span><Md text={m.given} /></div></div>}
             {m.expected && (
-              <details className="said">
+              <details className="what-you-said">
                 <summary>Try it again in your head, then check</summary>
                 <Md text={m.expected} />
                 <Cite c={m.citation} />
