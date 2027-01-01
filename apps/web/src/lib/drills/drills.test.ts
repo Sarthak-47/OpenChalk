@@ -66,3 +66,9 @@ it("reads answers the way they are typed", () => {
   expect(["0.67", "0.66", "0.667", "2/3", "0.69", "0.5", "x"].map((t) => state(n, t))).toEqual(["right", "right", "right", "right", "wrong", "wrong", "unreadable"]);
   expect(mark(n, "0.5").why).toBe("half");
 });
+
+it("gives no sign away: an answer with a unit is never negative, so its keyboard needs no minus", () => {
+  const below = DRILLS.flatMap((d) => ([1, 2, 3] as Level[]).flatMap((l) => Array.from({ length: 40 }, (_, i) => question(d, l, i + 1).asks.flatMap((a) => (a.kind === "number" && a.unit && a.answer < 0 ? [`${d.id}: ${a.label}`] : []))).flat()));
+  expect([...new Set(below)]).toEqual([]);
+  expect(DRILLS).toHaveLength(44);
+});

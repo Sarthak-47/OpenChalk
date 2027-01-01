@@ -98,6 +98,10 @@ async function main() {
   check("Python runs in the window", await w.until(pressed("Run the tests", "/of \\d+ tests pass/.test(document.querySelector('.results h2')?.textContent ?? '')")));
   check("and plays on the board", await w.until(pressed("Watch it run", "Number(document.querySelector('.reel input')?.value) > 0 && !!document.querySelector('.player-board .cells')")));
 
+  await w.js("location.href = '/numericals/disk-scheduling?level=2&q=4'").catch(() => {});
+  await w.until("location.pathname === '/numericals/disk-scheduling'");
+  check("a numerical is worked out on the board", await w.until(pressed("Work it out on the board", "!!document.querySelector('.worked-out .dg-line') && /cylinders/.test(document.querySelector('.drill-note b')?.textContent ?? '')")));
+
   console.log("Permissions");
   check("microphone allowed", (await w.js("navigator.mediaDevices.getUserMedia({ audio: true }).then((s) => s.getAudioTracks().length === 1, (e) => e.name)")) === true);
   check("camera refused", (await w.js("navigator.mediaDevices.getUserMedia({ video: true }).then(() => 0, (e) => e.name)")) === "NotAllowedError");

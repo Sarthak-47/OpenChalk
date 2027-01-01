@@ -18,7 +18,7 @@ const eigen: Drill = {
       const m = Array.from({ length: 3 }, () => Array.from({ length: 3 }, () => luck.int(-4, 5))), d = det(m), two = m[1][1] * m[2][2] - m[1][2] * m[2][1], mid = m[1][0] * m[2][2] - m[1][2] * m[2][0], low = m[1][0] * m[2][1] - m[1][1] * m[2][0], k = luck.int(2, 3);
       if (!d || Math.abs(d) > 120) return null;
       return {
-        question: `$$A = ${matrix(m)}$$`,
+        question: `Look at this matrix:\n\n$$A = ${matrix(m)}$$`,
         asks: [
           { label: "det A", kind: "number", answer: d, slips: [[m[0][0] * two + m[0][1] * mid + m[0][2] * low, "The signs go + − +."], [-d, "Check the signs: + − + along the first row."]] },
           { label: `det (${k}A)`, kind: "number", answer: k ** 3 * d, slips: [[k * d, `Each of the three rows is multiplied by ${k}, so the factor comes three times.`]] },
@@ -38,7 +38,7 @@ const eigen: Drill = {
     if (!x || !y || A.flat().some((v) => Math.abs(v) > 30) || x === -y) return null;
     const [small, large] = [Math.min(x, y), Math.max(x, y)], tr = x + y, d = x * y;
     return {
-      question: `$$A = ${matrix(A)}$$`,
+      question: `Look at this matrix:\n\n$$A = ${matrix(A)}$$`,
       asks: [
         { label: "det A", kind: "number", answer: d, slips: [[A[0][0] * A[1][1] + A[0][1] * A[1][0], "Main diagonal minus the other one."]] },
         { label: "Smaller eigenvalue", kind: "number", answer: small, slips: [[-large, "Look at the signs when you solve the equation."], [large, "That is the larger one."]] },

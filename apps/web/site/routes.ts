@@ -26,6 +26,9 @@ const api = table(handlers);
 const views = table(pages);
 const frames = Object.entries(layouts).map(([file, load]) => ({ dir: dirOf(file), load }));
 
+/** As Next gives it: a list when a name comes more than once. */
+const asked = (q: URLSearchParams) => Object.fromEntries([...new Set(q.keys())].map((k) => [k, q.getAll(k).length > 1 ? q.getAll(k) : q.get(k)!]));
+
 function find(list: ReturnType<typeof table>, path: string) {
   for (const r of list) {
     const m = r.re.exec(path);
@@ -64,7 +67,7 @@ export async function render(href: string): Promise<Rendered> {
   const notFound = (): Rendered => ({ tree: null, title: "Not found · OpenChalk" });
   const lost = async () => ({ ...notFound(), tree: await flatten(createElement(Object.values(missing)[0].default as () => ReactNode)) });
   if (!hit) return lost();
-  const props = { params: Promise.resolve(hit.params), searchParams: Promise.resolve(Object.fromEntries(url.searchParams)) };
+  const props = { params: Promise.resolve(hit.params), searchParams: Promise.resolve(asked(url.searchParams)) };
   const around = await Promise.all(frames.filter((f) => hit.dir === f.dir || hit.dir.startsWith(`${f.dir}/`)).sort((a, b) => a.dir.length - b.dir.length).map(async (f) => ({ dir: f.dir, mod: await f.load() })));
   const page = await hit.load();
 

@@ -203,7 +203,7 @@ const spanning: Drill = {
         taken.push([a, b, w]);
         for (const n of nodes) if (group.get(n) === y) group.set(n, x);
       }
-      rows.push([`${a}–${b}`, String(w), x !== y ? "**take it**" : "leave it, it closes a circle"]);
+      rows.push([`${a}–${b}`, String(w), x !== y ? "**take it**" : "leave it, it closes a cycle"]);
     }
     const total = taken.reduce((s, e) => s + e[2], 0), skipped = rows.some((r) => r[2].startsWith("leave"));
     if (!skipped && level > 1) return null;
@@ -212,7 +212,7 @@ const spanning: Drill = {
       question: "Find the minimum spanning tree of this graph.",
       figure,
       asks: [
-        { label: "Weight of the tree", kind: "number", answer: total, slips: [[[...edges].sort((p, q) => p[2] - q[2]).slice(0, nodes.length - 1).reduce((s, e) => s + e[2], 0), "Those are the lightest edges, but some of them close a circle."]] },
+        { label: "Weight of the tree", kind: "number", answer: total, slips: [[[...edges].sort((p, q) => p[2] - q[2]).slice(0, nodes.length - 1).reduce((s, e) => s + e[2], 0), "Those are the lightest edges, but some of them close a cycle."]] },
         { label: "Heaviest edge in it", kind: "number", answer: taken.at(-1)![2] },
         ...(level > 1 ? [{ label: "Edges Kruskal takes, in order", kind: "text" as const, answer: taken.map(([a, b]) => a + b).join(", "), form: "AB, CD", compare: "pairs" as const }] : []),
       ],

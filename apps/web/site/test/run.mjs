@@ -316,6 +316,48 @@ async function run(browser, seen) {
     ok("nothing was blocked while running it", !t.logs.some((l) => /exception|Content Security/i.test(l)), t.logs.slice(0, 5));
   });
 
+  await part("numericals", async () => {
+    await use("fast");
+    t.logs.length = 0;
+    await t.go(`${SITE}/numericals?course=Databases&course=Operating+systems`);
+    ok("the list shows the courses asked for", (await t.until(() => [...document.querySelectorAll(".drills h3")].map((h) => h.firstChild.textContent.trim()).join())) === "Operating systems,Databases");
+    await t.go(`${SITE}/numericals/cpu-scheduling?level=2&q=7`);
+    const press = (text) => t.until((x) => {
+      const b = [...document.querySelectorAll("main button")].find((e) => e.textContent.trim() === x && !e.disabled);
+      b?.click();
+      return !!b;
+    }, 20_000, text);
+    const fill = (values) => t.eval((v) => document.querySelectorAll(".drill-in input").forEach((a, i) => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(a, v[i]);
+      a.dispatchEvent(new Event("input", { bubbles: true }));
+    }), values);
+    const tries = (n) => t.until(async (n) => {
+      const r = await __ask({ kind: "sql", sql: "SELECT level, number, correct, helped FROM drill_tries ORDER BY created_at", args: [] });
+      return r.length >= n && r.map((x) => [x.level, x.number, x.correct, x.helped].join("-")).join();
+    }, 10_000, n);
+    await press("Work it out on the board");
+    await press("Show all");
+    ok("the board shows the timeline and every step", (await t.until(() => document.querySelectorAll(".worked-out li").length > 1 && document.querySelectorAll(".worked-out .dg-bar").length)) > 2);
+    const right = await t.eval(() => [...document.querySelectorAll(".drill-note b")].map((b) => b.textContent));
+    await press("Why this step?");
+    ok("the tutor explains a step", Boolean(await t.until(() => document.querySelector(".tutor-says .md")?.textContent, 20_000)));
+    ok("looking it up is no right answer", (await tries(1)) === "2-7-0-1");
+    await t.go(`${SITE}/numericals/cpu-scheduling?level=2&q=7`);
+    await t.until(() => document.querySelectorAll(".drill-in input").length > 1);
+    await fill(right.map(() => "0.5"));
+    await press("Check");
+    ok("a wrong answer is marked", (await t.until(() => document.querySelectorAll('.drill-field[data-state="no"]').length)) === right.length);
+    await press("Another one");
+    ok("another one has the next number", /Question 8$/.test(await t.until(() => { const s = document.querySelector(".lab-side .small")?.textContent; return s !== "Question 7" && s; })));
+    await t.go(`${SITE}/numericals/cpu-scheduling?level=2&q=7`);
+    await t.until(() => document.querySelectorAll(".drill-in input").length > 1);
+    await fill(right);
+    await press("Check");
+    ok("the same question has the same answer, and it is right", /^Right/.test(await t.until(() => document.querySelector(".drill-said")?.textContent)));
+    ok("each first answer is kept", (await tries(3)) === "2-7-0-1,2-7-0-0,2-7-1-0");
+    ok("nothing went wrong on the way", !t.logs.some((l) => /exception|Content Security/i.test(l)), t.logs.slice(0, 5));
+  });
+
   await part("viva", async () => {
     await use("fast");
     t.logs.length = 0;

@@ -113,10 +113,10 @@ const serial: Drill = {
         { label: "Conflict serializable?", kind: "choice", options: ["yes", "no"], answer: good.length ? "yes" : "no" },
         ...(good.length ? [{ label: "A serial order with the same conflicts", kind: "text" as const, answer: good[0].map((t) => `T${t}`).join(" "), form: names.join(" "), compare: "loose" as const, also: good.slice(1).map((o) => o.map((t) => `T${t}`).join(" ")) }] : []),
       ],
-      idea: "Two steps are in conflict when different transactions touch the same item and at least one writes. Each conflict is an arrow from the earlier to the later. Without a circle, any order that follows the arrows will do.",
+      idea: "Two steps are in conflict when different transactions touch the same item and at least one writes. Each conflict is an arrow from the earlier to the later. Without a cycle, any order that follows the arrows will do.",
       steps: [
         { title: "Find the conflicts", explain: `${table(["Arrow", "Because, for example"], rows)}\n\nEach arrow counts once, however many conflicts it stands for. That makes ${edges.length}.`, figure },
-        { title: good.length ? "No circle" : "There is a circle", explain: good.length ? `Nobody can go back along the arrows to where they started, so the schedule **is conflict serializable**.` : `${rest.map((t) => `T${t}`).join(" and ")} each have to come before the other, round in a circle. So the schedule is **not conflict serializable**.` },
+        { title: good.length ? "No cycle" : "There is a cycle", explain: good.length ? `Nobody can go back along the arrows to where they started, so the schedule **is conflict serializable**.` : `${rest.map((t) => `T${t}`).join(" and ")} wait for each other: the arrows lead round from one to the next and back. So the schedule is **not conflict serializable**.` },
         ...(good.length ? [{ title: "The order", explain: `Take a transaction that no arrow points to, cross it out, and go on: **${good[0].map((t) => `T${t}`).join(", ")}**.${good.length > 1 ? ` ${good.length} orders are possible.` : " It is the only one."}` }] : []),
       ],
     };

@@ -11,7 +11,7 @@ export interface Help {
 }
 
 /** The tutor's answer as it arrives. A new question ends the one before. */
-export function useHelp() {
+export function useHelp(url = "/api/code/help") {
   const [help, setHelp] = useState<Help | null>(null);
   const going = useRef<AbortController | null>(null);
   useEffect(() => () => going.current?.abort(), []);
@@ -22,7 +22,7 @@ export function useHelp() {
     setHelp({ title, text: "", busy: true });
     const set = (h: Partial<Help>) => going.current === mine && setHelp((was) => was && { ...was, ...h });
     try {
-      const res = await fetch("/api/code/help", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(await body()), signal: mine.signal });
+      const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(await body()), signal: mine.signal });
       if (!res.ok || !res.body) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? "The tutor did not answer. Try again.");
       const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
       let text = "";
@@ -35,7 +35,7 @@ export function useHelp() {
     } catch (e) {
       if (!mine.signal.aborted) set({ busy: false, error: plainProblem(e) });
     }
-  }, []);
+  }, [url]);
   const close = useCallback(() => {
     going.current?.abort();
     going.current = null;

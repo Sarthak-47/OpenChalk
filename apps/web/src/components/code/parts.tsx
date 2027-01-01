@@ -121,7 +121,7 @@ export function Wrong({ error }: { error: { text: string; help: string; line: nu
   );
 }
 
-export function TutorSays({ help, close, box }: { help: Help; close: () => void; box: React.Ref<HTMLElement> }) {
+export function TutorSays({ help, close, box, reading = "your code" }: { help: Help; close: () => void; box: React.Ref<HTMLElement>; reading?: string }) {
   return (
     <section ref={box} className="card tutor-says" aria-live="polite">
       <header className="row between">
@@ -129,13 +129,13 @@ export function TutorSays({ help, close, box }: { help: Help; close: () => void;
         <button className="ib" aria-label="Close" onClick={close}><Icon name="cross" /></button>
       </header>
       {help.text && <Md text={help.text} />}
-      {help.busy && !help.text && <p className="muted"><span className="spinner" /> Reading your code</p>}
+      {help.busy && !help.text && <p className="muted"><span className="spinner" /> Reading {reading}</p>}
       {help.error && <p className="notice bad" role="alert">{help.error}</p>}
     </section>
   );
 }
 
-export function AskForm({ onAsk, onExplain }: { onAsk: (question: string) => void; onExplain?: () => void }) {
+export function AskForm({ onAsk, onExplain, about = "Ask about this code" }: { onAsk: (question: string) => void; onExplain?: () => void; about?: string }) {
   const [question, setQuestion] = useState("");
   return (
     <form className="ask-code" onSubmit={(e) => {
@@ -144,7 +144,7 @@ export function AskForm({ onAsk, onExplain }: { onAsk: (question: string) => voi
       onAsk(question.trim());
       setQuestion("");
     }}>
-      <input value={question} onChange={(e) => setQuestion(e.target.value)} aria-label="Ask about this code" placeholder="Ask about this code" maxLength={2000} />
+      <input value={question} onChange={(e) => setQuestion(e.target.value)} aria-label={about} placeholder={about} maxLength={2000} />
       <button disabled={!question.trim()} type="submit">Ask</button>
       {onExplain && <button type="button" onClick={onExplain}>Explain it</button>}
     </form>

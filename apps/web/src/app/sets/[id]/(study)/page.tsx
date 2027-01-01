@@ -5,6 +5,7 @@ import { Decks } from "@/components/Decks";
 import { Icon, type IconName } from "@/components/Icon";
 import { studentNow } from "@/lib/clock";
 import { getDb, getStudySet, listSources } from "@/lib/db";
+import { coursesFor } from "@/lib/drills/courses";
 import { engineHealth } from "@/lib/math/engine";
 import { mistakesOf } from "@/lib/mistakes";
 import { decksOf } from "@/lib/slides";
@@ -27,6 +28,7 @@ export default async function SubjectPage({ params }: { params: Promise<{ id: st
   if (!set) notFound();
   const [now, engine] = await Promise.all([studentNow(), engineHealth()]);
   const today = todayFor(db, set, now);
+  const courses = coursesFor(`${set.title} ${set.subject ?? ""}`);
   const made = new Set((db.prepare("SELECT kind FROM artifacts WHERE study_set_id = ?").all(id) as { kind: string }[]).map((r) => r.kind));
   const decks = decksOf(db, id);
   const wrong = mistakesOf(db, id).filter((m) => !m.fixed).length;
@@ -58,6 +60,7 @@ export default async function SubjectPage({ params }: { params: Promise<{ id: st
             <h2>{group}</h2>
             <ul className="rows">
               {items.map(([href, icon, label]) => <li key={href}><Link href={`/sets/${id}${href}`}><Icon name={icon} /><b>{label}</b><span>{status[href]}</span></Link></li>)}
+              {group === "Practise" && courses.length > 0 && <li><Link href={`/numericals?${new URLSearchParams(courses.map((c) => ["course", c]))}`}><Icon name="numericals" /><b>Numericals</b><span /></Link></li>}
               {group === "Practise" && CODED.test(`${set.title} ${set.subject ?? ""}`) && <li><Link href="/code"><Icon name="code" /><b>Code problems</b><span /></Link></li>}
             </ul>
           </section>
