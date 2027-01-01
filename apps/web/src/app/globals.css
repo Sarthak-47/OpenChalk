@@ -758,6 +758,8 @@ button.mm.leaf[aria-pressed="true"], .mindmap-list button[aria-pressed="true"] {
 @keyframes chalked { from { opacity: 0; transform: translateY(-6px); } }
 .fig { margin: 0; min-width: 0; }
 .fig figcaption { font-size: 1.15rem; color: var(--dim); line-height: 1.3; margin-bottom: 2px; }
+.fig.fresh figcaption { color: var(--mark); }
+.fig .shape { font: 0.82rem/1 var(--mono); margin-left: 10px; }
 .fig-body { overflow-x: auto; overflow-y: hidden; padding: 2px 2px 6px; }
 .fig .none { padding: 0; color: var(--dim); font-size: 1.15rem; }
 .cells { position: relative; display: flex; width: max-content; padding-bottom: calc(20px + min(1, var(--lanes)) * 8px + var(--lanes) * 20px); padding-right: var(--w); font-size: 1.25rem; line-height: 1; }
@@ -782,6 +784,8 @@ button.mm.leaf[aria-pressed="true"], .mindmap-list button[aria-pressed="true"] {
 .grid thead b { display: flex; justify-content: center; width: 0; margin: 0 auto; white-space: nowrap; }
 .grid tbody th { vertical-align: middle; white-space: nowrap; }
 .grid tbody th b { display: inline-block; min-width: 1.2em; margin-right: 6px; }
+/* No variable is a place in this one, so it needs no room for their names. */
+.grid.unread th b { display: none; }
 .grid small { font: 0.82rem/1 var(--font); color: var(--dim); }
 .bag { display: flex; flex-wrap: wrap; gap: 6px; font-size: 1.2rem; }
 .bag span { border: 1.5px solid var(--chalk); border-radius: 16px; padding: 3px 12px; line-height: 1.3; }

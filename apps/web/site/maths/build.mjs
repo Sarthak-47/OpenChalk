@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { createRequire } from "node:module";
 import path from "node:path";
 import { gzipSync } from "node:zlib";
+import { numpy } from "../../numpy.mjs";
 
 const here = import.meta.dirname;
 const repo = path.join(here, "../../../..");
@@ -34,7 +35,7 @@ export async function maths() {
   const ours = ["__init__.py", "compute.py", "mathcheck.py"].map((f) => path.join(engine, f));
   const sum = createHash("sha256");
   // Line endings differ between a checkout on Windows and one on Linux.
-  for (const f of [...own, ...ours, locked, path.join(pyodide, "package.json")]) sum.update(readFileSync(f, "utf8").replaceAll("\r\n", "\n"));
+  for (const f of [...own, ...ours, locked, path.join(here, "../../numpy.mjs"), path.join(pyodide, "package.json")]) sum.update(readFileSync(f, "utf8").replaceAll("\r\n", "\n"));
   const version = sum.digest("hex").slice(0, 12);
   const dir = path.join(repo, ".cache/maths", version);
   if (existsSync(dir)) return { dir, version };
@@ -43,7 +44,7 @@ export async function maths() {
   const { loadPyodide } = await import("pyodide");
   const py = await loadPyodide({ env: { PYTHONHASHSEED: "0", HOME: "/home/pyodide" } });
   for (const name of ["sympy", "mpmath"]) py.unpackArchive(new Uint8Array(await wheel(name)), "zip", { extractDir: "/packages" });
-  const terms = ["Pyodide (MPL-2.0): https://github.com/pyodide/pyodide\nPython (PSF-2.0): https://docs.python.org/3/license.html"];
+  const terms = ["Pyodide (MPL-2.0): https://github.com/pyodide/pyodide\nPython (PSF-2.0): https://docs.python.org/3/license.html", `numpy\n\n${readFileSync(path.join(here, "../../public/code/NUMPY-LICENSE.txt"), "utf8").trim()}`];
   for (const name of ["sympy", "mpmath"]) terms.push(py.runPython(`import glob\n"\\n\\n".join(open(f, encoding="utf8").read() for f in glob.glob("/packages/${name}-*.dist-info/**/LICENSE*", recursive=True))`));
   py.FS.mkdirTree("/engine/openchalk_engine");
   for (const f of ours) py.FS.writeFile(`/engine/openchalk_engine/${path.basename(f)}`, new Uint8Array(readFileSync(f)));
@@ -57,7 +58,8 @@ export async function maths() {
   for (const f of ["pyodide.mjs", "pyodide.asm.mjs", "pyodide.asm.wasm"]) put(f, readFileSync(path.join(pyodide, f)));
   // The list of every package Pyodide offers. We use none of them.
   put("lock.json", JSON.stringify({ ...JSON.parse(readFileSync(path.join(pyodide, "pyodide-lock.json"), "utf8")), packages: {} }));
-  // All of Python's own library, for the Code pages. Loaded only there.
+  // All of Python's own library and numpy, for the Code pages. Loaded only there, numpy only by programs that ask for it.
+  put("numpy.zip", await numpy());
   put("python_stdlib.zip", readFileSync(path.join(pyodide, "python_stdlib.zip")));
   // Few hosts compress a zip on the way, so these two come compressed.
   for (const f of ["library", "app"]) put(`${f}.gz`, gzipSync(py.FS.readFile(`/${f}.zip`), { level: 9 }));

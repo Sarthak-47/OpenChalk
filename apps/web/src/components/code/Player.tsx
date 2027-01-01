@@ -26,8 +26,16 @@ export function Player({ trace, code, title, onLine, onClose, onAsk }: { trace: 
   useEffect(() => {
     const box = board.current;
     const cell = [...(box?.querySelectorAll(".here, .cells .hot, td.hot, .node.on") ?? [])].findLast((c) => !c.closest(".calls"));
-    if (!box || !cell) return;
-    const b = box.getBoundingClientRect(), c = cell.getBoundingClientRect();
+    if (!box) return;
+    const b = box.getBoundingClientRect();
+    const made = box.querySelector(".fig.fresh")?.getBoundingClientRect();
+    if (made) {
+      if (made.top < b.top || made.height > b.height) box.scrollTop += made.top - b.top - 8;
+      else if (made.bottom > b.bottom) box.scrollTop += made.bottom - b.bottom + 8;
+      return;
+    }
+    if (!cell) return;
+    const c = cell.getBoundingClientRect();
     if (c.top < b.top + 8) box.scrollTop -= b.top - c.top + b.height / 3;
     else if (c.bottom > b.bottom - 8) box.scrollTop += c.bottom - b.bottom + b.height / 3;
   }, [view]);

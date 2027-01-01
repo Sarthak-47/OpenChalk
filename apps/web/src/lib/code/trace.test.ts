@@ -114,6 +114,39 @@ describe("a run, step by step", () => {
     expect(e("x = (1,\ny = 2").help).toContain("never closed");
     expect(e("import js").text).toContain("No module named 'js'");
     expect(e("from pyodide.code import run_js").text).toContain("No module named");
-    expect(e("import numpy").help).toContain("numpy are not");
+    expect(e("import pandas").help).toContain("Other packages are not");
+    expect(e("import numpy as np\nnp.ones((2, 3)) @ np.ones((2, 3))").help).toContain("shapes do not fit");
+    expect(e("import numpy as np\nnp.ones(3) + np.ones(2)").help).toContain("do not go together");
+    expect(e("import numpy as np\nif np.ones(3) > 0:\n    pass").help).toContain(".any()");
+  });
+
+  it("draws numpy arrays as rows and tables, and says their shape", () => {
+    const code = "import numpy as np\nA = np.array([[1.0, 2.0], [3.0, 4.0]])\nw = np.array([0.5, 1 / 3])\np = A @ w\nA[1, 0] = 9\ns = w[0] * 2\nbig = np.zeros((40, 50))\nt = np.zeros((2, 2, 2))\n";
+    const r = free(code);
+    expect(r.t.error).toBeUndefined();
+    const s = stateAt(r.t, r.views.at(-1)!.at);
+    const of = (name: string) => s.frames.at(-1)!.v.find(([n]) => n === name)![1];
+    const o = (name: string) => s.heap.get(of(name) as number)!;
+    expect(shapeOf(of("A") as number, s.heap)).toBe("grid");
+    expect(o("A")).toMatchObject({ s: "(2, 2)" });
+    expect(o("w")).toMatchObject({ k: "list", s: "(2,)", i: [["float", "0.5"], ["float", "0.3333"]] });
+    expect(of("s")).toEqual(["float", "1.0"]);
+    expect(o("big")).toMatchObject({ k: "other", i: "array of shape (40, 50), from 0.0 to 0.0" });
+    expect(o("t")).toMatchObject({ k: "other", i: "array of shape (2, 2, 2), from 0.0 to 0.0" });
+    const lines = said(r);
+    expect(lines.join("\n")).toContain("A @ w | (2, 2) @ (2,) | (2,) / p = [1.167, 2.833]");
+    expect(lines.join("\n")).toContain("A[1][0]: 3 → 9");
+    // Another table with the same place in memory is not this one: rows keep their numbers through a change.
+    expect(r.t.cut).toBeUndefined();
+  });
+
+  it("takes i for a place in a[i:i + k], and k for a length", () => {
+    const r = free("def f(a, k):\n    for i in range(len(a) - k + 1):\n        s = sum(a[i:i + k])\n    return s\nf([1, 2, 3], 2)\n");
+    expect(r.t.at!["1"].a[0]).toEqual(["i"]);
+  });
+
+  it("never works out a line of numpy twice when that would change something", () => {
+    const r = free("import numpy as np\na = np.zeros(3)\nb = a\nfor i in range(3):\n    a[i] += i\nprint(a.sum(), b is a)\n");
+    expect(r.t.out.trim()).toBe("3.0 True");
   });
 });

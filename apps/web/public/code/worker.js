@@ -5,6 +5,8 @@
 const at = new URL(new URL(self.location.href).searchParams.get("python"), self.location.origin);
 // Only this site's own files.
 if (at.origin !== self.location.origin) throw new Error("Python must come from here.");
+// Kept for numpy. The student's code finds no fetch of its own.
+const get = self.fetch.bind(self);
 const MOST = 384 * 1024 * 1024;
 
 // At this size Python sees a MemoryError, rather than the phone closing the tab.
@@ -27,12 +29,13 @@ const refused = new Promise((_, reject) => {
 });
 refused.catch(() => {});
 
+let py;
 async function start() {
   const tracer = fetch(new URL("tracer.py", self.location.href)).then((r) => r.text());
   tracer.catch(() => {});
   const { loadPyodide } = await import(new URL("pyodide.mjs", at).href);
   // An empty "js" module: the student's code gets no way to the page's own address.
-  const py = await loadPyodide({ indexURL: at.href, stdLibURL: new URL("python_stdlib.zip", at).href, lockFileURL: new URL("lock.json", at).href, jsglobals: {}, env: { HOME: "/home/pyodide" } });
+  py = await loadPyodide({ indexURL: at.href, stdLibURL: new URL("python_stdlib.zip", at).href, lockFileURL: new URL("lock.json", at).href, jsglobals: {}, env: { HOME: "/home/pyodide" } });
   py.FS.writeFile("/home/pyodide/tracer.py", await tracer);
   const handle = py.runPython("import sys\nsys.path.insert(0, '/home/pyodide')\nimport tracer, heapq, collections, random, math, itertools, functools, bisect, string\nsys.path.remove('/home/pyodide')\ntracer.handle");
   for (let o = self; o; o = Object.getPrototypeOf(o))
@@ -54,7 +57,24 @@ ready.then(
   (e) => post({ ready: false, error: String(e?.message ?? e).slice(-600) }),
 );
 
+async function numpy() {
+  const r = await get(new URL("numpy.zip", at));
+  if (!r.ok) throw new Error(`numpy: ${r.status}`);
+  py.unpackArchive(new Uint8Array(await r.arrayBuffer()), "wheel");
+  py.runPython("import numpy");
+}
+
 self.onmessage = async ({ data }) => {
+  if (data.numpy) {
+    try {
+      await ready;
+      await numpy();
+      post({ numpy: true });
+    } catch (e) {
+      post({ numpy: false, error: String(e?.message ?? e).slice(-300) });
+    }
+    return;
+  }
   try {
     const handle = await ready;
     post({ id: data.id, out: handle(data.job, (n) => post({ id: data.id, at: n })) });

@@ -44,6 +44,31 @@ const START = 60_000;
 interface Seat {
   worker: Worker;
   ready: Promise<void>;
+  /** Loaded with the first program that asks for it. */
+  numpy?: Promise<void>;
+}
+/** The program imports numpy. */
+export const wantsNumpy = (code: string) => /^[ \t]*(?:from[ \t]+numpy\b|import[ \t][^#\n]*\bnumpy\b)/m.test(code);
+
+function addNumpy(s: Seat): Promise<void> {
+  return (s.numpy ??= new Promise<void>((resolve, reject) => {
+    const end = (f: () => void) => {
+      clearTimeout(late);
+      s.worker.removeEventListener("message", hear);
+      f();
+    };
+    const fail = () => end(() => {
+      s.numpy = undefined; // the next run tries again
+      reject(new Error("numpy could not be loaded. Check that you are online, then try again."));
+    });
+    const late = setTimeout(fail, START);
+    const hear = (e: MessageEvent) => {
+      if (e.data.numpy === true) end(resolve);
+      if (e.data.numpy === false) fail();
+    };
+    s.worker.addEventListener("message", hear);
+    s.worker.postMessage({ numpy: true });
+  }));
 }
 let seat: Seat | null = null;
 let busy: Promise<unknown> = Promise.resolve();
@@ -74,9 +99,10 @@ function close(s: Seat | null = seat) {
 }
 
 /** Loads Python ahead of the first run. Failing here is silent: the run will say so. */
-export function warmUp() {
+export function warmUp(code = "") {
   seat ??= open();
-  seat.ready.catch(() => {});
+  const s = seat;
+  s.ready.then(() => (wantsNumpy(code) ? addNumpy(s) : undefined)).catch(() => {});
 }
 
 export function stopRunning() {
@@ -93,13 +119,14 @@ async function once<J extends Job>(job: J): Promise<Result<J>> {
   seat ??= open();
   const s = seat;
   await s.ready;
+  if (wantsNumpy(job.code)) await addNumpy(s);
   const id = ++count;
   return new Promise<Result<J>>((resolve, reject) => {
     let at: number | undefined;
     const fail = (e: Error) => {
       end();
       close(s);
-      warmUp(); // the next run should not have to wait
+      warmUp(job.code); // the next run should not have to wait
       reject(e);
     };
     let timer = setTimeout(() => fail(new TooLong(at)), LIMIT[job.job]);

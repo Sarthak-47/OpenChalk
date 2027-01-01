@@ -57,7 +57,8 @@ export function Scene({ trace, view }: { trace: Trace; view: View }) {
       return;
     }
     shown.set(v, name);
-    (o.k === "list" && shape !== "grid" && still.has(v) ? given : figures).push(<Thing key={`${name}-${v}`} moves={moving(trace, frame.id)} name={name} id={v} o={o} shape={shape} heap={now.heap} then={before.heap} frame={frame} places={places} />);
+    // An array never grows, so arrays stand side by side too. One that a name was just given to is marked.
+    (o.k === "list" && (o.s || (shape !== "grid" && still.has(v))) ? given : figures).push(<Thing key={`${name}-${v}`} fresh={changed && o.k === "list" && !!o.s} moves={moving(trace, frame.id)} name={name} id={v} o={o} shape={shape} heap={now.heap} then={before.heap} frame={frame} places={places} />);
   };
   for (const [name, v] of frame.v) if (name !== "_") look(name, v, true);
   // A call that stands on nothing (root is None) still belongs to the tree its callers are in.
@@ -121,19 +122,22 @@ function stillLists(trace: Trace) {
 /** Nodes the functions still waiting are standing on. */
 const pathOf = (frames: Frame[]) => new Set(frames.slice(0, -1).flatMap((f) => f.v.map(([, v]) => v)).filter((v): v is number => typeof v === "number"));
 
-function Figure({ name, children }: { name: string; children: ReactNode }) {
+/** The shape stands beside the name of an array: most mistakes with them are about that. */
+const Shape = ({ s }: { s?: string }) => (s ? <small className="shape">{s.replaceAll(", ", " × ").replace(",)", ")").slice(1, -1)}</small> : null);
+
+function Figure({ name, fresh, shape, children }: { name: string; fresh?: boolean; shape?: string; children: ReactNode }) {
   return (
-    <figure className="fig">
-      {name && <figcaption>{name}</figcaption>}
+    <figure className={`fig${fresh ? " fresh" : ""}`}>
+      {name && <figcaption>{name}<Shape s={shape} /></figcaption>}
       <div className="fig-body">{children}</div>
     </figure>
   );
 }
 
-function Thing({ name, id, o, shape, heap, then, frame, places, moves }: { moves: Set<string>; name: string; id: number; o: Obj; shape: string; heap: Map<number, Obj>; then: Map<number, Obj>; frame: Frame; places: Places }) {
+function Thing({ fresh, name, id, o, shape, heap, then, frame, places, moves }: { fresh: boolean; moves: Set<string>; name: string; id: number; o: Obj; shape: string; heap: Map<number, Obj>; then: Map<number, Obj>; frame: Frame; places: Places }) {
   const was = then.get(id);
   if (shape === "graph") return <Figure name={name}><Net o={o} heap={heap} frame={frame} /></Figure>;
-  if (shape === "grid" && o.k === "list") return <Grid name={name} o={o} heap={heap} then={then} frame={frame} places={places} moves={moves} />;
+  if (shape === "grid" && o.k === "list") return <Grid fresh={fresh} name={name} o={o} heap={heap} then={then} frame={frame} places={places} moves={moves} />;
   if (o.k === "dict") {
     const held = was?.k === "dict" ? was.i : null;
     return (
@@ -163,7 +167,7 @@ function Thing({ name, id, o, shape, heap, then, frame, places, moves }: { moves
     const tree = (/heap/i.test(name) || /heap|sift/i.test(frame.n)) && items.length > 1 && items.length <= 31 && !o.m;
     return (
       <>
-        <Cells name={name} items={items} more={o.m} points={pointers(frame, places?.[0] ?? [], o.i.length + (o.m ?? 0))} />
+        <Cells name={name} fresh={fresh} shape={o.s} items={items} more={o.m} points={pointers(frame, places?.[0] ?? [], o.i.length + (o.m ?? 0))} />
         {tree && <Figure name={`${name} as a tree`}><Tree {...heapTree(items.map((i) => i.text))} marks={new Map(pointers(frame, places?.[0] ?? [], items.length).map((p) => [p.at, [p.name]]))} hot={new Set(items.flatMap((x, i) => (x.hot ? [i] : [])))} /></Figure>}
       </>
     );
@@ -176,7 +180,7 @@ interface Cell {
   hot: boolean;
   from?: number;
 }
-function Cells({ name, items, points, more }: { name: string; items: Cell[]; points: { name: string; at: number }[]; more?: number }) {
+function Cells({ name, fresh, shape, items, points, more }: { name: string; fresh?: boolean; shape?: string; items: Cell[]; points: { name: string; at: number }[]; more?: number }) {
   const wide = Math.max(2, ...items.map((i) => i.text.length));
   const w = Math.max(40, wide * 9.5 + 18);
   const pair = PAIRS.map((p) => p.map((n) => points.find((x) => x.name === n)?.at)).find((p) => p.every((x) => x !== undefined)) as [number, number] | undefined;
@@ -190,8 +194,8 @@ function Cells({ name, items, points, more }: { name: string; items: Cell[]; poi
     if (x < el.scrollLeft + w || x > el.scrollLeft + el.clientWidth - w) el.scrollTo({ left: x - el.clientWidth / 2, behavior: "smooth" });
   }, [first, w]);
   return (
-    <figure className="fig">
-      <figcaption>{name}</figcaption>
+    <figure className={`fig${fresh ? " fresh" : ""}`}>
+      <figcaption>{name}<Shape s={shape} /></figcaption>
       <div className="fig-body" ref={box}>
         {items.length === 0 && !points.length ? <span className="none">empty</span> : (
           <div className="cells" style={{ "--w": `${w}px`, "--n": items.length, "--lanes": points.length ? Math.max(...lane) + 1 : 0 } as CSSProperties}>
@@ -210,7 +214,7 @@ function Cells({ name, items, points, more }: { name: string; items: Cell[]; poi
   );
 }
 
-function Grid({ name, o, heap, then, frame, places, moves }: { moves: Set<string>; name: string; o: Obj & { k: "list" | "set" }; heap: Map<number, Obj>; then: Map<number, Obj>; frame: Frame; places: Places }) {
+function Grid({ fresh, name, o, heap, then, frame, places, moves }: { fresh: boolean; moves: Set<string>; name: string; o: Obj & { k: "list" | "set" }; heap: Map<number, Obj>; then: Map<number, Obj>; frame: Frame; places: Places }) {
   const rows = o.i.map((v) => (heap.get(v as number) as { i: Val[] }).i);
   const r = pointers(frame, places?.[0] ?? [], rows.length), c = pointers(frame, places?.[1] ?? [], rows[0].length);
   const held = o.i.map((v) => then.get(v as number)).map((x) => (x?.k === "list" ? x.i : null));
@@ -221,8 +225,8 @@ function Grid({ name, o, heap, then, frame, places, moves }: { moves: Set<string
   // Names over a narrow last column stick out on the right.
   const spill = Math.max(0, names(c, rows[0].length - 1).length * 5 - 16);
   return (
-    <Figure name={name}>
-      <table className="grid" style={{ marginRight: spill }}>
+    <Figure name={name} fresh={fresh} shape={o.s}>
+      <table className={`grid${o.s && !places?.[0].length && !places?.[1].length ? " unread" : ""}`} style={{ marginRight: spill }}>
         <thead><tr><td />{rows[0].map((_, j) => <th key={j}><b>{names(c, j)}</b><small>{j}</small></th>)}</tr></thead>
         <tbody>
           {rows.map((row, i) => (

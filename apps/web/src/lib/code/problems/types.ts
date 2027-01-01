@@ -10,6 +10,7 @@ export const TOPICS = [
   "Graphs",
   "Recursion and backtracking",
   "Dynamic programming",
+  "numpy and machine learning",
   "From your other courses",
 ] as const;
 export type Topic = (typeof TOPICS)[number];
@@ -50,8 +51,8 @@ export interface Problem {
   /** From a nudge to nearly there. They never give the code. */
   hints: string[];
   solution: string;
-  /** What the solution costs, and Python that makes arguments of size n to measure it with. */
+  /** What the solution costs, and Python that makes arguments of size n to measure it with. Not for numpy, whose work cannot be counted in lines. */
   cost: Cost;
-  make: string;
+  make?: string;
   sizes?: number[];
 }

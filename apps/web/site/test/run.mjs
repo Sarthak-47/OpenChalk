@@ -268,6 +268,18 @@ async function run(browser, seen) {
       const [w] = await __ask({ kind: "sql", sql: "SELECT * FROM code_work", args: [] });
       return w?.code === "print('kept')\n" && w.passes === 1;
     }, 10_000)));
+    await t.go(`${SITE}/code/np-gradient`);
+    await t.until(() => Boolean(document.querySelector(".editor textarea")));
+    await write("import numpy as np\n\n\ndef gradient(X, y, w):\n    X, y, w = np.array(X, dtype=float), np.array(y, dtype=float), np.array(w, dtype=float)\n    error = X @ w - y\n    return 2 / len(y) * X.T @ error\n");
+    await press("Run the tests");
+    ok("numpy loads and a machine learning problem passes", /^All/.test(await t.until(() => document.querySelector(".results h2")?.textContent, 40_000)));
+    await press("Watch it run");
+    ok("its arrays are drawn with their shapes", Boolean(await t.until(() => {
+      const r = document.querySelector(".reel input");
+      if (!r) return false;
+      if (Number(r.value) < 2) document.querySelector('button[aria-label="One line on"]')?.click();
+      return [...document.querySelectorAll(".fig .shape")].some((e) => e.textContent === "3 × 2");
+    }, 20_000)));
     ok("nothing was blocked while running it", !t.logs.some((l) => /exception|Content Security/i.test(l)), t.logs.slice(0, 5));
   });
 

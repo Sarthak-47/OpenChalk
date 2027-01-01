@@ -20,10 +20,11 @@ describe("practice problems", () => {
     const solved = py<Results>({ ...job, code: p.solution }).results;
     expect(solved.map((r, i) => (r.ok ? "ok" : JSON.stringify({ test: p.tests[i], ...r })))).toEqual(p.tests.map(() => "ok"));
     expect(py<Results>({ ...job, code: p.start }).results.every((r) => r.ok)).toBe(false);
+    expect(p.hints).toHaveLength(3);
+    if (!p.make) return;
     const { points, error } = py<{ points: [number, number][]; error?: unknown }>({ job: "grow", code: p.solution, spec: p.spec, make: p.make, sizes: p.sizes ?? [16, 32, 64, 128, 256], most: 4e6 });
     expect(error).toBeUndefined();
     if (p.cost !== "2ⁿ") expect([p.cost, points], JSON.stringify(points)).toEqual([fitCost(points), points]);
     else expect(points.at(-1)![1] / points.at(-2)![1]).toBeGreaterThan(1.8);
-    expect(p.hints).toHaveLength(3);
   });
 });

@@ -21,6 +21,7 @@ FILE = "<your code>"
 MAX_STEPS = 2500
 MAX_OUT = 20_000
 MAX_ITEMS = 64
+MAX_SIDE = 16
 MAX_OBJECTS = 160
 MAX_TEXT = 120
 MAX_CALLS = 400
@@ -73,10 +74,26 @@ def short(text, most=MAX_TEXT):
     return text if len(text) <= most else text[: most - 1] + "…"
 
 
+def is_array(v):
+    """A numpy array. numpy is only there when the program asked for it."""
+    np = sys.modules.get("numpy")
+    return np is not None and isinstance(v, np.ndarray) and v.ndim > 0
+
+
+def native(v):
+    """numpy's own numbers as Python's: np.float64(0.5) is 0.5."""
+    return v.item() if type(v).__module__ == "numpy" and getattr(v, "ndim", 1) == 0 and hasattr(v, "item") else v
+
+
+def shape_of(v):
+    return f"({v.shape[0]},)" if v.ndim == 1 else f"({', '.join(map(str, v.shape))})"
+
+
 def plain(v):
     """A value with no parts, as (kind, text). None for anything that has parts."""
     if v is None:
         return "none", "None"
+    v = native(v)
     t = type(v)
     if t is bool:
         return "bool", repr(v)
@@ -125,10 +142,41 @@ class Book:
         queue.append((n, v))
         return n
 
+    def cell(self, x, queue):
+        """A number in an array: four digits tell enough, and the columns stay narrow."""
+        x = native(x)
+        return ["float", format(x, ".4g")] if type(x) is float and math.isfinite(x) else self.value(x, queue)
+
+    def array(self, v, queue):
+        """A row of cells, a table, or for anything larger its shape and range. "s" is the shape."""
+        out = {"k": "list", "n": "ndarray", "s": shape_of(v)}
+        if v.ndim == 1:
+            out["i"] = [self.cell(x, queue) for x in v[:MAX_ITEMS]]
+            if len(v) > MAX_ITEMS:
+                out["m"] = len(v) - MAX_ITEMS
+            return out
+        if v.ndim == 2 and 0 < v.shape[0] <= MAX_SIDE and 0 < v.shape[1] <= MAX_SIDE:
+            out["i"] = []
+            for i in range(v.shape[0]):
+                # v[i] is a new object every time it is asked for, so a row goes by its place in the table.
+                n = self.numbers.get((id(v), i))
+                if n is None:
+                    n = self.numbers[id(v), i] = len(self.alive)
+                    self.alive.append(None)
+                out["i"].append(n)
+                queue.append((n, v[i]))
+            return out
+        words = f"array of shape {shape_of(v)}"
+        if v.size and v.dtype.kind in "iufb":
+            words += f", from {plain(v.min())[1]} to {plain(v.max())[1]}"
+        return {"k": "other", "n": "ndarray", "i": words}
+
     def describe(self, v, queue):
         """One object with parts: {"k": kind, "n": name of its type, "i": its parts, "m": how many were left out}."""
         name = type(v).__name__
         try:
+            if is_array(v):
+                return self.array(v, queue)
             if isinstance(v, (list, tuple, collections.deque, set, frozenset, range)):
                 kind = "set" if isinstance(v, (set, frozenset)) else "list"
                 items = []
@@ -169,7 +217,8 @@ class Book:
 
 def safe_repr(v, most=60):
     try:
-        return short(repr(v), most)
+        # A table prints over several lines.
+        return short(" ".join(repr(v).split()) if is_array(v) else repr(native(v)), most)
     except BaseException as e:
         return f"<{type(v).__name__}: {type(e).__name__}>"
 
@@ -203,7 +252,9 @@ def names_in(node):
     if isinstance(node, ast.UnaryOp):
         return names_in(node.operand)
     if isinstance(node, ast.Slice):
-        return [n for part in (node.lower, node.upper) if part for n in names_in(part)]
+        # a[i:i + k] starts at i, but k is a length and no place.
+        ends = [node.lower, node.upper if isinstance(node.upper, ast.Name) or not node.lower else None]
+        return [n for part in ends if part for n in names_in(part)]
     return []
 
 
@@ -255,7 +306,10 @@ def pointers(tree):
                     add(path_of(inner.value), 1, places_in(n.slice))
                 elif path_of(inner):
                     if isinstance(n.slice, ast.Tuple) and len(n.slice.elts) == 2:
-                        continue  # a dict keyed by pairs
+                        # A numpy table. In a dict keyed by pairs these are no places, and the board draws none there.
+                        for axis, part in enumerate(n.slice.elts):
+                            add(path_of(inner), axis, places_in(part))
+                        continue
                     add(path_of(inner), 0, places_in(n.slice))
             elif isinstance(n, ast.Assign) and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name) and isinstance(n.value, ast.BinOp):
                 # mid = (lo + hi) // 2: the ends are places in the same list.
@@ -292,8 +346,9 @@ class Unsure(Exception):
 
 
 SIMPLE = (int, float, str, bool, type(None))
+WORKABLE = 100_000  # numbers in an array that may be worked out a second time
 SIGNS = {
-    ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv, ast.FloorDiv: operator.floordiv, ast.Mod: operator.mod,
+    ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.MatMult: operator.matmul, ast.Pow: operator.pow, ast.Div: operator.truediv, ast.FloorDiv: operator.floordiv, ast.Mod: operator.mod,
     ast.BitAnd: operator.and_, ast.BitOr: operator.or_, ast.BitXor: operator.xor, ast.RShift: operator.rshift,
     ast.Lt: operator.lt, ast.LtE: operator.le, ast.Gt: operator.gt, ast.GtE: operator.ge, ast.Eq: operator.eq, ast.NotEq: operator.ne, ast.Is: operator.is_, ast.IsNot: operator.is_not,
 }  # fmt: skip
@@ -307,18 +362,28 @@ def look_up(node, names):
     if isinstance(node, ast.Name):
         for space in names:
             if node.id in space:
-                return space[node.id]
+                return native(space[node.id])
         raise Unsure
     if isinstance(node, ast.Attribute):
-        return vars(look_up(node.value, names))[node.attr]
+        base = look_up(node.value, names)
+        if is_array(base):
+            if node.attr not in ("T", "shape", "size", "ndim"):
+                raise Unsure
+            return getattr(base, node.attr)
+        return native(vars(base)[node.attr])
     if isinstance(node, ast.Subscript) and not isinstance(node.slice, ast.Slice):
         base = look_up(node.value, names)
+        if is_array(base):
+            at = tuple(look_up(x, names) for x in node.slice.elts) if isinstance(node.slice, ast.Tuple) and not any(isinstance(x, ast.Slice) for x in node.slice.elts) else look_up(node.slice, names)
+            if any(type(x) is not int for x in (at if isinstance(at, tuple) else (at,))):
+                raise Unsure
+            return native(base[at])
         if type(base) not in (list, tuple, str, dict, collections.deque):
             raise Unsure
         at = look_up(node.slice, names)
         if type(at) not in SIMPLE:
             raise Unsure
-        return base[at]
+        return native(base[at])
     if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in CALLS and not node.keywords:
         args = [look_up(a, names) for a in node.args]
         if node.func.id == "len":
@@ -339,6 +404,15 @@ def look_up(node, names):
         return -v if isinstance(node.op, ast.USub) else +v
     if isinstance(node, ast.BinOp):
         a, b = look_up(node.left, names), look_up(node.right, names)
+        if is_array(a) or is_array(b):
+            if type(node.op) not in SIGNS or any(not is_array(x) and type(x) not in (int, float) or is_array(x) and (x.size > WORKABLE or x.dtype.kind not in "iufb") for x in (a, b)):
+                raise Unsure
+            if isinstance(node.op, ast.MatMult) and a.size * (b.shape[-1] if b.ndim > 1 else 1) > WORKABLE:
+                raise Unsure
+            with sys.modules["numpy"].errstate(all="ignore"):
+                return native(SIGNS[type(node.op)](a, b))
+        if isinstance(node.op, (ast.Pow, ast.MatMult)) and (isinstance(node.op, ast.MatMult) or type(a) not in (int, float) or type(b) not in (int, float) or abs(b) > 64 or abs(a) > 1e6):
+            raise Unsure
         if type(node.op) not in SIGNS or type(a) not in (int, float, str) or type(b) not in (int, float, str) or (isinstance(node.op, ast.Mult) and (isinstance(a, str) or isinstance(b, str))):
             raise Unsure
         return SIGNS[type(node.op)](a, b)
@@ -386,6 +460,8 @@ def written(v):
     p = plain(v)
     if p:
         return p[1] if len(p[1]) <= 24 else None
+    if is_array(v):
+        return shape_of(v)
     if type(v) in (list, tuple, set, dict, collections.deque):
         text = safe_repr(list(v) if isinstance(v, collections.deque) else v, 25)
         return text if len(text) <= 24 else None
@@ -440,6 +516,8 @@ class Lines:
         except Exception:
             worked = question
         out = {"k": kind, "q": short(question, 90), "r": result}
+        if is_array(value):
+            out["s"] = 1  # the result is only its shape
         if to:
             out["to"] = to
         if worked != question and len(worked) < 90:
@@ -597,7 +675,7 @@ def help_for(e):
         if "f-string" not in text and "Perhaps" not in text and "Maybe" not in text:
             return "Python could not read this line. Look for a missing bracket, quote or comma here or on the line above."
     if isinstance(e, ModuleNotFoundError):
-        return "Only Python's own library is here: math, random, collections, heapq, itertools and so on. Packages such as numpy are not."
+        return "Python's own library is here (math, random, collections, heapq, itertools and so on), and numpy. Other packages are not."
     if isinstance(e, AttributeError) and "'NoneType'" in text:
         return "The value is None here. A search may have found nothing, or a function returned nothing."
     if isinstance(e, TypeError):
@@ -607,6 +685,12 @@ def help_for(e):
             return "These two types do not go together. Turn one into the other with int() or str()."
         if "positional argument" in text:
             return "The call gives a different number of values than the function takes."
+    if isinstance(e, ValueError) and "matmul" in text:
+        return "The shapes do not fit. For A @ B, the last size of A has to be the first size of B. Look at A.shape and B.shape."
+    if isinstance(e, ValueError) and "could not be broadcast" in text:
+        return "These shapes do not go together. From the right, each pair of sizes has to be equal, or one of them 1."
+    if isinstance(e, ValueError) and "truth value of an array" in text:
+        return "An array holds many answers, and `if` needs one. Use .all() or .any()."
     if isinstance(e, ValueError) and "invalid literal for int" in text:
         return "int() was given text that is not a whole number."
     for c in type(e).__mro__:
@@ -778,6 +862,7 @@ def build(v, space):
 
 def flat(v, like, depth=0):
     """What the function gave back, in the form the expected answer is written in."""
+    v = v.tolist() if is_array(v) else native(v)
     if isinstance(like, dict) and len(like) == 1:
         if "list" in like:
             out, seen = [], 0

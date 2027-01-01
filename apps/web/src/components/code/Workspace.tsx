@@ -9,7 +9,7 @@ import { postJson } from "@/lib/client";
 import { costWord, DOUBLED, fitCost, slower } from "@/lib/code/growth";
 import { OPEN_WITH } from "@/lib/code/open";
 import type { Problem } from "@/lib/code/problems/types";
-import { runJob, Stopped, stopRunning, TooLong, warmUp, type RunResult, type TestResult } from "@/lib/code/runner";
+import { runJob, Stopped, stopRunning, TooLong, wantsNumpy, warmUp, type RunResult, type TestResult } from "@/lib/code/runner";
 import { story, viewsOf, type Trace } from "@/lib/code/trace";
 import { callText, python } from "@/lib/code/words";
 import { coloured, Editor } from "./Editor";
@@ -154,8 +154,9 @@ export function Workspace({ id, problem, saved, due, solved, next }: {
         setAgain(false);
       })
       .catch((e) => setError((e as Error).message));
-    if (problem.cost === "2ⁿ") return;
-    const g = await work("check", () => runJob({ job: "grow", code, spec: problem.spec, make: problem.make, sizes: problem.sizes ?? [16, 32, 64, 128, 256], most: 4_000_000 })).catch(() => null);
+    const { make } = problem;
+    if (problem.cost === "2ⁿ" || !make) return;
+    const g = await work("check", () => runJob({ job: "grow", code, spec: problem.spec, make, sizes: problem.sizes ?? [16, 32, 64, 128, 256], most: 4_000_000 })).catch(() => null);
     setHung(null);
     if (g && !g.error) setGrown({ points: g.points, cost: fitCost(g.points) });
   }
@@ -182,7 +183,7 @@ export function Workspace({ id, problem, saved, due, solved, next }: {
 
   // Python is large, so it loads while the student reads.
   useEffect(() => {
-    warmUp();
+    warmUp(code);
     let open = false;
     try {
       open = sessionStorage.getItem(OPEN_WITH) === id;
@@ -297,7 +298,7 @@ export function Workspace({ id, problem, saved, due, solved, next }: {
         {!problem && !watching && (
           <section className="brief">
             <p>Write any Python here. <b>Watch it run</b> draws it on the board line by line: lists with their pointers, trees, linked lists, graphs and the calls of a recursive function.</p>
-            <p className="muted small">It runs on this device, with Python&apos;s own library. Packages such as numpy are not included.</p>
+            <p className="muted small">It runs on this device, with Python&apos;s own library and numpy. Other packages are not included.</p>
           </section>
         )}
         {!watching && form}
@@ -309,7 +310,7 @@ export function Workspace({ id, problem, saved, due, solved, next }: {
           <button className="primary" disabled={!!busy || foreign} onClick={() => void run()} title="Ctrl + Enter">{busy === "run" ? <span className="spinner" /> : <Icon name="check" />} {problem ? "Run the tests" : "Run"}</button>
           <button disabled={!!busy || foreign} onClick={() => void watch()}>{busy === "watch" ? <span className="spinner" /> : <Icon name="play" />} Watch it run</button>
           {busy && <button className="ghost" onClick={stopRunning}>Stop</button>}
-          {busy && !loaded && <span className="muted small" role="status">Starting Python. Only the first run waits for this.</span>}
+          {busy && !loaded && <span className="muted small" role="status">Starting Python{wantsNumpy(code) && " and numpy"}. Only the first run waits for this.</span>}
           <span className="grow" />
           {problem && code !== problem.start && !busy && <button className="ghost" onClick={() => {
             if (!confirm("Clear what you wrote and begin again?")) return;

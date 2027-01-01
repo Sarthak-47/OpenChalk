@@ -9,7 +9,8 @@ export interface Frame {
   v: [string, Val][];
 }
 export type Obj =
-  | { k: "list" | "set"; n: string; i: Val[]; m?: number; f?: string[] }
+  /** `s` is the shape of a numpy array. */
+  | { k: "list" | "set"; n: string; i: Val[]; m?: number; f?: string[]; s?: string }
   | { k: "dict"; n: string; i: [Val, Val][]; m?: number }
   | { k: "obj"; n: string; i: [string, Val][] }
   | { k: "other"; n: string; i: string };
@@ -19,6 +20,8 @@ export interface Worked {
   q: string;
   w?: string;
   r: string;
+  /** The result is an array, and `r` only its shape. */
+  s?: 1;
   to?: string;
 }
 export interface Step {
@@ -229,7 +232,7 @@ export function caption(t: Trace, v: View, code: string): { sum?: Worked; says: 
   const says = v.error ? [] : changes(t, v);
   const sum = v.worked;
   // The sum already says what the one variable became.
-  if (sum && (sum.k === "set" || sum.k === "add") && says.length === 1 && sum.to && says[0].startsWith(sum.to)) says.length = 0;
+  if (sum && !sum.s && (sum.k === "set" || sum.k === "add") && says.length === 1 && sum.to && says[0].startsWith(sum.to)) says.length = 0;
   const next = t.steps[v.at];
   const indent = (l: number) => /^\s*/.exec(code.split("\n")[l - 1] ?? "")![0].length;
   const goesIn = !!next && next.l !== v.line && indent(next.l) > indent(v.line);
@@ -238,7 +241,7 @@ export function caption(t: Trace, v: View, code: string): { sum?: Worked; says: 
     const val = words(v.gives.value, stateAt(t, v.at).heap, 60);
     says.push(val === "None" ? `${v.gives.name} is done.` : `${v.gives.name} gives back ${val}.`);
   } else if (/^(async )?for\b/.test(src) && !says.length) {
-    says.push(goesIn ? "On to the next one, which has the same value." : "Nothing is left, so the loop ends.");
+    says.push(goesIn ? (/^(async )?for _ in\b/.test(src) ? "On to the next round." : "On to the next one, which has the same value.") : "Nothing is left, so the loop ends.");
   } else if (!says.length && !sum) says.push(/^def\b|^class\b/.test(src) ? "Python now knows this name." : /^(break|continue|pass)\b/.test(src) ? { break: "Out of the loop.", continue: "Straight to the next round.", pass: "Nothing to do here." }[src.split(/\W/)[0]]! : "");
   const printed = t.out.slice(t.steps[v.was].o, v.out);
   if (printed.trim()) says.push(`Prints ${cut(printed.trim(), 60)}`);
@@ -271,7 +274,7 @@ export function shapeOf(id: number, heap: Map<number, Obj>): Shape {
   if (o.k === "dict") return isGraph(o, heap) ? "graph" : "dict";
   if (o.k === "list" && o.i.length > 0 && o.i.every((v) => typeof v === "number")) {
     const rows = o.i.map((v) => heap.get(v as number));
-    if (rows.every((r) => r?.k === "list" && r.n !== "tuple" && r.i.every((c) => isPlain(c))) && new Set(rows.map((r) => (r as { i: Val[] }).i.length)).size === 1 && (rows[0] as { i: Val[] }).i.length > 1) return "grid";
+    if (rows.every((r) => r?.k === "list" && r.n !== "tuple" && r.i.every((c) => isPlain(c))) && new Set(rows.map((r) => (r as { i: Val[] }).i.length)).size === 1 && ((rows[0] as { i: Val[] }).i.length > 1 || o.s)) return "grid";
   }
   return o.k;
 }
